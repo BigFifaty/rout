@@ -11,6 +11,7 @@ interface SettingsState {
   geofenceRadius: number; // in meters
   autoStartRoute: boolean; // Bypass route details and auto-start navigation
   storeAddress: string; // Store address for return stop and ETA calculations
+  nightlyGoal: number | null; // Optional nightly goal for pace-to-goal notifications
 
   // Actions
   setProximityAlerts: (enabled: boolean) => void;
@@ -21,6 +22,7 @@ interface SettingsState {
   setGeofenceRadius: (radius: number) => void;
   setAutoStartRoute: (enabled: boolean) => void;
   setStoreAddress: (address: string) => void;
+  setNightlyGoal: (goal: number | null) => void;
 }
 
 // Default store address (fallback if user hasn't set one)
@@ -37,6 +39,7 @@ export const useSettingsStore = create<SettingsState>()(
       geofenceRadius: 200,
       autoStartRoute: false,
       storeAddress: "", // Empty by default, will fallback to DEFAULT_STORE_ADDRESS
+      nightlyGoal: null, // No goal by default
 
       setProximityAlerts: (enabled) => set({ proximityAlertsEnabled: enabled }),
       setBackgroundGeofencing: (enabled) => set({ backgroundGeofencingEnabled: enabled }),
@@ -46,6 +49,7 @@ export const useSettingsStore = create<SettingsState>()(
       setGeofenceRadius: (radius) => set({ geofenceRadius: radius }),
       setAutoStartRoute: (enabled) => set({ autoStartRoute: enabled }),
       setStoreAddress: (address) => set({ storeAddress: address }),
+      setNightlyGoal: (goal) => set({ nightlyGoal: goal }),
     }),
     {
       name: "rout-settings-storage",

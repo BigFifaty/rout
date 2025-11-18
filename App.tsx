@@ -10,6 +10,7 @@ import SplashScreen from "./src/screens/SplashScreen";
 import FirstLaunchSplash from "./src/screens/FirstLaunchSplash";
 import { useState, useEffect, useLayoutEffect } from "react";
 import { restoreGeofencingOnColdStart, checkLocationPermissions } from "./src/services/geofence-service";
+import { initializeStatsNotifications, onAppActive } from "./src/services/stats-notifications";
 import { handleDeepLink, getInitialDeepLink } from "./src/utils/deep-link-handler";
 import * as Linking from "expo-linking";
 import * as Notifications from "expo-notifications";
@@ -120,6 +121,9 @@ export default function App() {
             // Check initial permission state
             await checkLocationPermissions();
 
+            // Initialize stats notifications
+            await initializeStatsNotifications();
+
             console.log("App initialization complete");
           })(),
           new Promise((_, reject) =>
@@ -163,6 +167,8 @@ export default function App() {
       if (nextAppState === "active") {
         console.log("[Proximity] App resumed - rechecking permissions");
         await checkLocationPermissions();
+        // Check for best-hours reminder
+        await onAppActive();
       }
     });
 

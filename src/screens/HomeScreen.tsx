@@ -22,6 +22,7 @@ import { useDebugStore, showDebugUI } from "../state/debug-store";
 import { checkAllPermissions, PermissionStatus } from "../utils/permissions-helper";
 import { useSettingsStore } from "../state/settings-store";
 import { hasAlwaysLocation, startProximityTracking } from "../services/geofence-service";
+import { onFirstOrderOfShift } from "../services/stats-notifications";
 import * as Notifications from "expo-notifications";
 import {
   getPendingDeepLinkAction,
@@ -923,6 +924,9 @@ export default function HomeScreen() {
           // If somehow imageUri wasn't set, update it now
           setCurrentRoute({ ...newRoute, imageUri: selectedImage });
         }
+        
+        // Track first order of shift for pace-to-goal notifications
+        await onFirstOrderOfShift();
         
         // Save all tips from addresses to tip history before completing route
         newRoute.addresses.forEach((addr) => {

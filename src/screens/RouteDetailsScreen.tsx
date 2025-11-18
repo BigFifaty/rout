@@ -42,6 +42,7 @@ import {
   isGeofencingActive,
   markStopCompleted,
 } from "../services/geofence-service";
+import { onFirstOrderOfShift } from "../services/stats-notifications";
 import { requestNotificationPermissions } from "../services/notification-service";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { parseDeliveryInstructions, getInstructionEmojis, getInstructionEmoji, formatInstructionSubtitle } from "../utils/instruction-parser";
@@ -268,6 +269,9 @@ export default function RouteDetailsScreen() {
     if (isLaunching) return;
     setIsLaunching(true);
     hasStartedRoute.current = true; // Mark that user started the route
+
+    // Track first order of shift for pace-to-goal notifications
+    await onFirstOrderOfShift();
 
     // Haptic feedback
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);

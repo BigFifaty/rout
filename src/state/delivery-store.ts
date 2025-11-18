@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { DeliveryAddress, Route, SavedLocation, RouteHistory } from "../types/delivery";
+import { onRouteCompleted } from "../services/stats-notifications";
 
 // Helper function to extract emoji badges from notes
 export const extractEmojiBadges = (address: DeliveryAddress): string[] => {
@@ -152,6 +153,11 @@ export const useDeliveryStore = create<DeliveryState>()(
             routeHistory: [completedRoute, ...get().routeHistory],
             savedLocations,
             currentRoute: null,
+          });
+
+          // Trigger stats notifications after route completion
+          onRouteCompleted(completedRoute.id).catch((error) => {
+            console.error("[DeliveryStore] Error triggering stats notifications:", error);
           });
         }
       },
