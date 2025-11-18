@@ -1,0 +1,215 @@
+import { DeliveryAddress, Route } from "../types/delivery";
+import { VaultEntry } from "../state/vault-store";
+import { RouteHistory } from "../types/delivery";
+import { format } from "date-fns";
+import { generateAppleMapsUrl } from "./maps";
+import { calculateRouteETAMinutes } from "./route-eta";
+import { geocodeAddress } from "./geocoding-service";
+import { getStoreAddress } from "../state/settings-store";
+
+/**
+ * Get address autocomplete suggestions from Vault and recent addresses
+ */
+export const getAddressAutocompleteSuggestions = (
+  query: string,
+  vaultEntries: VaultEntry[],
+  routeHistory: RouteHistory[]
+): Array<{ address: string; source: "vault" | "recent"; apartmentNumber?: string; gateCode?: string }> => {
+  const lowerQuery = query.toLowerCase().trim();
+  const suggestions: Array<{ address: string; source: "vault" | "recent"; apartmentNumber?: string; gateCode?: string }> = [];
+
+  if (!lowerQuery) {
+    // If no query, return recent addresses (last 20 unique)
+    const recentAddresses = new Set<string>();
+    for (const route of routeHistory) {
+      if (route.addresses) {
+        for (const addr of route.addresses) {
+          if (!recentAddresses.has(addr.address.toLowerCase().trim()) && recentAddresses.size < 20) {
+            recentAddresses.add(addr.address.toLowerCase().trim());
+            suggestions.push({
+              address: addr.address,
+              source: "recent",
+              apartmentNumber: addr.apartmentNumber,
+              gateCode: addr.gateCode,
+            });
+          }
+        }
+      }
+    }
+    return suggestions;
+  }
+
+  // Search Vault entries
+  for (const entry of vaultEntries) {
+    const searchText = `${entry.name} ${entry.address} ${entry.notes}`.toLowerCase();
+    if (searchText.includes(lowerQuery)) {
+      suggestions.push({
+        address: entry.address,
+        source: "vault",
+        apartmentNumber: entry.notes?.match(/apt|unit|room/i)?.[0] || undefined,
+        gateCode: entry.gateCodes?.[0],
+      });
+    }
+  }
+
+  // Search recent addresses
+  const recentAddresses = new Set<string>();
+  for (const route of routeHistory) {
+    if (route.addresses) {
+      for (const addr of route.addresses) {
+        const addrLower = addr.address.toLowerCase().trim();
+        if (addrLower.includes(lowerQuery) && !recentAddresses.has(addrLower) && suggestions.length < 20) {
+          recentAddresses.add(addrLower);
+          suggestions.push({
+            address: addr.address,
+            source: "recent",
+            apartmentNumber: addr.apartmentNumber,
+            gateCode: addr.gateCode,
+          });
+        }
+      }
+    }
+  }
+
+  return suggestions;
+};
+
+/**
+ * Geocode an address string to get coordinates (uses geocoding service with caching/throttling)
+ */
+export const geocodeAddressForRoute = async (
+  address: string
+): Promise<{ latitude: number; longitude: number } | null> => {
+  return geocodeAddress(address);
+};
+
+/**
+ * Create a DeliveryAddress from manual input form data
+ */
+export const createDeliveryAddressFromManualInput = async (
+  formData: {
+    address: string;
+    apartmentNumber?: string;
+    specialInstructions?: string;
+    tipAmount?: number;
+    orderNumber: number;
+  }
+): Promise<DeliveryAddress> => {
+  // Geocode the address
+  const coords = await geocodeAddressForRoute(formData.address);
+  if (!coords) {
+    console.warn(`[RouteHelpers] Could not geocode address: ${formData.address}`);
+    // Still create the address without coordinates - geocoding can happen later
+  }
+
+  return {
+    id: `manual-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+    address: formData.address,
+    apartmentNumber: formData.apartmentNumber,
+    specialInstructions: formData.specialInstructions,
+    tipAmount: formData.tipAmount,
+    orderNumber: formData.orderNumber,
+    latitude: coords?.latitude,
+    longitude: coords?.longitude,
+    isCompleted: false,
+  };
+};
+
+/**
+ * Create a new route with manual stops
+ */
+export const createRouteWithManualStops = async (
+  addresses: DeliveryAddress[]
+): Promise<Route> => {
+  const routeId = `route-${Date.now()}`;
+  const routeName = `Manual Route - ${format(new Date(), "MMM d, yyyy")}`;
+  // Only include order numbers that are actually set (not undefined)
+  const orderNumbers = addresses.map((addr) => addr.orderNumber).filter((n) => n !== undefined && n > 0) as number[];
+
+  // Generate map URL (buildAppleMapsUrl automatically adds return-to-store)
+  const mapUrl = generateAppleMapsUrl(addresses);
+
+  // Calculate route ETA (store → stops → store)
+  const plannedDurationMinutes = await calculateRouteETAMinutes(addresses);
+
+  return {
+    id: routeId,
+    name: routeName,
+    addresses,
+    createdAt: Date.now(),
+    mapUrl,
+    orderNumbers: orderNumbers.length > 0 ? orderNumbers : undefined,
+    plannedDurationMinutes: plannedDurationMinutes || undefined, // Set ETA if calculated
+    // No imageUri for manual routes
+  };
+};
+
+/**
+ * Append stops to an existing route (before return-to-store if present)
+ */
+export const appendStopsToRoute = async (
+  currentRoute: Route,
+  newAddresses: DeliveryAddress[]
+): Promise<Route> => {
+  // Get store address from settings
+  const storeAddress = getStoreAddress();
+  const storeAddressLower = storeAddress.toLowerCase();
+  
+  // Check if return-to-store address is already in the route
+  const hasReturnToStore = currentRoute.addresses.some(
+    (addr) => {
+      const addrLower = addr.address.toLowerCase();
+      return addrLower.includes(storeAddressLower) ||
+             addrLower.includes("dominoes") ||
+             addrLower.includes("domino's");
+    }
+  );
+
+  let updatedAddresses: DeliveryAddress[];
+  if (hasReturnToStore) {
+    // Insert new addresses before the return-to-store stop
+    const customerStops = currentRoute.addresses.filter(
+      (addr) => {
+        const addrLower = addr.address.toLowerCase();
+        return !addrLower.includes(storeAddressLower) &&
+               !addrLower.includes("dominoes") &&
+               !addrLower.includes("domino's");
+      }
+    );
+    const returnStop = currentRoute.addresses.find(
+      (addr) => {
+        const addrLower = addr.address.toLowerCase();
+        return addrLower.includes(storeAddressLower) ||
+               addrLower.includes("dominoes") ||
+               addrLower.includes("domino's");
+      }
+    );
+    updatedAddresses = [...customerStops, ...newAddresses];
+    if (returnStop) {
+      updatedAddresses.push(returnStop);
+    }
+  } else {
+    // No return-to-store yet, just append
+    updatedAddresses = [...currentRoute.addresses, ...newAddresses];
+  }
+
+  // Update order numbers (only include defined order numbers)
+  const existingOrderNumbers = currentRoute.orderNumbers || [];
+  const newOrderNumbers = newAddresses.map((addr) => addr.orderNumber).filter((n) => n !== undefined && n > 0) as number[];
+  const allOrderNumbers = [...existingOrderNumbers, ...newOrderNumbers].filter((n) => n > 0);
+
+  // Regenerate map URL with updated addresses
+  const mapUrl = generateAppleMapsUrl(updatedAddresses);
+
+  // Recalculate route ETA with updated addresses
+  const plannedDurationMinutes = await calculateRouteETAMinutes(updatedAddresses);
+
+  return {
+    ...currentRoute,
+    addresses: updatedAddresses,
+    orderNumbers: allOrderNumbers.length > 0 ? allOrderNumbers : undefined,
+    mapUrl,
+    plannedDurationMinutes: plannedDurationMinutes || undefined, // Set ETA if calculated
+  };
+};
+

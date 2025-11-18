@@ -1,0 +1,252 @@
+import { create } from "zustand";
+import { createJSONStorage, persist } from "zustand/middleware";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { DeliveryAddress, Route, SavedLocation, RouteHistory } from "../types/delivery";
+
+// Helper function to extract emoji badges from notes
+export const extractEmojiBadges = (address: DeliveryAddress): string[] => {
+  const badges: string[] = [];
+  const text = `${address.notes || ""} ${address.specialInstructions || ""}`.toLowerCase();
+
+  if (text.includes("leave at door") || text.includes("leave at the door")) badges.push("📦");
+  if (text.includes("hand") || text.includes("handed")) badges.push("👋");
+  if (text.includes("ring bell") || text.includes("ring doorbell")) badges.push("🔔");
+  if (text.includes("don't ring") || text.includes("do not ring") || text.includes("no bell")) badges.push("🤫");
+  if (text.includes("customer present") || text.includes("meet customer")) badges.push("🧍");
+  if (text.includes("cash") || text.includes("cod") || text.includes("collect")) badges.push("💰");
+
+  return badges;
+};
+
+interface DeliveryState {
+  currentRoute: Route | null;
+  routeHistory: RouteHistory[];
+  savedLocations: Record<string, SavedLocation>;
+
+  // Actions
+  setCurrentRoute: (route: Route) => void;
+  addAddressToCurrentRoute: (address: DeliveryAddress) => void;
+  updateAddress: (addressId: string, updates: Partial<DeliveryAddress>) => void;
+  removeAddressFromCurrentRoute: (addressId: string) => void;
+  completeRoute: (estimatedDuration?: number | null) => void;
+  clearCurrentRoute: () => void;
+
+  // Saved locations
+  saveLocation: (address: string, details: Omit<SavedLocation, "visitCount" | "lastVisited" | "address">) => void;
+  getSavedLocation: (address: string) => SavedLocation | undefined;
+  updateSavedLocation: (address: string, updates: Partial<SavedLocation>) => void;
+
+  // History
+  getRouteHistory: () => RouteHistory[];
+  clearHistory: () => void;
+  clearRoutesOnly: () => void;
+  deleteRouteFromHistory: (routeId: string) => void;
+  updateHistoryAddress: (routeId: string, addressId: string, updates: Partial<DeliveryAddress>) => void;
+  resetUsageData: () => void;
+}
+
+export const useDeliveryStore = create<DeliveryState>()(
+  persist(
+    (set, get) => ({
+      currentRoute: null,
+      routeHistory: [],
+      savedLocations: {},
+
+      setCurrentRoute: (route) => {
+        set({ currentRoute: route });
+      },
+
+      addAddressToCurrentRoute: (address) => {
+        const current = get().currentRoute;
+        if (current) {
+          set({
+            currentRoute: {
+              ...current,
+              addresses: [...current.addresses, address],
+            },
+          });
+        }
+      },
+
+      updateAddress: (addressId, updates) => {
+        const current = get().currentRoute;
+        if (current) {
+          set({
+            currentRoute: {
+              ...current,
+              addresses: current.addresses.map((addr) =>
+                addr.id === addressId ? { ...addr, ...updates } : addr
+              ),
+            },
+          });
+        }
+      },
+
+      removeAddressFromCurrentRoute: (addressId) => {
+        const current = get().currentRoute;
+        if (current) {
+          set({
+            currentRoute: {
+              ...current,
+              addresses: current.addresses.filter((addr) => addr.id !== addressId),
+            },
+          });
+        }
+      },
+
+      completeRoute: (estimatedDuration) => {
+        const current = get().currentRoute;
+        if (current) {
+          // Extract all emoji badges from addresses
+          const allBadges = current.addresses.flatMap((addr) => extractEmojiBadges(addr));
+          const uniqueBadges = Array.from(new Set(allBadges));
+
+          const completedAt = Date.now();
+          const duration = completedAt - current.createdAt;
+
+          // Use plannedDurationMinutes from route if available (convert to milliseconds),
+          // otherwise use the passed estimatedDuration parameter
+          const finalEstimatedDuration = current.plannedDurationMinutes !== undefined && current.plannedDurationMinutes !== null
+            ? current.plannedDurationMinutes * 60 * 1000 // Convert minutes to milliseconds
+            : estimatedDuration || undefined;
+
+          const completedRoute: RouteHistory = {
+            id: current.id,
+            name: current.name,
+            addresses: current.addresses,
+            addressCount: current.addresses.length,
+            createdAt: current.createdAt,
+            completedAt,
+            duration,
+            estimatedDuration: finalEstimatedDuration,
+            mapUrl: current.mapUrl || "",
+            emojiBadges: uniqueBadges,
+            orderNumbers: current.orderNumbers || [],
+            imageUri: current.imageUri || undefined, // Ensure imageUri is preserved
+          };
+
+          // Update saved locations
+          const savedLocations = { ...get().savedLocations };
+          current.addresses.forEach((addr) => {
+            const key = addr.address.toLowerCase().trim();
+            if (savedLocations[key]) {
+              savedLocations[key] = {
+                ...savedLocations[key],
+                visitCount: savedLocations[key].visitCount + 1,
+                lastVisited: Date.now(),
+              };
+            } else {
+              savedLocations[key] = {
+                address: addr.address,
+                gateCode: addr.gateCode,
+                notes: addr.notes,
+                apartmentNumber: addr.apartmentNumber,
+                specialInstructions: addr.specialInstructions,
+                visitCount: 1,
+                lastVisited: Date.now(),
+              };
+            }
+          });
+
+          set({
+            routeHistory: [completedRoute, ...get().routeHistory],
+            savedLocations,
+            currentRoute: null,
+          });
+        }
+      },
+
+      clearCurrentRoute: () => {
+        set({ currentRoute: null });
+      },
+
+      saveLocation: (address, details) => {
+        const key = address.toLowerCase().trim();
+        const existing = get().savedLocations[key];
+
+        set({
+          savedLocations: {
+            ...get().savedLocations,
+            [key]: {
+              address,
+              ...details,
+              visitCount: existing ? existing.visitCount + 1 : 1,
+              lastVisited: Date.now(),
+            },
+          },
+        });
+      },
+
+      getSavedLocation: (address) => {
+        const key = address.toLowerCase().trim();
+        return get().savedLocations[key];
+      },
+
+      updateSavedLocation: (address, updates) => {
+        const key = address.toLowerCase().trim();
+        const existing = get().savedLocations[key];
+
+        if (existing) {
+          set({
+            savedLocations: {
+              ...get().savedLocations,
+              [key]: {
+                ...existing,
+                ...updates,
+              },
+            },
+          });
+        }
+      },
+
+      getRouteHistory: () => {
+        return get().routeHistory;
+      },
+
+      clearHistory: () => {
+        set({ routeHistory: [] });
+      },
+
+      clearRoutesOnly: () => {
+        set({ routeHistory: [] });
+      },
+
+      deleteRouteFromHistory: (routeId: string) => {
+        set((state) => ({
+          routeHistory: state.routeHistory.filter((route) => route.id !== routeId),
+        }));
+      },
+
+      updateHistoryAddress: (routeId: string, addressId: string, updates: Partial<DeliveryAddress>) => {
+        set((state) => ({
+          routeHistory: state.routeHistory.map((route) => {
+            if (route.id === routeId && route.addresses) {
+              return {
+                ...route,
+                addresses: route.addresses.map((addr) =>
+                  addr.id === addressId ? { ...addr, ...updates } : addr
+                ),
+              };
+            }
+            return route;
+          }),
+        }));
+      },
+
+      resetUsageData: () => {
+        set({
+          routeHistory: [],
+          savedLocations: {},
+        });
+      },
+    }),
+    {
+      name: "rout-delivery-storage",
+      storage: createJSONStorage(() => AsyncStorage),
+      partialize: (state) => ({
+        routeHistory: state.routeHistory,
+        savedLocations: state.savedLocations,
+      }),
+    }
+  )
+);

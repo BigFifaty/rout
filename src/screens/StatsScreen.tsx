@@ -1,0 +1,1034 @@
+import React, { useMemo, useEffect, useRef } from "react";
+import { View, Text, Pressable, ScrollView, Dimensions, Modal, Animated, Platform } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTipHistoryStore, LeaderboardEntry } from "../state/tip-history-store";
+import { useVaultStore } from "../state/vault-store";
+import { useDeliveryStore } from "../state/delivery-store";
+import { useNavigation } from "@react-navigation/native";
+import * as Haptics from "expo-haptics";
+import Svg, { Circle } from "react-native-svg";
+
+const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
+
+// Format money helper
+const formatMoney = (n: number | null | undefined): string => {
+  if (n === null || n === undefined) return "N/A";
+  return `$${Number(n).toFixed(2)}`;
+};
+
+// Circular Progress Component
+const CircularProgress: React.FC<{ percentage: number; size?: number; strokeWidth?: number }> = ({ 
+  percentage, 
+  size = 50, 
+  strokeWidth = 4 
+}) => {
+  const radius = (size - strokeWidth) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const progress = (percentage / 100) * circumference;
+  const offset = circumference - progress;
+  
+  return (
+    <View style={{ width: size, height: size }}>
+      <Svg width={size} height={size}>
+        {/* Background circle */}
+        <Circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          stroke="#1A1A1A"
+          strokeWidth={strokeWidth}
+          fill="transparent"
+        />
+        {/* Progress circle */}
+        <Circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          stroke="#6B9BD4"
+          strokeWidth={strokeWidth}
+          fill="transparent"
+          strokeDasharray={circumference}
+          strokeDashoffset={offset}
+          strokeLinecap="round"
+          transform={`rotate(-90 ${size / 2} ${size / 2})`}
+        />
+      </Svg>
+    </View>
+  );
+};
+
+// Bar Component for BarChart
+const Bar: React.FC<{ item: { day: string; avgTip: number; count: number }; maxValue: number; chartHeight: number; barWidth: number; index: number }> = ({ item, maxValue, chartHeight, barWidth, index }) => {
+  const height = item.count > 0 ? (item.avgTip / maxValue) * chartHeight : 0;
+  const opacity = item.count > 0 ? 1 : 0.35;
+  const barAnim = useRef(new Animated.Value(0)).current;
+  
+  useEffect(() => {
+    Animated.spring(barAnim, {
+      toValue: height,
+      useNativeDriver: false,
+      tension: 50,
+      friction: 7,
+      delay: index * 30,
+    }).start();
+  }, []);
+  
+  return (
+    <View style={{ flex: 1, alignItems: "center", marginHorizontal: 2 }}>
+      {item.count > 0 ? (
+        <View style={{ alignItems: "center", width: "100%" }}>
+          <Text className="text-[#6B9BD4] text-xs font-bold mb-1" style={{ fontSize: 10 }}>
+            {formatMoney(item.avgTip)}
+          </Text>
+          <Animated.View
+            style={{
+              width: barWidth - 4,
+              height: barAnim,
+              backgroundColor: "#6B9BD4",
+              opacity: opacity,
+              borderRadius: 4,
+              borderTopLeftRadius: 4,
+              borderTopRightRadius: 4,
+            }}
+          />
+        </View>
+      ) : (
+        <View style={{ alignItems: "center", width: "100%" }}>
+          <Text className="text-[#9CA3AF] text-xs" style={{ fontSize: 10, opacity: 0.5 }}>–</Text>
+          <View style={{ width: barWidth - 4, height: 0 }} />
+        </View>
+      )}
+    </View>
+  );
+};
+
+// Total Bar Component for TotalBarChart (shows totals instead of averages)
+const TotalBar: React.FC<{ item: { day: string; total: number; count: number } | { week: string; total: number; count: number }; maxValue: number; chartHeight: number; barWidth: number; index: number; label: string }> = ({ item, maxValue, chartHeight, barWidth, index, label }) => {
+  const height = item.count > 0 ? (item.total / maxValue) * chartHeight : 0;
+  const opacity = item.count > 0 ? 1 : 0.35;
+  const barAnim = useRef(new Animated.Value(0)).current;
+  
+  useEffect(() => {
+    Animated.spring(barAnim, {
+      toValue: height,
+      useNativeDriver: false,
+      tension: 50,
+      friction: 7,
+      delay: index * 30,
+    }).start();
+  }, []);
+  
+  return (
+    <View style={{ flex: 1, alignItems: "center", marginHorizontal: 2 }}>
+      {item.count > 0 ? (
+        <View style={{ alignItems: "center", width: "100%" }}>
+          <Text className="text-[#6B9BD4] text-xs font-bold mb-1" style={{ fontSize: 10 }}>
+            {formatMoney(item.total)}
+          </Text>
+          <Animated.View
+            style={{
+              width: barWidth - 4,
+              height: barAnim,
+              backgroundColor: "#6B9BD4",
+              opacity: opacity,
+              borderRadius: 4,
+              borderTopLeftRadius: 4,
+              borderTopRightRadius: 4,
+            }}
+          />
+        </View>
+      ) : (
+        <View style={{ alignItems: "center", width: "100%" }}>
+          <Text className="text-[#9CA3AF] text-xs" style={{ fontSize: 10, opacity: 0.5 }}>–</Text>
+          <View style={{ width: barWidth - 4, height: 0 }} />
+        </View>
+      )}
+    </View>
+  );
+};
+
+// Total Bar Chart Component (for totals instead of averages)
+interface TotalBarChartProps {
+  data: { day: string; total: number; count: number }[] | { week: string; total: number; count: number }[];
+  labelKey: 'day' | 'week';
+}
+
+const TotalBarChart: React.FC<TotalBarChartProps> = ({ data, labelKey }) => {
+  const maxValue = Math.max(...data.map((d) => d.total), 1);
+  const chartHeight = 120;
+  const barWidth = (SCREEN_WIDTH - 48 - 84) / data.length; // Screen width - padding - gaps / number of bars
+  
+  return (
+    <View style={{ height: chartHeight + 40, marginTop: 12 }}>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", height: chartHeight, alignItems: "flex-end" }}>
+        {data.map((item, index) => (
+          <TotalBar key={labelKey === 'day' ? (item as { day: string }).day : (item as { week: string }).week} item={item} maxValue={maxValue} chartHeight={chartHeight} barWidth={barWidth} index={index} label={labelKey === 'day' ? (item as { day: string }).day : (item as { week: string }).week} />
+        ))}
+      </View>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 8 }}>
+        {data.map((item) => (
+          <Text key={labelKey === 'day' ? (item as { day: string }).day : (item as { week: string }).week} className="text-[#9CA3AF] text-xs" style={{ fontSize: 10, flex: 1, textAlign: "center" }}>
+            {labelKey === 'day' ? (item as { day: string }).day : (item as { week: string }).week}
+          </Text>
+        ))}
+      </View>
+    </View>
+  );
+};
+
+// Bar Chart Component (vertical bars)
+interface BarChartProps {
+  data: { day: string; avgTip: number; count: number }[];
+}
+
+const BarChart: React.FC<BarChartProps> = ({ data }) => {
+  const maxValue = Math.max(...data.map((d) => d.avgTip), 1);
+  const chartHeight = 120;
+  const barWidth = (SCREEN_WIDTH - 48 - 84) / 7; // Screen width - padding - gaps / 7 bars
+  
+  return (
+    <View style={{ height: chartHeight + 40, marginTop: 12 }}>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", height: chartHeight, alignItems: "flex-end" }}>
+        {data.map((item, index) => (
+          <Bar key={item.day} item={item} maxValue={maxValue} chartHeight={chartHeight} barWidth={barWidth} index={index} />
+        ))}
+      </View>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 8 }}>
+        {data.map((item) => (
+          <Text key={item.day} className="text-[#9CA3AF] text-xs" style={{ fontSize: 10, flex: 1, textAlign: "center" }}>
+            {item.day}
+          </Text>
+        ))}
+      </View>
+    </View>
+  );
+};
+
+// Horizontal Bar Component for HBarChart
+const HBar: React.FC<{ item: { hour: string; avgTip: number; count: number }; maxValue: number; maxUsableWidth: number; barHeight: number; index: number; rank: number }> = ({ item, maxValue, maxUsableWidth, barHeight, index, rank }) => {
+  const scaledWidth = item.count > 0 ? (item.avgTip / maxValue) * maxUsableWidth : 0;
+  const width = Math.min(scaledWidth, maxUsableWidth);
+  const opacity = item.count > 0 ? 1 : 0.35;
+  const barAnim = useRef(new Animated.Value(0)).current;
+  
+  // Determine bar color based on rank
+  let barColor: string;
+  if (item.count === 0) {
+    barColor = "#9CA3AF"; // Grey for no data
+  } else if (rank === 1) {
+    barColor = "#6B9BD4"; // Brightest lime (current green) for #1
+  } else if (rank === 2) {
+    barColor = "#6B9BD4"; // Blue for #2
+  } else if (rank === 3) {
+    barColor = "#6B9BD4"; // Blue for #3
+  } else {
+    barColor = "#9CA3AF"; // Grey for rest
+  }
+  
+  useEffect(() => {
+    Animated.spring(barAnim, {
+      toValue: width,
+      useNativeDriver: false,
+      tension: 50,
+      friction: 7,
+      delay: index * 20,
+    }).start();
+  }, []);
+  
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 6, height: barHeight + 4 }}>
+      <Text className="text-[#9CA3AF] text-xs" style={{ width: 50, fontSize: 11 }}>
+        {item.hour}
+      </Text>
+      <View style={{ flex: 1, flexDirection: "row", alignItems: "center", overflow: "hidden", maxWidth: maxUsableWidth + 60 }}>
+        {item.count > 0 ? (
+          <>
+            <Animated.View
+              style={{
+                height: barHeight,
+                width: barAnim,
+                backgroundColor: barColor,
+                opacity: opacity,
+                borderRadius: 3,
+                borderTopLeftRadius: 3,
+                borderBottomLeftRadius: 3,
+                maxWidth: maxUsableWidth,
+              }}
+            />
+            <Text className="text-xs font-bold ml-2" style={{ fontSize: 10, color: barColor }}>
+              {formatMoney(item.avgTip)}
+            </Text>
+          </>
+        ) : (
+          <>
+            <View
+              style={{
+                height: barHeight,
+                width: 20, // Small dark grey bar
+                backgroundColor: "#4A4A4A", // Dark grey
+                borderRadius: 3,
+                borderTopLeftRadius: 3,
+                borderBottomLeftRadius: 3,
+              }}
+            />
+            <Text className="text-xs ml-2" style={{ fontSize: 10, color: "#6B7280" }}>
+              no data
+            </Text>
+          </>
+        )}
+      </View>
+    </View>
+  );
+};
+
+// Horizontal Bar Chart Component
+interface HBarChartProps {
+  data: { hour: string; avgTip: number; count: number }[];
+}
+
+const HBarChart: React.FC<HBarChartProps> = ({ data }) => {
+  const [containerWidth, setContainerWidth] = React.useState(SCREEN_WIDTH - 48);
+  const maxValue = Math.max(...data.map((d) => d.avgTip), 1);
+  const barHeight = 18; // Slimmer bars
+  const labelWidth = 50; // Reduced from 70
+  const padding = 24;
+  const maxUsableWidth = (containerWidth - labelWidth - padding) * 0.75; // Reduce by 25%
+  
+  // Find top 3 hours by avgTip (only entries with count > 0)
+  const sortedByTip = data
+    .map((item, index) => ({ item, index }))
+    .filter(({ item }) => item.count > 0)
+    .sort((a, b) => b.item.avgTip - a.item.avgTip)
+    .slice(0, 3);
+  
+  const topThreeIndices = new Set(sortedByTip.map(({ index }) => index));
+  
+  // Create rank map: 1 for highest, 2 for second, 3 for third, 0 for others
+  const rankMap = new Map<number, number>();
+  sortedByTip.forEach(({ index }, rank) => {
+    rankMap.set(index, rank + 1);
+  });
+  
+  return (
+    <View 
+      style={{ marginTop: 12, overflow: "hidden" }}
+      onLayout={(e) => {
+        const width = e.nativeEvent.layout.width;
+        if (width > 0) {
+          setContainerWidth(width);
+        }
+      }}
+    >
+      {data.map((item, index) => (
+        <HBar 
+          key={item.hour} 
+          item={item} 
+          maxValue={maxValue} 
+          maxUsableWidth={maxUsableWidth} 
+          barHeight={barHeight} 
+          index={index}
+          rank={rankMap.get(index) || 0}
+        />
+      ))}
+    </View>
+  );
+};
+
+interface StatsScreenProps {
+  visible: boolean;
+  onClose: () => void;
+}
+
+export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
+  const insets = useSafeAreaInsets();
+  const navigation = useNavigation();
+  const translateX = React.useRef(new Animated.Value(SCREEN_WIDTH)).current;
+  const isAnimatingOut = React.useRef(false);
+  const backdropOpacity = React.useRef(new Animated.Value(0)).current;
+  const { entries: vaultEntries } = useVaultStore();
+  const { routeHistory } = useDeliveryStore();
+  const {
+    getTodayStats,
+    getCashCardStats,
+    getUnitLeaderboard,
+    getBuildingLeaderboard,
+    getTrendDeltas,
+    getLastFiveAvg,
+    getMedianTip,
+    getNonZeroTipRate,
+    getTipsByDay,
+    getTipsByHour,
+    getTopRepeatCustomers,
+    getThisWeekTipsByDay,
+    getRecentWeeksTips,
+    getTodayTipsTotal,
+    entries,
+  } = useTipHistoryStore();
+
+  // Helper function to get Vault name for an address, or return the original display label
+  // For unit entries, appends the unit key to the Vault name if a match is found
+  const getDisplayNameForAddress = (entry: LeaderboardEntry): string => {
+    const normalizedAddress = entry.addrCore.toLowerCase().trim();
+    const matchingEntry = vaultEntries.find(
+      (vaultEntry) => vaultEntry.address.toLowerCase().trim() === normalizedAddress
+    );
+    
+    if (matchingEntry) {
+      // If this is a unit entry (has unitKey), append the unit to the Vault name
+      if (entry.unitKey) {
+        return `${matchingEntry.name} ${entry.unitKey}`;
+      }
+      // Building entry - just return the Vault name
+      return matchingEntry.name;
+    }
+    
+    // Return the original display label if no match found
+    return entry.displayLabel;
+  };
+
+  // Helper function to filter out "Building" or "Bldg" words from unit leaderboard display
+  const getFilteredUnitDisplayName = (entry: LeaderboardEntry): string => {
+    let displayName = getDisplayNameForAddress(entry);
+    // Remove "Building" and "Bldg" words (case-insensitive)
+    displayName = displayName.replace(/\b(building|bldg)\b/gi, '').trim();
+    // Clean up extra spaces
+    displayName = displayName.replace(/\s+/g, ' ');
+    return displayName;
+  };
+
+  // Helper function to get building display name (vault name OR street number + street name, no building words or apartment numbers)
+  const getFilteredBuildingDisplayName = (entry: LeaderboardEntry): string => {
+    const normalizedAddress = entry.addrCore.toLowerCase().trim();
+    const matchingEntry = vaultEntries.find(
+      (vaultEntry) => vaultEntry.address.toLowerCase().trim() === normalizedAddress
+    );
+    
+    if (matchingEntry) {
+      // Return vault name (no building words or apartment numbers)
+      return matchingEntry.name;
+    }
+    
+    // No vault match - extract street number + street name from displayLabel
+    // Remove building words, apartment numbers, and unit info
+    let displayName = entry.displayLabel;
+    // Remove building-related words
+    displayName = displayName.replace(/\b(building|bldg|apt|apartment|unit|ste|suite|#)\b/gi, '').trim();
+    // Remove apartment/unit numbers (patterns like "123", "A123", "B-123", etc. at the end)
+    displayName = displayName.replace(/\s+[A-Z]?\d+[A-Z]?(\s|$)/gi, '').trim();
+    // Clean up extra spaces and trailing commas
+    displayName = displayName.replace(/\s+/g, ' ').replace(/,\s*$/, '').trim();
+    return displayName || entry.displayLabel; // Fallback to original if empty
+  };
+
+  // Helper function to get customer name for an address/unit combination
+  const getCustomerNameForEntry = (entry: LeaderboardEntry): string | null => {
+    // Look through routeHistory to find matching addresses
+    const normalizedAddrCore = entry.addrCore.toLowerCase().trim();
+    const normalizedUnitKey = entry.unitKey?.toLowerCase().trim() || null;
+    
+    // Collect all customer names for this address/unit combination
+    const customerNames = new Set<string>();
+    
+    for (const route of routeHistory) {
+      if (!route.addresses) continue;
+      for (const addr of route.addresses) {
+        const addrNormalized = addr.address.toLowerCase().trim();
+        const aptNormalized = addr.apartmentNumber?.toLowerCase().trim() || null;
+        
+        // Check if address matches (need to normalize addr.address to compare with addrCore)
+        // For now, do a simple match - in production you might want more sophisticated matching
+        if (addrNormalized.includes(normalizedAddrCore) || normalizedAddrCore.includes(addrNormalized.split(',')[0])) {
+          // If unitKey exists, check if apartment number matches
+          if (normalizedUnitKey) {
+            if (aptNormalized && aptNormalized.includes(normalizedUnitKey)) {
+              if (addr.customerName) {
+                customerNames.add(addr.customerName.trim());
+              }
+            }
+          } else {
+            // Building-level match (no unit)
+            if (addr.customerName) {
+              customerNames.add(addr.customerName.trim());
+            }
+          }
+        }
+      }
+    }
+    
+    // Return the most common customer name, or first one found
+    if (customerNames.size > 0) {
+      return Array.from(customerNames)[0]; // For now, return first one
+    }
+    
+    return null;
+  };
+
+  // Memoize stats - use entries array directly so updates trigger recalculation
+  // Create a hash of entries to detect changes (tip updates) without causing unnecessary recalculations
+  const entriesHash = useMemo(() => {
+    return entries.map(e => `${e.orderKey || ''}-${e.tip}-${e.timestamp}`).join('|');
+  }, [entries]);
+  
+  const todayStats = useMemo(() => getTodayStats(), [entriesHash]);
+  const cashCardStats = useMemo(() => getCashCardStats(), [entriesHash]);
+  const unitLeaderboard = useMemo(() => getUnitLeaderboard(5), [entriesHash]);
+  const buildingLeaderboard = useMemo(() => getBuildingLeaderboard(5), [entriesHash]);
+  const trendDeltas = useMemo(() => getTrendDeltas(), [entriesHash]);
+  const lastFiveAvg = useMemo(() => getLastFiveAvg(), [entriesHash]);
+  const medianTip = useMemo(() => getMedianTip(), [entriesHash]);
+  const nonZeroRate = useMemo(() => getNonZeroTipRate(), [entriesHash]);
+  const tipsByDay = useMemo(() => getTipsByDay(), [entriesHash]);
+  const tipsByHour = useMemo(() => {
+    const allHours = getTipsByHour();
+    // Filter to only show hours with count > 0
+    return allHours.filter(hour => hour.count > 0);
+  }, [entriesHash]);
+  const topRepeatCustomers = useMemo(() => getTopRepeatCustomers(3), [entriesHash]);
+  const thisWeekTipsByDay = useMemo(() => getThisWeekTipsByDay(), [entriesHash]);
+  const recentWeeksTips = useMemo(() => getRecentWeeksTips(), [entriesHash]);
+
+  // Calculate this week's total and previous week's total for Trends section
+  const thisWeekStats = useMemo(() => {
+    const now = new Date();
+    const dayOfWeek = now.getDay(); // 0 = Sunday, 1 = Monday, etc.
+    const daysFromMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
+    
+    // Get current Monday at 3am
+    const currentMonday = new Date(now);
+    currentMonday.setDate(currentMonday.getDate() - daysFromMonday);
+    currentMonday.setHours(3, 0, 0, 0);
+    
+    // If current time is before 3am, use previous Monday
+    if (now.getHours() < 3 && dayOfWeek === 1) {
+      currentMonday.setDate(currentMonday.getDate() - 7);
+    }
+    
+    const weekStart = currentMonday.getTime();
+    const weekEnd = weekStart + 7 * 24 * 60 * 60 * 1000;
+    
+    // Previous week
+    const prevWeekStart = weekStart - 7 * 24 * 60 * 60 * 1000;
+    const prevWeekEnd = weekStart;
+    
+    // Group by orderKey to get unique visits
+    const groupedByOrderKey = new Map<string, typeof entries[0]>();
+    for (const entry of entries) {
+      const key = entry.orderKey || `legacy-${entry.timestamp}`;
+      const existing = groupedByOrderKey.get(key);
+      if (!existing || entry.timestamp > existing.timestamp) {
+        groupedByOrderKey.set(key, entry);
+      }
+    }
+    const uniqueVisits = Array.from(groupedByOrderKey.values());
+    
+    // This week entries
+    const thisWeekEntries = uniqueVisits.filter((e) => e.timestamp >= weekStart && e.timestamp < weekEnd);
+    const thisWeekTotal = thisWeekEntries.reduce((sum, e) => sum + e.tip, 0);
+    
+    // Previous week entries
+    const prevWeekEntries = uniqueVisits.filter((e) => e.timestamp >= prevWeekStart && e.timestamp < prevWeekEnd);
+    const prevWeekTotal = prevWeekEntries.reduce((sum, e) => sum + e.tip, 0);
+    
+    // Today's total - use getTodayTipsTotal() to match Orders page exactly
+    const todayTotal = getTodayTipsTotal();
+    
+    // Previous week same day (7 days ago) - use 3am cutoff to match today's logic
+    const startOfToday = new Date(now);
+    startOfToday.setHours(3, 0, 0, 0);
+    // If current time is before 3am, use yesterday's 3am
+    if (now.getHours() < 3) {
+      startOfToday.setDate(startOfToday.getDate() - 1);
+    }
+    
+    const prevWeekSameDayStart = new Date(startOfToday);
+    prevWeekSameDayStart.setDate(prevWeekSameDayStart.getDate() - 7);
+    
+    const prevWeekSameDayEntries = uniqueVisits.filter((e) => 
+      e.timestamp >= prevWeekSameDayStart.getTime() && e.timestamp < startOfToday.getTime()
+    );
+    const prevWeekSameDayTotal = prevWeekSameDayEntries.reduce((sum, e) => sum + e.tip, 0);
+    
+    // Calculate percentage changes
+    const todayDeltaPercent = prevWeekSameDayTotal > 0 
+      ? ((todayTotal - prevWeekSameDayTotal) / prevWeekSameDayTotal) * 100 
+      : 0;
+    
+    const thisWeekDeltaPercent = prevWeekTotal > 0 
+      ? ((thisWeekTotal - prevWeekTotal) / prevWeekTotal) * 100 
+      : 0;
+    
+    return {
+      thisWeekTotal: Math.round(thisWeekTotal * 100) / 100,
+      todayTotal: todayTotal, // Already calculated correctly by getTodayTipsTotal()
+      todayDeltaPercent: Math.round(todayDeltaPercent * 10) / 10,
+      thisWeekDeltaPercent: Math.round(thisWeekDeltaPercent * 10) / 10,
+    };
+  }, [entries, entriesHash]);
+
+  // Calculate last 7 days tips by day (chronological, not grouped by day name)
+  const last7DaysTipsByDay = useMemo(() => {
+    const now = Date.now();
+    const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    
+    // Get last 7 days in chronological order (oldest to newest)
+    const result: { day: string; total: number; count: number }[] = [];
+    
+    for (let i = 6; i >= 0; i--) {
+      const dayStart = new Date(now - (i * 24 * 60 * 60 * 1000));
+      dayStart.setHours(0, 0, 0, 0);
+      const dayEnd = new Date(dayStart);
+      dayEnd.setHours(23, 59, 59, 999);
+      
+      const dayStartTs = dayStart.getTime();
+      const dayEndTs = dayEnd.getTime();
+      
+      // Filter entries for this specific day
+      const dayEntries = entries.filter((entry) => 
+        entry.timestamp >= dayStartTs && entry.timestamp <= dayEndTs
+      );
+      
+      // Group by orderKey to get unique visits for this day
+      const groupedByOrderKey = new Map<string, typeof entries[0]>();
+      for (const entry of dayEntries) {
+        const key = entry.orderKey || `legacy-${entry.timestamp}`;
+        const existing = groupedByOrderKey.get(key);
+        if (!existing || entry.timestamp > existing.timestamp) {
+          groupedByOrderKey.set(key, entry);
+        }
+      }
+      const uniqueVisits = Array.from(groupedByOrderKey.values());
+      
+      const total = uniqueVisits.reduce((acc, e) => acc + e.tip, 0);
+      const dayName = dayNames[dayStart.getDay()];
+      
+      result.push({
+        day: dayName,
+        total: Math.round(total * 100) / 100,
+        count: uniqueVisits.length,
+      });
+    }
+    
+    return result;
+  }, [entriesHash]);
+
+  // Calculate last 7 days total
+  const last7DaysTotal = useMemo(() => {
+    const now = Date.now();
+    const sevenDaysAgo = now - (7 * 24 * 60 * 60 * 1000);
+    const last7DaysEntries = entries.filter((entry) => entry.timestamp >= sevenDaysAgo);
+    
+    // Group by orderKey to get unique visits
+    const groupedByOrderKey = new Map<string, typeof entries[0]>();
+    for (const entry of last7DaysEntries) {
+      const key = entry.orderKey || `legacy-${entry.timestamp}`;
+      const existing = groupedByOrderKey.get(key);
+      if (!existing || entry.timestamp > existing.timestamp) {
+        groupedByOrderKey.set(key, entry);
+      }
+    }
+    const uniqueVisits = Array.from(groupedByOrderKey.values());
+    
+    return uniqueVisits.reduce((sum, entry) => sum + entry.tip, 0);
+  }, [entriesHash]);
+
+  // Calculate last 30 days total
+  const last30DaysTotal = useMemo(() => {
+    const now = Date.now();
+    const thirtyDaysAgo = now - (30 * 24 * 60 * 60 * 1000);
+    const last30DaysEntries = entries.filter((entry) => entry.timestamp >= thirtyDaysAgo);
+    
+    // Group by orderKey to get unique visits
+    const groupedByOrderKey = new Map<string, typeof entries[0]>();
+    for (const entry of last30DaysEntries) {
+      const key = entry.orderKey || `legacy-${entry.timestamp}`;
+      const existing = groupedByOrderKey.get(key);
+      if (!existing || entry.timestamp > existing.timestamp) {
+        groupedByOrderKey.set(key, entry);
+      }
+    }
+    const uniqueVisits = Array.from(groupedByOrderKey.values());
+    
+    return uniqueVisits.reduce((sum, entry) => sum + entry.tip, 0);
+  }, [entriesHash]);
+
+  // Handle close with animation
+  const handleClose = () => {
+    if (isAnimatingOut.current) return; // Prevent multiple calls
+    isAnimatingOut.current = true;
+    
+    // Immediately close the modal (removes backdrop and makes vault page usable)
+    onClose();
+    
+    // Slide out to right and fade backdrop in parallel
+    // Use same spring parameters as opening for consistent speed
+    Animated.parallel([
+      Animated.spring(translateX, {
+        toValue: SCREEN_WIDTH,
+        useNativeDriver: true,
+        tension: 65,
+        friction: 11,
+        // Match opening animation speed exactly
+      }),
+      Animated.timing(backdropOpacity, {
+        toValue: 0,
+        duration: 300, // Increased to match spring animation duration better
+        useNativeDriver: true,
+      }),
+    ]).start(() => {
+      // Animation complete
+      isAnimatingOut.current = false;
+      backdropOpacity.setValue(0);
+    });
+  };
+
+  // Animate modal in
+  React.useEffect(() => {
+    if (visible) {
+      // Reset animation state
+      isAnimatingOut.current = false;
+      // Reset position to off-screen right first, then slide in
+      translateX.setValue(SCREEN_WIDTH);
+      backdropOpacity.setValue(0);
+      // Use a small delay to ensure the value is set before animating
+      setTimeout(() => {
+        Animated.parallel([
+          Animated.spring(translateX, {
+            toValue: 0,
+            useNativeDriver: true,
+            tension: 65,
+            friction: 11,
+          }),
+          Animated.timing(backdropOpacity, {
+            toValue: 1,
+            duration: 200,
+            useNativeDriver: true,
+          }),
+        ]).start();
+      }, 0);
+    } else {
+      // Reset when modal closes
+      backdropOpacity.setValue(0);
+      translateX.setValue(SCREEN_WIDTH);
+    }
+  }, [visible, translateX, backdropOpacity]);
+
+  const handleLeaderboardPress = (entry: LeaderboardEntry) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    // Navigate to HistoryTab to view historical data for this address
+    // Filtering can be added later to show only entries for this address/unit
+    (navigation as any).navigate("HistoryTab", {
+      filterAddress: entry.addrCore,
+      filterUnit: entry.unitKey,
+    });
+  };
+
+  return (
+    <Modal
+      visible={visible}
+      transparent={true}
+      animationType="none"
+      onRequestClose={handleClose}
+    >
+      <Animated.View 
+        style={[
+          Platform.OS === "android" ? { flex: 1, width: "100%", height: "100%" } : { flex: 1 },
+          { backgroundColor: "rgba(0, 0, 0, 0.5)", opacity: backdropOpacity }
+        ]}
+      >
+        <Animated.View
+          className="flex-1 bg-[#0F1112]"
+          style={{
+            flex: Platform.OS === "android" ? 1 : undefined,
+            width: Platform.OS === "android" ? "100%" : undefined,
+            transform: [{ translateX }],
+          }}
+        >
+          {/* Header with safe area top padding */}
+          <View 
+            className="bg-[#0F1112] pb-5 px-6"
+            style={{ paddingTop: insets.top + 12 }}
+          >
+            <View className="flex-row items-center">
+              <Pressable
+                onPress={handleClose}
+                className="items-center justify-center active:opacity-70"
+                style={{ marginRight: 12 }}
+              >
+                <Ionicons name="chevron-back" size={25} color="#FFFFFF" />
+              </Pressable>
+              <Text className="text-white text-3xl font-bold mb-1">Stats</Text>
+            </View>
+          </View>
+
+      <ScrollView 
+        className="flex-1 px-6 pt-5" 
+        showsVerticalScrollIndicator={false}
+        nestedScrollEnabled={true}
+        style={Platform.OS === "android" ? { flex: 1, width: "100%" } : undefined}
+        contentContainerStyle={Platform.OS === "android" ? { flexGrow: 1 } : undefined}
+      >
+        {/* 4 Compact Cards */}
+        <View className="flex-row flex-wrap mb-6" style={{ gap: 12 }}>
+          {/* Today Avg Card */}
+          <View className="bg-white/5 rounded-md p-4" style={{ flex: 1, minWidth: "45%" }}>
+            <Text className="text-[#9CA3AF] text-xs font-bold mb-2">Today Avg</Text>
+            <Text className="text-white text-2xl font-bold">
+              {todayStats ? formatMoney(todayStats.avgTip) : "N/A"}
+            </Text>
+            <Text className="text-[#9CA3AF] text-xs mt-1">{todayStats?.count || 0} visits</Text>
+          </View>
+
+          {/* Non-zero % Card */}
+          <View className="bg-white/5 rounded-md p-4" style={{ flex: 1, minWidth: "45%" }}>
+            <Text className="text-[#9CA3AF] text-xs font-bold mb-2">Non-zero %</Text>
+            <View className="flex-row items-center">
+              <CircularProgress percentage={nonZeroRate} size={50} strokeWidth={4} />
+              <View className="ml-3">
+                <Text className="text-white text-2xl font-bold">{nonZeroRate}%</Text>
+                <Text className="text-[#9CA3AF] text-xs mt-1">of visits</Text>
+              </View>
+            </View>
+          </View>
+
+          {/* Last 30 Days Card */}
+          <View className="bg-white/5 rounded-md p-4" style={{ flex: 1, minWidth: "45%" }}>
+            <Text className="text-[#9CA3AF] text-xs font-bold mb-2">Last 30 Days</Text>
+            <Text className="text-[#6B9BD4] text-2xl font-bold">
+              {formatMoney(last30DaysTotal)}
+            </Text>
+            <Text className="text-[#9CA3AF] text-xs mt-1">total tips</Text>
+          </View>
+
+          {/* Last 7 Days Card */}
+          <View className="bg-white/5 rounded-md p-4" style={{ flex: 1, minWidth: "45%" }}>
+            <Text className="text-[#9CA3AF] text-xs font-bold mb-2">Last 7 Days</Text>
+            <Text className="text-2xl font-bold" style={{ color: "#B8B8B8" }}>
+              {formatMoney(last7DaysTotal)}
+            </Text>
+            <Text className="text-[#9CA3AF] text-xs mt-1">total tips</Text>
+          </View>
+        </View>
+
+        {/* Trends Row */}
+        {trendDeltas && (
+          <View className="bg-white/5 rounded-md p-4 mb-6">
+            <Text className="text-[#6B9BD4] text-sm font-bold mb-3">Trends</Text>
+            <View className="flex-row items-center justify-between">
+              {/* 7-Day Avg */}
+              <View>
+                <Text className="text-[#9CA3AF] text-xs">7-day Avg</Text>
+                <Text className="text-white text-lg font-bold">{formatMoney(trendDeltas.sevenDayAvg)}</Text>
+              </View>
+              {/* Today with % change */}
+              <View className="items-center">
+                <Text className="text-[#9CA3AF] text-xs">Today</Text>
+                <Text className="text-white text-lg font-bold">{formatMoney(thisWeekStats.todayTotal)}</Text>
+                <View className="flex-row items-center mt-1">
+                  <Ionicons
+                    name={thisWeekStats.todayDeltaPercent >= 0 ? "arrow-up" : "arrow-down"}
+                    size={12}
+                    color={thisWeekStats.todayDeltaPercent >= 0 ? "#6B9BD4" : "#FF6B6B"}
+                  />
+                  <Text
+                    className="text-xs font-bold ml-0.5"
+                    style={{ color: thisWeekStats.todayDeltaPercent >= 0 ? "#6B9BD4" : "#FF6B6B" }}
+                  >
+                    {Math.abs(thisWeekStats.todayDeltaPercent).toFixed(1)}%
+                  </Text>
+                </View>
+              </View>
+              {/* This week with % change */}
+              <View className="items-end">
+                <Text className="text-[#9CA3AF] text-xs">This week</Text>
+                <Text className="text-white text-lg font-bold">{formatMoney(thisWeekStats.thisWeekTotal)}</Text>
+                <View className="flex-row items-center mt-1">
+                  <Ionicons
+                    name={thisWeekStats.thisWeekDeltaPercent >= 0 ? "arrow-up" : "arrow-down"}
+                    size={12}
+                    color={thisWeekStats.thisWeekDeltaPercent >= 0 ? "#6B9BD4" : "#FF6B6B"}
+                  />
+                  <Text
+                    className="text-xs font-bold ml-0.5"
+                    style={{ color: thisWeekStats.thisWeekDeltaPercent >= 0 ? "#6B9BD4" : "#FF6B6B" }}
+                  >
+                    {Math.abs(thisWeekStats.thisWeekDeltaPercent).toFixed(1)}%
+                  </Text>
+                </View>
+              </View>
+            </View>
+          </View>
+        )}
+
+        {/* Last 7 Days */}
+        <View className="bg-white/5 rounded-md p-4 mb-6">
+          <Text className="text-[#6B9BD4] text-sm font-bold mb-2">Last 7 Days</Text>
+          <Text className="text-[#9CA3AF] text-xs mb-3">Total tips by day</Text>
+          <TotalBarChart data={last7DaysTipsByDay} labelKey="day" />
+        </View>
+
+        {/* Recent Weeks Tips */}
+        <View className="bg-white/5 rounded-md p-4 mb-6">
+          <Text className="text-[#6B9BD4] text-sm font-bold mb-2">Recent Weeks Tips</Text>
+          <Text className="text-[#9CA3AF] text-xs mb-3">Total tips for last 7 weeks</Text>
+          <TotalBarChart data={recentWeeksTips} labelKey="week" />
+        </View>
+
+        {/* All-Time Stats */}
+        <View className="bg-white/5 rounded-md p-4 mb-6">
+          <Text className="text-[#6B9BD4] text-sm font-bold mb-3">All-Time Stats</Text>
+          <View className="flex-row justify-between mb-2">
+            <Text className="text-[#9CA3AF] text-sm">Median Tip</Text>
+            <Text className="text-white text-sm font-bold">
+              {medianTip !== null ? formatMoney(medianTip) : "N/A"}
+            </Text>
+          </View>
+          {cashCardStats && (
+            <>
+              <View className="flex-row justify-between mb-2">
+                <Text className="text-[#9CA3AF] text-sm">Cash Avg</Text>
+                <Text className="text-white text-sm font-bold">{formatMoney(cashCardStats.cash.avgTip)}</Text>
+              </View>
+              <View className="flex-row justify-between">
+                <Text className="text-[#9CA3AF] text-sm">Card Avg</Text>
+                <Text className="text-white text-sm font-bold">{formatMoney(cashCardStats.card.avgTip)}</Text>
+              </View>
+            </>
+          )}
+        </View>
+
+        {/* Building Leaderboard */}
+        {buildingLeaderboard.length > 0 && (
+          <View className="mb-6">
+            <Text className="text-[#6B9BD4] text-lg font-bold mb-2">Building Leaderboard</Text>
+            <Text className="text-[#9CA3AF] text-xs mb-3">Top buildings by average tip</Text>
+            <View className="bg-white/5 rounded-md overflow-hidden">
+              {buildingLeaderboard.map((entry, index) => {
+                const isTopThree = index < 3;
+                return (
+                  <Pressable
+                    key={entry.addrCore}
+                    onPress={() => handleLeaderboardPress(entry)}
+                    className="flex-row items-center justify-between p-4 border-b border-[#6B9BD4]/10 active:opacity-70"
+                    style={{ borderBottomWidth: index < buildingLeaderboard.length - 1 ? 1 : 0 }}
+                  >
+                    <View className="flex-1">
+                      <View className="flex-row items-center mb-1">
+                        <Text className="text-base font-semibold mr-2" style={{ 
+                          color: index === 0 ? "#FFD700" : index === 1 ? "#C0C0C0" : index === 2 ? "#CD7F32" : "#9CA3AF" 
+                        }}>
+                          {index + 1}
+                        </Text>
+                        <Text className="text-base font-medium flex-1" style={{ color: isTopThree ? "#FFFFFF" : "#9CA3AF" }} numberOfLines={1}>
+                          {getFilteredBuildingDisplayName(entry)}
+                        </Text>
+                      </View>
+                      <Text className="text-[#9CA3AF] text-xs">Bldg Avg • {entry.visits} visits</Text>
+                    </View>
+                    <Text className="font-bold" style={{ color: isTopThree ? "#6B9BD4" : "#9CA3AF", fontSize: 13.5 }}>{formatMoney(entry.avgTip)}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        )}
+
+        {/* Unit Leaderboard */}
+        {unitLeaderboard.length > 0 && (
+          <View className="mb-6">
+            <Text className="text-[#6B9BD4] text-lg font-bold mb-2">Unit Leaderboard</Text>
+            <Text className="text-[#9CA3AF] text-xs mb-3">Top units by average tip</Text>
+            <View className="bg-white/5 rounded-md overflow-hidden">
+              {unitLeaderboard.map((entry, index) => {
+                const isTopThree = index < 3;
+                return (
+                  <Pressable
+                    key={`${entry.addrCore}|${entry.unitKey}`}
+                    onPress={() => handleLeaderboardPress(entry)}
+                    className="flex-row items-center justify-between p-4 border-b border-[#6B9BD4]/10 active:opacity-70"
+                    style={{ borderBottomWidth: index < unitLeaderboard.length - 1 ? 1 : 0 }}
+                  >
+                    <View className="flex-1">
+                      <View className="flex-row items-center mb-1">
+                        <Text className="text-base font-semibold mr-2" style={{ 
+                          color: index === 0 ? "#FFD700" : index === 1 ? "#C0C0C0" : index === 2 ? "#CD7F32" : "#9CA3AF" 
+                        }}>
+                          {index + 1}
+                        </Text>
+                        <Text className="text-base font-medium flex-1" style={{ color: isTopThree ? "#FFFFFF" : "#9CA3AF" }} numberOfLines={1}>
+                          {getFilteredUnitDisplayName(entry)}
+                        </Text>
+                      </View>
+                      <Text className="text-[#9CA3AF] text-xs">Unit Avg • {entry.visits} visits</Text>
+                    </View>
+                    <Text className="font-bold" style={{ color: isTopThree ? "#6B9BD4" : "#9CA3AF", fontSize: 13.5 }}>{formatMoney(entry.avgTip)}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        )}
+
+        {/* Top Repeat Customers */}
+        {topRepeatCustomers.length > 0 && (
+          <View className="bg-white/5 rounded-md p-4 mb-6">
+            <Text className="text-[#6B9BD4] text-sm font-bold mb-2">Top Repeat Customers</Text>
+            <Text className="text-[#9CA3AF] text-xs mb-3">Top units by visit count (≥2 visits)</Text>
+            <View className="overflow-hidden">
+              {topRepeatCustomers.map((entry, index) => (
+                <View
+                  key={`${entry.addrCore}|${entry.unitKey}`}
+                  className="flex-row items-center justify-between p-3 border-b border-[#6B9BD4]/10"
+                  style={{ borderBottomWidth: index < topRepeatCustomers.length - 1 ? 1 : 0 }}
+                >
+                  <View className="flex-1">
+                    <View className="flex-row items-center mb-1">
+                      <Text className="text-base font-semibold mr-2" style={{ 
+                        color: index === 0 ? "#FFD700" : index === 1 ? "#C0C0C0" : index === 2 ? "#CD7F32" : "#9CA3AF" 
+                      }}>
+                        {index + 1}
+                      </Text>
+                      <Text className="text-white text-base font-medium flex-1" numberOfLines={1}>
+                        {getFilteredUnitDisplayName(entry)}
+                      </Text>
+                    </View>
+                    {(() => {
+                      const customerName = getCustomerNameForEntry(entry);
+                      return customerName ? (
+                        <Text className="text-[#9CA3AF] text-xs mb-1" numberOfLines={1}>
+                          {customerName}
+                        </Text>
+                      ) : null;
+                    })()}
+                    <Text className="text-[#9CA3AF] text-xs">
+                      Unit Avg {formatMoney(entry.avgTip)} • {entry.visits} visits
+                    </Text>
+                  </View>
+                </View>
+              ))}
+            </View>
+          </View>
+        )}
+
+        {/* Tips by Day */}
+        <View className="bg-white/5 rounded-md p-4 mb-6">
+          <Text className="text-[#6B9BD4] text-sm font-bold mb-2">Tips by Day</Text>
+          <Text className="text-[#9CA3AF] text-xs mb-3">Average tip per weekday</Text>
+          <BarChart data={tipsByDay} />
+        </View>
+
+        {/* Tips by Hour */}
+        <View className="bg-white/5 rounded-md p-4 mb-6" style={{ overflow: "hidden" }}>
+          <Text className="text-[#6B9BD4] text-sm font-bold mb-2">Tips by Hour</Text>
+          <Text className="text-[#9CA3AF] text-xs mb-3">Average tip by hour (10:30am–1:00am)</Text>
+          <HBarChart data={tipsByHour} />
+        </View>
+
+        <View className="h-6" />
+      </ScrollView>
+        </Animated.View>
+      </Animated.View>
+    </Modal>
+  );
+}
+

@@ -1,0 +1,61 @@
+import { create } from "zustand";
+import { createJSONStorage, persist } from "zustand/middleware";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+
+interface SettingsState {
+  proximityAlertsEnabled: boolean;
+  backgroundGeofencingEnabled: boolean; // NEW: Headless background geofencing
+  notificationsEnabled: boolean; // NEW: Notification permissions toggle
+  speakNotesEnabled: boolean;
+  hapticsEnabled: boolean;
+  geofenceRadius: number; // in meters
+  autoStartRoute: boolean; // Bypass route details and auto-start navigation
+  storeAddress: string; // Store address for return stop and ETA calculations
+
+  // Actions
+  setProximityAlerts: (enabled: boolean) => void;
+  setBackgroundGeofencing: (enabled: boolean) => void;
+  setNotifications: (enabled: boolean) => void;
+  setSpeakNotes: (enabled: boolean) => void;
+  setHaptics: (enabled: boolean) => void;
+  setGeofenceRadius: (radius: number) => void;
+  setAutoStartRoute: (enabled: boolean) => void;
+  setStoreAddress: (address: string) => void;
+}
+
+// Default store address (fallback if user hasn't set one)
+const DEFAULT_STORE_ADDRESS = "913 W Stacy Rd Ste 160, Allen, TX 75013";
+
+export const useSettingsStore = create<SettingsState>()(
+  persist(
+    (set) => ({
+      proximityAlertsEnabled: false,
+      backgroundGeofencingEnabled: false,
+      notificationsEnabled: false,
+      speakNotesEnabled: true,
+      hapticsEnabled: true,
+      geofenceRadius: 200,
+      autoStartRoute: false,
+      storeAddress: "", // Empty by default, will fallback to DEFAULT_STORE_ADDRESS
+
+      setProximityAlerts: (enabled) => set({ proximityAlertsEnabled: enabled }),
+      setBackgroundGeofencing: (enabled) => set({ backgroundGeofencingEnabled: enabled }),
+      setNotifications: (enabled) => set({ notificationsEnabled: enabled }),
+      setSpeakNotes: (enabled) => set({ speakNotesEnabled: enabled }),
+      setHaptics: (enabled) => set({ hapticsEnabled: enabled }),
+      setGeofenceRadius: (radius) => set({ geofenceRadius: radius }),
+      setAutoStartRoute: (enabled) => set({ autoStartRoute: enabled }),
+      setStoreAddress: (address) => set({ storeAddress: address }),
+    }),
+    {
+      name: "rout-settings-storage",
+      storage: createJSONStorage(() => AsyncStorage),
+    }
+  )
+);
+
+// Helper function to get store address (from settings or fallback)
+export const getStoreAddress = (): string => {
+  const state = useSettingsStore.getState();
+  return state.storeAddress.trim() || DEFAULT_STORE_ADDRESS;
+};

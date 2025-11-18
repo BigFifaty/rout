@@ -1,0 +1,108 @@
+* [33m92275ce[m[33m ([m[1;36mHEAD -> [m[1;32mmain[m[33m, [m[1;33mtag: android-apk-start[m[33m, [m[1;31morigin/main[m[33m, [m[1;31morigin/android-apk[m[33m, [m[1;31morigin/HEAD[m[33m, [m[1;32mandroid-apk[m[33m)[m fix: configure iOS and Android app icons
+* [33mfde8c19[m android: exclude @react-native-menu/menu; guard imports
+* [33m0d89415[m chore: clean patches, fix react-native-maps, make postinstall tolerant
+* [33mfd47a84[m chore(android): remove menu patch; rely on RN config to skip menu on Android
+* [33m7e4d8d7[m chore(android): disable @react-native-menu/menu autolink
+* [33mb62d36c[m fix(android): patch @react-native-menu/menu kotlin val->var
+* [33m1fbb4c6[m Android: disable @react-native-menu/menu autolinking to fix Kotlin build
+* [33m660d5b1[m Android APK test
+* [33m9e649a6[m[33m ([m[1;33mtag: backup-2025-11-07-v2[m[33m)[m settings ui edits
+* [33m4e8311a[m backup: route details screen UI updates
+* [33m3f32449[m[33m ([m[1;33mtag: backup-2025-11-07[m[33m)[m backup: new UI updates to Orders, Route, and Vault tabs
+* [33mfba1415[m Upload glow.png
+* [33m5adc473[m Agent: unsaved changes committed on shutdown
+* [33m82fdde2[m[33m ([m[1;33mtag: stable-working-build[m[33m, [m[1;33mtag: backup-2025-11-06[m[33m, [m[1;31morigin/ios-prox-fix-1[m[33m)[m backup: stable Vault modal fix + safe area patch
+* [33m34a2ba4[m Stable backup — working production version (fully tested UI + route flow)
+* [33m86b9ba8[m stabilize: lock current Cursor state (proximity + UI)
+* [33mebdf579[m agent changes complete
+* [33m59da24d[m agent changes complete
+* [33mee2d359[m agent changes complete
+* [33m6689c21[m agent changes complete
+* [33m3f869d5[m agent changes complete
+* [33mfcb4881[m agent changes complete
+* [33m5364fcc[m agent changes complete
+* [33m069c2a9[m agent changes complete
+* [33m95ff31b[m agent changes complete
+* [33m30a08ca[m agent changes complete
+* [33mc9096b9[m agent changes complete
+* [33m05fa20f[m agent changes complete
+* [33m1227c61[m agent changes complete
+* [33md1e00fc[m agent changes complete
+* [33mb30257d[m agent changes complete
+* [33mc67e9fd[m agent changes complete
+* [33m3682048[m agent changes complete
+* [33m04bba89[m agent changes complete
+* [33md1ac8af[m agent changes complete
+* [33m8e60cd5[m agent changes complete
+* [33m6af9e94[m agent changes complete
+* [33md6c766a[m agent changes complete
+* [33mf940049[m agent changes complete
+* [33m88cf65a[m agent changes complete
+* [33mc692c0c[m agent changes complete
+* [33m5a724ab[m agent changes complete
+* [33m93bab46[m agent changes complete
+* [33m99d9459[m agent changes complete
+* [33maaf76a4[m agent changes complete
+* [33m153fbe0[m agent changes complete
+* [33mf679b51[m agent changes complete
+* [33m33a0e46[m agent changes complete
+* [33mf648bcf[m agent changes complete
+* [33m2e469b5[m agent changes complete
+* [33mdc7f7e1[m agent changes complete
+* [33m4ee2bda[m agent changes complete
+* [33mddd2c53[m agent changes complete
+* [33m868db58[m agent changes complete
+* [33m65ff310[m agent changes complete
+* [33mc9a6eab[m agent changes complete
+* [33meebb0a2[m agent changes complete
+* [33m551954c[m agent changes complete
+* [33m3683b15[m agent changes complete
+* [33mb49e0e6[m agent changes complete
+* [33ma2a71d8[m iPhone-only, SafeMode forced for review, bump iOS build to 12
+* [33meda475a[m bump iOS build to 11 after Safe Mode implementation
+* [33mdc0fe74[m agent changes complete
+* [33m663a14b[m v2.13.0: Add production stability, Safe Mode, and comprehensive error handling
+* [33m965d296[m restore app.json and bump iOS build to 10
+* [33m14ecdbc[m agent changes complete
+* [33m07c264b[m iOS: add encryption export compliance flag
+* [33m3604398[m iOS: add Contacts/Calendars usage strings, dedupe backgroundModes, bump buildNumber
+* [33m9cb879f[m Fix Info.plist strings, bundleIdentifier, backgroundModes
+* [33mdbe8486[m Added iOS build number 8 for TestFlight
+* [33m49e7b65[m Updated OpenAI API key handling for production
+* [33mecbae99[m agent changes complete
+* [33m9768ba5[m feat: add personal OPENAI_API_KEY to environment configuration
+* [33md71e908[m agent changes complete
+* [33mfda9249[m feat: implement OPENAI_API_KEY environment variable
+* [33m300a652[m agent changes complete
+* [33m33ae0df[m feat(debug): surface prod upload errors; fix: iOS downscale before vision
+* [33m4483b9a[m agent changes complete
+* [33md70a5ec[m fix(ios-upload): resolve ph scheme, prod URL, and error surfacing
+* [33me93cf56[m chore: align Expo SDK deps + add expo-task-manager
+* [33me3c76aa[m agent changes complete
+* [33m3972bd5[m agent changes complete
+* [33md00a3c8[m agent changes complete
+* [33mbfaf765[m agent changes complete
+* [33m508ce46[m agent changes complete
+* [33m6fd21f9[m Upload image-1761734622.png
+* [33mbaeb175[m agent changes complete
+* [33m7f8f560[m agent changes complete
+* [33mb8791c0[m agent changes complete
+* [33m3e71cf2[m agent changes complete
+* [33m3603bd2[m agent changes complete
+* [33m3900327[m agent changes complete
+* [33meb03e00[m agent changes complete
+* [33me1cc49b[m agent changes complete
+* [33m14e68db[m Upload image-1761730825.png
+* [33maa8d13b[m agent changes complete
+* [33ma92c9ce[m agent changes complete
+* [33mf299434[m agent changes complete
+* [33m84bc182[m agent changes complete
+* [33mc5fc597[m agent changes complete
+* [33mda38bf2[m agent changes complete
+* [33mb6dc440[m agent changes complete
+* [33mbc20008[m agent changes complete
+* [33ma7a4eae[m agent changes complete
+* [33mfdd0e7d[m agent changes complete
+* [33m3056199[m agent changes complete
+* [33mfd512b5[m agent changes complete
+* [33ma73eafb[m agent changes complete

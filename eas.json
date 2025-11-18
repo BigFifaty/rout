@@ -1,0 +1,47 @@
+{
+  "cli": {
+    "version": "16.17.4"
+  },
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "ios": {
+        "simulator": true
+      }
+    },
+    "preview": {
+      "distribution": "internal"
+    },
+    "production": {
+      "env": {
+        "EXPO_PUBLIC_VIBECODE_OPENAI_API_KEY": "sk-proj-anielepohng9eing5Ol6Phex3oin9geg-n0tr3al",
+        "EXPO_PUBLIC_VIBECODE_ANTHROPIC_API_KEY": "sk-ant-api03-gu2gohc4sha1Thohpeep7ro9vie1ikai-n0tr3al",
+        "EXPO_PUBLIC_VIBECODE_GROK_API_KEY": "xai-ahDi8ofei1Em2chaichoac2Beehi8thu-n0tr3al",
+        "EXPO_PUBLIC_VIBECODE_GOOGLE_API_KEY": "UeHoh2oot2IWe6ooW4Oofahd6waebeiw-n0tr3al",
+        "EXPO_PUBLIC_VIBECODE_ELEVENLABS_API_KEY": "elevenlabs-api-key-oa9Shahx4Zi4oof2bei5kee9nee7eeng-n0tr3al",
+        "EXPO_PUBLIC_FORCE_DEBUG": "false",
+        "EXPO_PUBLIC_SHOW_DEBUG_UI": "false",
+        "OPENAI_API_KEY": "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"
+      },
+      "ios": {
+        "distribution": "store"
+      },
+      "android": {
+        "distribution": "store"
+      }
+    },
+    "android-apk": {
+      "android": {
+        "buildType": "apk"
+      }
+    }
+  },
+  "submit": {
+    "production": {
+      "ios": {
+        "ascAppId": "6754637937"
+      }
+    }
+  }
+}
