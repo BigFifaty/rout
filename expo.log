@@ -1,0 +1,113 @@
++ exec gosu vibecode node node_modules/.bin/expo start --localhost
+env: load .env
+env: export OPENAI_API_KEY EXPO_PUBLIC_VIBECODE_OPENAI_API_KEY EXPO_PUBLIC_VIBECODE_ANTHROPIC_API_KEY EXPO_PUBLIC_VIBECODE_GROK_API_KEY EXPO_PUBLIC_VIBECODE_GOOGLE_API_KEY EXPO_PUBLIC_VIBECODE_ELEVENLABS_API_KEY EXPO_PUBLIC_FORCE_DEBUG EXPO_PUBLIC_SHOW_DEBUG_UI
+Starting project at /home/user/workspace
+Starting Metro Bundler
+Waiting on http://localhost:8081
+Logs for your project will appear below.
+iOS ./index.ts ░░░░░░░░░░░░░░░░  0.0% (0/1)
+iOS ./index.ts ▓▓░░░░░░░░░░░░░░ 17.2% (191/504)
+iOS ./index.ts ░░░░░░░░░░░░░░░░  0.0% (0/1)
+iOS Bundled 5807ms index.ts (2179 modules)
+iOS Bundled 5856ms index.ts (1 module)
+ LOG  Console bridge initialized - capturing logs to buffer
+ LOG  [index] Project ID is:  019a2edb-d501-7679-9ee5-91c4227b7b36
+ LOG  [Proximity] Loaded geofence state
+ LOG  [Proximity] No geofencing state to restore
+ ERROR  Warning: Text strings must be rendered within a <Text> component.
+
+[0m [90m 42 |[39m
+ [90m 43 |[39m [36mexport[39m [36mdefault[39m [36mfunction[39m [33mHomeScreen[39m() {
+[31m[1m>[22m[39m[90m 44 |[39m   [36mconst[39m insets [33m=[39m useSafeAreaInsets()[33m;[39m
+ [90m    |[39m                                   [31m[1m^[22m[39m
+ [90m 45 |[39m   [36mconst[39m [selectedImage[33m,[39m setSelectedImage] [33m=[39m useState[33m<[39m[33mstring[39m [33m|[39m [36mnull[39m[33m>[39m([36mnull[39m)[33m;[39m
+ [90m 46 |[39m   [36mconst[39m [isProcessing[33m,[39m setIsProcessing] [33m=[39m useState([36mfalse[39m)[33m;[39m
+ [90m 47 |[39m   [36mconst[39m navigation [33m=[39m useNavigation()[33m;[39m[0m
+
+Call Stack
+  RNCSafeAreaView (<anonymous>)
+  HomeScreen (src/screens/HomeScreen.tsx:44:35)
+  ScreenContentWrapper (<anonymous>)
+  RNSScreenStack (<anonymous>)
+  HomeStack (<anonymous>)
+  RootNavigator (src/navigation/RootNavigator.tsx:121:35)
+  StartupGuard (src/components/StartupGuard.tsx:16:11)
+  RNCSafeAreaProvider (<anonymous>)
+  constructor (src/utils/ErrorBoundary.tsx:18:29)
+  App (App.tsx:47:37)
+ LOG  [Proximity] Permission status check: {"background": "Always", "foreground": "granted"}
+ LOG  App initialization complete
+ ERROR  Warning: Text strings must be rendered within a <Text> component.
+
+[0m [90m 42 |[39m
+ [90m 43 |[39m [36mexport[39m [36mdefault[39m [36mfunction[39m [33mHomeScreen[39m() {
+[31m[1m>[22m[39m[90m 44 |[39m   [36mconst[39m insets [33m=[39m useSafeAreaInsets()[33m;[39m
+ [90m    |[39m                                   [31m[1m^[22m[39m
+ [90m 45 |[39m   [36mconst[39m [selectedImage[33m,[39m setSelectedImage] [33m=[39m useState[33m<[39m[33mstring[39m [33m|[39m [36mnull[39m[33m>[39m([36mnull[39m)[33m;[39m
+ [90m 46 |[39m   [36mconst[39m [isProcessing[33m,[39m setIsProcessing] [33m=[39m useState([36mfalse[39m)[33m;[39m
+ [90m 47 |[39m   [36mconst[39m navigation [33m=[39m useNavigation()[33m;[39m[0m
+
+Call Stack
+  RNCSafeAreaView (<anonymous>)
+  HomeScreen (src/screens/HomeScreen.tsx:44:35)
+  ScreenContentWrapper (<anonymous>)
+  RNSScreenStack (<anonymous>)
+  HomeStack (<anonymous>)
+  RootNavigator (src/navigation/RootNavigator.tsx:121:35)
+  StartupGuard (src/components/StartupGuard.tsx:16:11)
+  RNCSafeAreaProvider (<anonymous>)
+  constructor (src/utils/ErrorBoundary.tsx:18:29)
+  App (App.tsx:47:37)
+ LOG  [Proximity] App resumed - rechecking permissions
+ LOG  [Proximity] Permission status check: {"background": "Always", "foreground": "granted"}
+ LOG  OpenAI client initialized successfully
+iOS ./index.ts ░░░░░░░░░░░░░░░░  0.0% (0/1)
+iOS Bundled 61ms index.ts (1 module)
+ LOG  Console bridge initialized - capturing logs to buffer
+ LOG  [index] Project ID is:  019a2edb-d501-7679-9ee5-91c4227b7b36
+ LOG  [Proximity] Loaded geofence state
+ LOG  [Proximity] No geofencing state to restore
+ ERROR  Warning: Text strings must be rendered within a <Text> component.
+
+[0m [90m 42 |[39m
+ [90m 43 |[39m [36mexport[39m [36mdefault[39m [36mfunction[39m [33mHomeScreen[39m() {
+[31m[1m>[22m[39m[90m 44 |[39m   [36mconst[39m insets [33m=[39m useSafeAreaInsets()[33m;[39m
+ [90m    |[39m                                   [31m[1m^[22m[39m
+ [90m 45 |[39m   [36mconst[39m [selectedImage[33m,[39m setSelectedImage] [33m=[39m useState[33m<[39m[33mstring[39m [33m|[39m [36mnull[39m[33m>[39m([36mnull[39m)[33m;[39m
+ [90m 46 |[39m   [36mconst[39m [isProcessing[33m,[39m setIsProcessing] [33m=[39m useState([36mfalse[39m)[33m;[39m
+ [90m 47 |[39m   [36mconst[39m navigation [33m=[39m useNavigation()[33m;[39m[0m
+
+Call Stack
+  RNCSafeAreaView (<anonymous>)
+  HomeScreen (src/screens/HomeScreen.tsx:44:35)
+  ScreenContentWrapper (<anonymous>)
+  RNSScreenStack (<anonymous>)
+  HomeStack (<anonymous>)
+  RootNavigator (src/navigation/RootNavigator.tsx:121:35)
+  StartupGuard (src/components/StartupGuard.tsx:16:11)
+  RNCSafeAreaProvider (<anonymous>)
+  constructor (src/utils/ErrorBoundary.tsx:18:29)
+  App (App.tsx:47:37)
+ LOG  [Proximity] Permission status check: {"background": "Always", "foreground": "granted"}
+ LOG  App initialization complete
+ ERROR  Warning: Text strings must be rendered within a <Text> component.
+
+[0m [90m 42 |[39m
+ [90m 43 |[39m [36mexport[39m [36mdefault[39m [36mfunction[39m [33mHomeScreen[39m() {
+[31m[1m>[22m[39m[90m 44 |[39m   [36mconst[39m insets [33m=[39m useSafeAreaInsets()[33m;[39m
+ [90m    |[39m                                   [31m[1m^[22m[39m
+ [90m 45 |[39m   [36mconst[39m [selectedImage[33m,[39m setSelectedImage] [33m=[39m useState[33m<[39m[33mstring[39m [33m|[39m [36mnull[39m[33m>[39m([36mnull[39m)[33m;[39m
+ [90m 46 |[39m   [36mconst[39m [isProcessing[33m,[39m setIsProcessing] [33m=[39m useState([36mfalse[39m)[33m;[39m
+ [90m 47 |[39m   [36mconst[39m navigation [33m=[39m useNavigation()[33m;[39m[0m
+
+Call Stack
+  RNCSafeAreaView (<anonymous>)
+  HomeScreen (src/screens/HomeScreen.tsx:44:35)
+  ScreenContentWrapper (<anonymous>)
+  RNSScreenStack (<anonymous>)
+  HomeStack (<anonymous>)
+  RootNavigator (src/navigation/RootNavigator.tsx:121:35)
+  StartupGuard (src/components/StartupGuard.tsx:16:11)
+  RNCSafeAreaProvider (<anonymous>)
+  constructor (src/utils/ErrorBoundary.tsx:18:29)
+  App (App.tsx:47:37)
