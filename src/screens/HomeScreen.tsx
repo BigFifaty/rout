@@ -13,6 +13,7 @@ import { extractFullOCRData } from "../api/image-ocr";
 import { DeliveryAddress, Route } from "../types/delivery";
 import { generateAppleMapsUrl, startNavigation } from "../utils/maps";
 import { calculateRouteETAMinutes } from "../utils/route-eta";
+import { initializeRouteDistances } from "../utils/route-distances";
 import { useNavigation, useFocusEffect } from "@react-navigation/native";
 import LoadingOverlay from "../components/LoadingOverlay";
 import DebugStrip from "../components/DebugStrip";
@@ -916,6 +917,9 @@ export default function HomeScreen() {
 
       // Set the route in the store - this must happen before completeRoute
       setCurrentRoute(newRoute);
+      
+      // Initialize route distances (geocode addresses and calculate distances)
+      await initializeRouteDistances(newRoute);
       
       // If auto-start is enabled, skip RouteDetails and start navigation directly
       if (autoStartRoute) {

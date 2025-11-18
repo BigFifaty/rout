@@ -6,6 +6,8 @@ import { Alert, Linking, Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { DeliveryAddress } from "../types/delivery";
 import { geocodeAddress as geocodeAddressService } from "../utils/geocoding-service";
+import { useMileageStore } from "../state/mileage-store";
+import { getStoreAddress } from "../state/settings-store";
 
 const GEOFENCE_TASK_NAME = "ROUT_GEOFENCE_TASK";
 const GEOFENCE_RADIUS = 60; // 60 meters
@@ -17,6 +19,102 @@ const STORAGE_KEYS = {
   ACTIVE_FENCES: "rout-geofence-active-fences",
   LAST_TRIGGERED: "rout-geofence-last-triggered",
   CURRENT_ROUTE_ID: "rout-geofence-current-route-id",
+};
+
+const STORE_GEOFENCE_IDENTIFIER = "STORE_RETURN";
+
+/**
+ * Calculate Haversine distance between two coordinates in meters
+ * Formula: a = sin²(Δφ/2) + cos φ1 ⋅ cos φ2 ⋅ sin²(Δλ/2)
+ *          c = 2 ⋅ atan2( √a, √(1−a) )
+ *          d = R ⋅ c
+ * where φ is latitude, λ is longitude, R is earth's radius (mean radius = 6,371km)
+ */
+const calculateHaversineDistance = (
+  lat1: number,
+  lon1: number,
+  lat2: number,
+  lon2: number
+): number => {
+  const R = 6371000; // Earth's radius in meters
+  const φ1 = (lat1 * Math.PI) / 180;
+  const φ2 = (lat2 * Math.PI) / 180;
+  const Δφ = ((lat2 - lat1) * Math.PI) / 180;
+  const Δλ = ((lon2 - lon1) * Math.PI) / 180;
+
+  const a =
+    Math.sin(Δφ / 2) * Math.sin(Δφ / 2) +
+    Math.cos(φ1) * Math.cos(φ2) * Math.sin(Δλ / 2) * Math.sin(Δλ / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+
+  return R * c; // Distance in meters
+};
+
+/**
+ * Update current location in mileage store
+ */
+const updateCurrentLocation = async (): Promise<void> => {
+  try {
+    // Only update if route is active
+    if (!geofenceState.currentRouteId) {
+      return;
+    }
+
+    // Check permissions
+    const { status } = await Location.getForegroundPermissionsAsync();
+    if (status !== "granted") {
+      return;
+    }
+
+    // Get current position
+    const location = await Location.getCurrentPositionAsync({
+      accuracy: Location.Accuracy.Balanced,
+    });
+
+    // Update mileage store
+    useMileageStore.getState().setCurrentLocation({
+      latitude: location.coords.latitude,
+      longitude: location.coords.longitude,
+    });
+  } catch (error) {
+    // Silently fail - location updates are optional
+    console.warn("[Location] Error updating current location:", error);
+  }
+};
+
+/**
+ * Start location polling for current location updates
+ */
+const startLocationPolling = (): void => {
+  // Clear any existing interval
+  if (locationPollingInterval) {
+    clearInterval(locationPollingInterval);
+  }
+
+  // Update immediately
+  updateCurrentLocation();
+
+  // Then update at regular intervals
+  locationPollingInterval = setInterval(() => {
+    updateCurrentLocation();
+  }, LOCATION_UPDATE_INTERVAL_MS);
+
+  console.log("[Location] Started location polling");
+};
+
+/**
+ * Stop location polling
+ */
+const stopLocationPolling = (): void => {
+  if (locationPollingInterval) {
+    clearInterval(locationPollingInterval);
+    locationPollingInterval = null;
+  }
+
+  // Clear current location
+  useMileageStore.getState().setCurrentLocation(null);
+
+  console.log("[Location] Stopped location polling");
 };
 
 export interface GeofenceStop {
@@ -47,6 +145,10 @@ let geofenceState: GeofenceState = {
   lastTriggered: {},
   currentRouteId: null,
 };
+
+// Location polling interval (for currentLocation updates)
+let locationPollingInterval: NodeJS.Timeout | null = null;
+const LOCATION_UPDATE_INTERVAL_MS = 30000; // 30 seconds - modest frequency
 
 /**
  * Load geofence state from AsyncStorage
@@ -164,7 +266,7 @@ const sendProximityNotification = async (stop: GeofenceStop): Promise<void> => {
 
     await Notifications.scheduleNotificationAsync({
       content: {
-        title: `Arriving at ${shortAddress}${stop.orderNumber ? ` (Order #${stop.orderNumber})` : ""}`,
+        title: `${shortAddress}${stop.orderNumber ? ` (Order #${stop.orderNumber})` : ""}`,
         body,
         sound: true,
         priority: Notifications.AndroidNotificationPriority.HIGH,
@@ -193,6 +295,7 @@ const getCurrentStop = (): GeofenceStop | null => {
 
 /**
  * Start tracking the current stop (only one at a time)
+ * Also includes store geofence for mileage tracking
  */
 const startTrackingCurrentStop = async (): Promise<void> => {
   try {
@@ -211,20 +314,44 @@ const startTrackingCurrentStop = async (): Promise<void> => {
       await Location.stopGeofencingAsync(GEOFENCE_TASK_NAME);
     }
 
-    // Create region for current stop only
-    const region: Location.LocationRegion = {
-      identifier: currentStop.id,
-      latitude: currentStop.latitude,
-      longitude: currentStop.longitude,
-      radius: Math.max(GEOFENCE_RADIUS, MIN_RADIUS),
-      notifyOnEnter: true,
-      notifyOnExit: false, // Only care about entering
-    };
+    // Create region for current stop
+    const regions: Location.LocationRegion[] = [
+      {
+        identifier: currentStop.id,
+        latitude: currentStop.latitude,
+        longitude: currentStop.longitude,
+        radius: Math.max(GEOFENCE_RADIUS, MIN_RADIUS),
+        notifyOnEnter: true,
+        notifyOnExit: false, // Only care about entering
+      },
+    ];
 
-    // Start geofencing with single region
-    await Location.startGeofencingAsync(GEOFENCE_TASK_NAME, [region]);
+    // Add store geofence for mileage tracking (if route is active)
+    if (geofenceState.currentRouteId) {
+      try {
+        const storeAddress = getStoreAddress();
+        const storeCoords = await geocodeAddressService(storeAddress);
+        if (storeCoords) {
+          regions.push({
+            identifier: STORE_GEOFENCE_IDENTIFIER,
+            latitude: storeCoords.latitude,
+            longitude: storeCoords.longitude,
+            radius: Math.max(GEOFENCE_RADIUS, MIN_RADIUS),
+            notifyOnEnter: true,
+            notifyOnExit: false,
+          });
+          console.log(`[Mileage] Added store geofence for tracking`);
+        }
+      } catch (error) {
+        console.error("[Mileage] Error adding store geofence:", error);
+        // Continue without store geofence
+      }
+    }
 
-    // Update active fences (only current stop)
+    // Start geofencing with regions (current stop + store)
+    await Location.startGeofencingAsync(GEOFENCE_TASK_NAME, regions);
+
+    // Update active fences (current stop only - store is always active)
     geofenceState.activeFences = [currentStop.id];
     await saveGeofenceState();
 
@@ -244,11 +371,101 @@ const handleGeofenceEnter = async (stopId: string): Promise<void> => {
     // Load latest state
     await loadGeofenceState();
 
-    // Find the stop
+    // Handle store geofence separately (for mileage tracking only)
+    if (stopId === STORE_GEOFENCE_IDENTIFIER) {
+      // Track mileage for store return
+      if (geofenceState.currentRouteId) {
+        try {
+          const mileageStore = useMileageStore.getState();
+          const lastPoint = mileageStore.getLastMileagePoint();
+          
+          if (lastPoint) {
+            // Get store coordinates
+            const storeAddress = getStoreAddress();
+            const storeCoords = await geocodeAddressService(storeAddress);
+            
+            if (storeCoords) {
+              // Calculate distance from last point to store
+              const distanceMeters = calculateHaversineDistance(
+                lastPoint.latitude,
+                lastPoint.longitude,
+                storeCoords.latitude,
+                storeCoords.longitude
+              );
+              
+              // Convert meters to miles (1 meter = 0.000621371 miles)
+              const distanceMiles = distanceMeters * 0.000621371;
+              
+              // Add to mileage totals (daily/weekly)
+              mileageStore.addMileage(distanceMiles);
+              
+              // Add to route-specific mileage
+              if (geofenceState.currentRouteId) {
+                mileageStore.addRouteMiles(geofenceState.currentRouteId, distanceMiles);
+              }
+              
+              // Update last point to store
+              mileageStore.setLastMileagePoint({
+                latitude: storeCoords.latitude,
+                longitude: storeCoords.longitude,
+              });
+              
+              console.log(`[Mileage] Tracked ${distanceMiles.toFixed(2)} miles to store`);
+            }
+          }
+        } catch (error) {
+          console.error("[Mileage] Error tracking mileage for store:", error);
+          // Continue - mileage tracking is optional
+        }
+      }
+      return; // Store geofence doesn't need notification handling
+    }
+
+    // Handle regular stop geofence
     const stop = geofenceState.pendingStops.find((s) => s.id === stopId);
     if (!stop) {
       console.log(`[Proximity] Stop not found: ${stopId.substring(0, 8)}`);
       return;
+    }
+
+    // Track mileage for stop (if route is active)
+    if (geofenceState.currentRouteId) {
+      try {
+        const mileageStore = useMileageStore.getState();
+        const lastPoint = mileageStore.getLastMileagePoint();
+        
+        if (lastPoint) {
+          // Calculate distance from last point to current stop
+          const distanceMeters = calculateHaversineDistance(
+            lastPoint.latitude,
+            lastPoint.longitude,
+            stop.latitude,
+            stop.longitude
+          );
+          
+          // Convert meters to miles (1 meter = 0.000621371 miles)
+          const distanceMiles = distanceMeters * 0.000621371;
+          
+          // Add to mileage totals (daily/weekly)
+          mileageStore.addMileage(distanceMiles);
+          
+          // Add to route-specific mileage
+          if (geofenceState.currentRouteId) {
+            mileageStore.addRouteMiles(geofenceState.currentRouteId, distanceMiles);
+          }
+          
+          // Update last point to current stop
+          mileageStore.setLastMileagePoint({
+            latitude: stop.latitude,
+            longitude: stop.longitude,
+          });
+          
+          console.log(`[Mileage] Tracked ${distanceMiles.toFixed(2)} miles to stop: ${stop.address.split(",")[0]}`);
+        }
+      } catch (error) {
+        console.error("[Mileage] Error tracking mileage for stop:", error);
+        // Continue - mileage tracking is optional
+      }
     }
 
     // Check debounce
@@ -579,10 +796,31 @@ export const startProximityTracking = async (
 
     await saveGeofenceState();
 
+    // Initialize mileage tracking: get store coordinates and set as lastMileagePoint
+    try {
+      const storeAddress = getStoreAddress();
+      const storeCoords = await geocodeAddressService(storeAddress);
+      if (storeCoords) {
+        useMileageStore.getState().setLastMileagePoint({
+          latitude: storeCoords.latitude,
+          longitude: storeCoords.longitude,
+        });
+        console.log(`[Mileage] Initialized with store coordinates: ${storeCoords.latitude}, ${storeCoords.longitude}`);
+      } else {
+        console.warn("[Mileage] Could not geocode store address for mileage tracking");
+      }
+    } catch (error) {
+      console.error("[Mileage] Error initializing mileage tracking:", error);
+      // Continue anyway - mileage tracking is optional
+    }
+
     console.log(`[Proximity] Initialized with ${geofenceStops.length} stops`);
 
     // Start tracking the first stop
     await startTrackingCurrentStop();
+
+    // Start location polling for current location updates
+    startLocationPolling();
 
     console.log("[Proximity] Proximity tracking started successfully");
     return { success: true };
@@ -639,6 +877,9 @@ export const stopGeofencing = async (): Promise<void> => {
       console.log("[Proximity] Stopped geofencing");
     }
 
+    // Stop location polling
+    stopLocationPolling();
+
     await clearGeofenceState();
   } catch (error) {
     console.error("[Proximity] Error stopping geofencing:", error);
@@ -682,6 +923,10 @@ export const restoreGeofencingOnColdStart = async (): Promise<void> => {
 
     // Re-start tracking current stop
     await startTrackingCurrentStop();
+    
+    // Restart location polling if route is active
+    startLocationPolling();
+    
     console.log("[Proximity] Restored geofencing on cold start");
   } catch (error) {
     console.error("[Proximity] Error restoring geofencing:", error);

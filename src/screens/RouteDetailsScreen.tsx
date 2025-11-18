@@ -27,6 +27,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useDeliveryStore } from "../state/delivery-store";
 import { useVaultStore } from "../state/vault-store";
 import { useTipHistoryStore } from "../state/tip-history-store";
+import { useMileageStore } from "../state/mileage-store";
 import { startNavigation, openSingleAddressInMaps } from "../utils/maps";
 import { useNavigation } from "@react-navigation/native";
 import { DeliveryAddress } from "../types/delivery";
@@ -41,6 +42,7 @@ import {
   stopGeofencing,
   isGeofencingActive,
   markStopCompleted,
+  getPendingStops,
 } from "../services/geofence-service";
 import { onFirstOrderOfShift } from "../services/stats-notifications";
 import { requestNotificationPermissions } from "../services/notification-service";
@@ -71,11 +73,12 @@ const getDisplayNameForAddress = (address: string, vaultEntries: any[]): string 
 export default function RouteDetailsScreen() {
   const colorScheme = useColorScheme();
   const navigation = useNavigation();
-  const { currentRoute, updateAddress, removeAddressFromCurrentRoute, completeRoute, getSavedLocation, clearCurrentRoute } =
+  const { currentRoute, updateAddress, removeAddressFromCurrentRoute, completeRoute, getSavedLocation, clearCurrentRoute, getRouteDistances, getStopDistance } =
     useDeliveryStore();
   const { logLocationToVault, entries: vaultEntries } = useVaultStore();
   const { getTipStats, upsertTip } = useTipHistoryStore();
   const { proximityAlertsEnabled, geofenceRadius } = useSettingsStore();
+  const mileageRouteMilesById = useMileageStore((state) => state.routeMilesById);
   const insets = useSafeAreaInsets();
   const [showDeliveryPicker, setShowDeliveryPicker] = useState<string | null>(null);
   const [geofencingEnabled, setGeofencingEnabled] = useState(false);
@@ -85,6 +88,10 @@ export default function RouteDetailsScreen() {
 
   // Estimated duration for the route
   const [estimatedDuration, setEstimatedDuration] = useState<number | null>(null);
+
+  // Get total trip miles from routeDistances store
+  const routeDistances = currentRoute ? getRouteDistances(currentRoute.id) : undefined;
+  const totalTripMiles = routeDistances?.tripTotal ?? null;
 
   // Screen slide animation for Start Route
   const screenTranslateX = useRef(new Animated.Value(0)).current;
@@ -150,6 +157,7 @@ export default function RouteDetailsScreen() {
     };
     getETA();
   }, [currentRoute?.id]);
+
 
   // Keyboard listeners
   useEffect(() => {
@@ -592,6 +600,11 @@ export default function RouteDetailsScreen() {
     const instructionEmoji = getInstructionEmojis(instructions)[0]; // Get single emoji
     const instructionSubtitle = formatInstructionSubtitle(instructions);
 
+    // Check if stop's geofence has been entered
+    const pendingStops = getPendingStops();
+    const geofenceStop = pendingStops.find((stop) => stop.id === address.id);
+    const hasGeofenceEntered = geofenceStop?.isArriving === true || geofenceStop?.isCompleted === true;
+
     return (
       <View
         key={address.id}
@@ -762,8 +775,8 @@ export default function RouteDetailsScreen() {
               </View>
             </View>
 
-            {/* Action buttons - Log only */}
-            <View className="flex-row items-center">
+            {/* Action buttons - Log on left, Distance Chip on right */}
+            <View className="flex-row items-center justify-between">
               <Pressable
                 onPress={() => handleLogToVault(address)}
                 className="items-center justify-center active:opacity-70"
@@ -783,6 +796,27 @@ export default function RouteDetailsScreen() {
                 <Ionicons name="business" size={17} color="#6B9BD4" />
                 <Text className="text-[#9CA3AF] text-xs font-medium mt-1">Log</Text>
               </Pressable>
+              {/* Distance Chip - shown for upcoming stops only */}
+              {(() => {
+                // Hide chip for completed stops or if geofence has been entered
+                if (address.isCompleted || hasGeofenceEntered) {
+                  return null;
+                }
+                
+                // Get distance from routeDistances store
+                const distance = currentRoute ? getStopDistance(currentRoute.id, address.id) : null;
+                
+                if (distance !== null && distance !== undefined && distance > 0) {
+                  return (
+                    <View className="rounded-md px-2 py-1 flex-row items-center" style={{ backgroundColor: "rgba(255, 255, 255, 0.05)" }}>
+                      <Text className="text-xs font-bold" style={{ color: "#7A7F8A" }}>
+                        {distance.toFixed(1)}mi
+                      </Text>
+                    </View>
+                  );
+                }
+                return null;
+              })()}
             </View>
           </View>
         )}
@@ -822,14 +856,13 @@ export default function RouteDetailsScreen() {
               {currentRoute.addresses.length !== 1 ? "s" : ""}
             </Text>
 
-            {/* Chips Row: Orders (left) + ETA (right) */}
-            {(currentRoute.orderNumbers && currentRoute.orderNumbers.length > 0) || estimatedDuration !== null ? (
-              <View
-                className="flex-row items-center justify-between mt-1"
-                style={{ paddingRight: insets.right + 16 }}
-              >
-                {/* Orders Chip - Left */}
-                {currentRoute.orderNumbers && currentRoute.orderNumbers.length > 0 ? (
+            {/* Chips Row: Orders (left) + ETA (right) + Route Miles (always shown) */}
+            <View
+              className="flex-row items-center flex-wrap mt-1"
+              style={{ paddingRight: insets.right + 16, gap: 12 }}
+            >
+                {/* Orders Chip */}
+                {currentRoute.orderNumbers && currentRoute.orderNumbers.length > 0 && (
                   <View className="bg-[#6B9BD4]/20 rounded-md px-3 py-1.5 flex-row items-center">
                     <Ionicons name="receipt-outline" size={14} color="#6B9BD4" />
                     <Text className="text-[#6B9BD4] text-xs font-bold ml-1.5">
@@ -837,16 +870,9 @@ export default function RouteDetailsScreen() {
                       {currentRoute.orderNumbers.length > 6 && ` +${currentRoute.orderNumbers.length - 6}`}
                     </Text>
                   </View>
-                ) : (
-                  <View />
                 )}
 
-                {/* Spacer - 12pt */}
-                {currentRoute.orderNumbers && currentRoute.orderNumbers.length > 0 && estimatedDuration !== null && (
-                  <View style={{ width: 12 }} />
-                )}
-
-                {/* ETA Chip - Right */}
+                {/* ETA Chip */}
                 {estimatedDuration !== null && (
                   <View className="rounded-md px-2 py-1 flex-row items-center" style={{ backgroundColor: "rgba(255, 255, 255, 0.05)" }}>
                     <Ionicons name="time-outline" size={14} color="#7A7F8A" />
@@ -855,8 +881,17 @@ export default function RouteDetailsScreen() {
                     </Text>
                   </View>
                 )}
-              </View>
-            ) : null}
+
+                {/* Trip Miles Chip - always shown */}
+                <View className="bg-[#6B9BD4]/20 rounded-md px-3 py-1.5 flex-row items-center">
+                  <Ionicons name="car-outline" size={14} color="#6B9BD4" />
+                  <Text className="text-[#6B9BD4] text-xs font-bold ml-1.5">
+                    {totalTripMiles !== null && totalTripMiles > 0 && !isNaN(totalTripMiles)
+                      ? `Trip: ${totalTripMiles.toFixed(1)} mi`
+                      : "Trip: --"}
+                  </Text>
+                </View>
+            </View>
           </View>
 
           {/* Delivery List */}
@@ -922,7 +957,7 @@ export default function RouteDetailsScreen() {
             <View
               className="absolute bottom-0 left-0 right-0 items-center"
               style={{ 
-                paddingBottom: insets.bottom + 24,
+                paddingBottom: insets.bottom + 12,
                 paddingTop: 24,
               }}
             >
@@ -934,9 +969,9 @@ export default function RouteDetailsScreen() {
                   className="w-32 h-32 items-center justify-center active:scale-95"
                   style={{
                     borderRadius: 64, // Circular border
-                    borderWidth: 1.5, // Reduced from 2
+                    borderWidth: 0.75, // Reduced by 50% from 1.5
                     borderColor: "#6B9BD4",
-                    backgroundColor: "#1A1A1A", // Solid dark grey background
+                    backgroundColor: "#1A1A1A", // Dark grey background
                   }}
                   accessibilityLabel="Long press to start route and complete"
                   accessibilityHint="Hold for 800 milliseconds to start navigation and save route to history"
@@ -961,12 +996,9 @@ export default function RouteDetailsScreen() {
                     />
                   </Svg>
 
-                  {/* Center Icon & Label */}
+                  {/* Center Icon */}
                   <View className="items-center justify-center">
-                    <Ionicons name="navigate-circle" size={60} color="#6B9BD4" /> {/* 50% larger: 40 * 1.5 = 60 */}
-                    <Text className="text-[#6B9BD4] font-bold mt-1" style={{ fontSize: 9.8 }}> {/* 30% smaller: 14 * 0.7 = 9.8, reduced margin from mt-2 to mt-1 */}
-                      Start Route
-                    </Text>
+                    <Ionicons name="navigate-circle" size={60} color="#9CA3AF" />
                   </View>
                 </Pressable>
                 <Text className="text-[#9CA3AF] text-xs text-center mt-3 px-8">

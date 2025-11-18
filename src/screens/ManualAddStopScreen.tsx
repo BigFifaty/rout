@@ -29,6 +29,7 @@ import {
 } from "../utils/route-helpers";
 import { startProximityTracking } from "../services/geofence-service";
 import { startNavigation } from "../utils/maps";
+import { initializeRouteDistances } from "../utils/route-distances";
 import { format } from "date-fns";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
@@ -289,6 +290,9 @@ export default function ManualAddStopScreen() {
         // Create new route
         const newRoute = await createRouteWithManualStops(deliveryAddresses);
         setCurrentRoute(newRoute);
+
+        // Initialize route distances (geocode addresses and calculate distances)
+        await initializeRouteDistances(newRoute);
 
         // Start proximity tracking if enabled
         const trackingResult = await startProximityTracking(newRoute.id, newRoute.addresses);

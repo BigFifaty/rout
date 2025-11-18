@@ -17,6 +17,7 @@ import { calculateRouteETA, formatEstimatedDuration } from "../utils/eta-calcula
 import { cancelPendingGeocoding } from "../utils/geocoding-service";
 import { resetUsageData } from "../utils/data-reset";
 import { parseDeliveryInstructions, getInstructionEmojis, formatInstructionSubtitle } from "../utils/instruction-parser";
+import { useMileageStore } from "../state/mileage-store";
 import { useFocusEffect } from "@react-navigation/native";
 import { BottomSheetModal, BottomSheetView, BottomSheetBackdrop } from "@gorhom/bottom-sheet";
 import AnimatedReanimated, { Layout, FadeIn, FadeOut } from "react-native-reanimated";
@@ -82,7 +83,7 @@ const getInstructionEmojisFromString = (str: string): string[] => {
 
 export default function HistoryScreen() {
   const colorScheme = useColorScheme();
-  const { routeHistory, clearHistory, deleteRouteFromHistory, updateHistoryAddress, resetUsageData: resetStoreData } = useDeliveryStore();
+  const { routeHistory, clearHistory, deleteRouteFromHistory, updateHistoryAddress, resetUsageData: resetStoreData, getStopDistance } = useDeliveryStore();
   const { addEntry, entries: vaultEntries } = useVaultStore();
   const { upsertTip, getTipStats, clearTipsForAddress, clearTipsForRoute, getTodayTipsTotal } = useTipHistoryStore();
   const insets = useSafeAreaInsets();
@@ -1052,6 +1053,43 @@ export default function HistoryScreen() {
                   </View>
                 </View>
 
+                {/* Miles Chips Row - Always visible for most recent route, even when collapsed */}
+                {isLatest && !isExpanded && route.addresses && route.addresses.length > 0 && (() => {
+                  const chips = route.addresses
+                    .filter((addr) => {
+                      // Filter out completed stops
+                      if (addr.isCompleted) {
+                        return false;
+                      }
+                      // Get distance from routeDistances store
+                      const distance = getStopDistance(route.id, addr.id);
+                      return distance !== null && distance !== undefined;
+                    })
+                    .map((addr) => {
+                      // Get distance from routeDistances store
+                      const distance = getStopDistance(route.id, addr.id);
+                      return (
+                        <View key={addr.id} className="rounded-md flex-row items-center" style={{ backgroundColor: "rgba(255, 255, 255, 0.05)", paddingHorizontal: 6.8, paddingVertical: 3.4 }}>
+                          <Text className="font-bold" style={{ color: "#7A7F8A", fontSize: 10.2 }}>
+                            {distance!.toFixed(1)}mi
+                          </Text>
+                        </View>
+                      );
+                    });
+                  
+                  if (chips.length === 0) {
+                    return null;
+                  }
+                  
+                  return (
+                    <View className="mb-3">
+                      <View className="flex-row items-center flex-wrap" style={{ gap: 8 }}>
+                        {chips}
+                      </View>
+                    </View>
+                  );
+                })()}
+
                 {/* Expanded Content */}
                 {isExpanded && (
                   <AnimatedReanimated.View
@@ -1129,7 +1167,7 @@ export default function HistoryScreen() {
                                 accessibilityLabel={`Order ${orderNumber}, ${getDisplayNameForAddress(addr.address)}${subtitle ? ", " + subtitle : ""}`}
                                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                               >
-                              {/* Blue Circular Badge for Order Number + Call Button */}
+                              {/* Blue Circular Badge for Order Number + Mile Chip */}
                               <View style={{ marginRight: 14, marginTop: 2, alignItems: "center" }}>
                                 {/* Blue Circular Badge for Order Number */}
                                 <View
@@ -1167,22 +1205,45 @@ export default function HistoryScreen() {
                                     {orderNumber}
                                   </Text>
                                 </View>
+                                {/* Distance Chip - shown only for most recent route, under order number */}
+                                {isLatest && (() => {
+                                  // Hide chip for completed stops or when distance is unavailable
+                                  if (addr.isCompleted) {
+                                    return null;
+                                  }
+                                  
+                                  // Get distance from routeDistances store
+                                  const distance = getStopDistance(route.id, addr.id);
+                                  
+                                  if (distance !== null && distance !== undefined) {
+                                    return (
+                                      <View className="mt-1.5">
+                                        <View className="rounded-md flex-row items-center" style={{ backgroundColor: "rgba(255, 255, 255, 0.05)", paddingHorizontal: 6.8, paddingVertical: 3.4 }}>
+                                          <Text className="font-bold" style={{ color: "#7A7F8A", fontSize: 10.2 }}>
+                                            {distance.toFixed(1)}mi
+                                          </Text>
+                                        </View>
+                                      </View>
+                                    );
+                                  }
+                                  return null;
+                                })()}
                               </View>
 
                               <View className="flex-1">
                                 <View className="flex-row items-center">
-                                  {/* Address - 50% larger (was text-sm/14pt, now 21pt) */}
+                                  {/* Address - 50% larger (was text-sm/14pt, now 20.5pt) */}
                                   <View style={{ flex: 1 }}>
                                     <Text
                                       className="text-white font-medium"
-                                      style={{ fontSize: 21 }}
+                                      style={{ fontSize: 20.5 }}
                                       numberOfLines={2}
                                       ellipsizeMode="tail"
                                     >
                                       {getDisplayNameForAddress(addr.address)}
                                     </Text>
                                   </View>
-                                  {/* Visual indicators - outside animation */}
+                                  {/* Visual indicators - outside animation, aligned to right */}
                                   {addr.tipAmount !== undefined && addr.tipAmount !== null && (
                                     <View className="flex-row items-center ml-2">
                                       <Text 

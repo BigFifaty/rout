@@ -19,10 +19,17 @@ export const extractEmojiBadges = (address: DeliveryAddress): string[] => {
   return badges;
 };
 
+// Route distances: routeId -> { addressId -> distance, tripTotal }
+export type RouteDistances = Record<string, {
+  distances: Record<string, number>; // addressId -> distance from previous stop (or store) to this stop
+  tripTotal: number; // Total trip distance: sum of all legs + return to store
+}>;
+
 interface DeliveryState {
   currentRoute: Route | null;
   routeHistory: RouteHistory[];
   savedLocations: Record<string, SavedLocation>;
+  routeDistances: RouteDistances; // routeId -> distances
 
   // Actions
   setCurrentRoute: (route: Route) => void;
@@ -31,6 +38,11 @@ interface DeliveryState {
   removeAddressFromCurrentRoute: (addressId: string) => void;
   completeRoute: (estimatedDuration?: number | null) => void;
   clearCurrentRoute: () => void;
+
+  // Route distances
+  setRouteDistances: (routeId: string, distances: Record<string, number>, tripTotal: number) => void;
+  getRouteDistances: (routeId: string) => { distances: Record<string, number>; tripTotal: number } | undefined;
+  getStopDistance: (routeId: string, addressId: string) => number | null;
 
   // Saved locations
   saveLocation: (address: string, details: Omit<SavedLocation, "visitCount" | "lastVisited" | "address">) => void;
@@ -52,6 +64,7 @@ export const useDeliveryStore = create<DeliveryState>()(
       currentRoute: null,
       routeHistory: [],
       savedLocations: {},
+      routeDistances: {},
 
       setCurrentRoute: (route) => {
         set({ currentRoute: route });
@@ -164,6 +177,28 @@ export const useDeliveryStore = create<DeliveryState>()(
 
       clearCurrentRoute: () => {
         set({ currentRoute: null });
+      },
+
+      setRouteDistances: (routeId, distances, tripTotal) => {
+        set((state) => ({
+          routeDistances: {
+            ...state.routeDistances,
+            [routeId]: {
+              distances,
+              tripTotal,
+            },
+          },
+        }));
+      },
+
+      getRouteDistances: (routeId) => {
+        return get().routeDistances[routeId];
+      },
+
+      getStopDistance: (routeId, addressId) => {
+        const routeDist = get().routeDistances[routeId];
+        if (!routeDist) return null;
+        return routeDist.distances[addressId] ?? null;
       },
 
       saveLocation: (address, details) => {

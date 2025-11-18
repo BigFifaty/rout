@@ -1,5 +1,9 @@
 import { useTipHistoryStore } from "../state/tip-history-store";
 import { useDeliveryStore } from "../state/delivery-store";
+import { useMileageStore } from "../state/mileage-store";
+import { DeliveryAddress, Route } from "../types/delivery";
+import { geocodeAddress } from "./geocoding-service";
+import { getStoreAddress } from "../state/settings-store";
 
 // Configuration constants (easily tweakable)
 export const CONFIG = {
@@ -443,5 +447,183 @@ export const getWeeklySummary = (): {
     bestNight: { day: bestNightDay, total: Math.round(bestTotal) },
     avgPerHour: Math.round(avgPerHour * 10) / 10,
   };
+};
+
+/**
+ * Get today's mileage total
+ */
+export const getTodayMiles = (): number => {
+  return useMileageStore.getState().getTodayMiles();
+};
+
+/**
+ * Get current week's mileage total (Monday 3am cutoff)
+ */
+export const getWeeklyMiles = (): number => {
+  return useMileageStore.getState().getWeeklyMiles();
+};
+
+/**
+ * Get mileage total for a specific route
+ */
+export const getRouteMiles = (routeId: string): number => {
+  return useMileageStore.getState().getRouteMiles(routeId);
+};
+
+/**
+ * Calculate Haversine distance between two coordinates in meters
+ */
+const calculateHaversineDistanceMeters = (
+  lat1: number,
+  lon1: number,
+  lat2: number,
+  lon2: number
+): number => {
+  const R = 6371000; // Earth's radius in meters
+  const φ1 = (lat1 * Math.PI) / 180;
+  const φ2 = (lat2 * Math.PI) / 180;
+  const Δφ = ((lat2 - lat1) * Math.PI) / 180;
+  const Δλ = ((lon2 - lon1) * Math.PI) / 180;
+
+  const a =
+    Math.sin(Δφ / 2) * Math.sin(Δφ / 2) +
+    Math.cos(φ1) * Math.cos(φ2) * Math.sin(Δλ / 2) * Math.sin(Δλ / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+
+  return R * c; // Distance in meters
+};
+
+/**
+ * Get distance from current location to a stop in miles
+ * Returns null if current location or stop coordinates are missing
+ */
+export const getDistanceToStop = (stop: DeliveryAddress): number | null => {
+  const mileageStore = useMileageStore.getState();
+  const currentLocation = mileageStore.getCurrentLocation();
+
+  // Return null if current location is missing
+  if (!currentLocation) {
+    return null;
+  }
+
+  // Get stop coordinates (use existing or return null if missing)
+  if (stop.latitude === undefined || stop.longitude === undefined) {
+    return null;
+  }
+
+  // Calculate distance in meters
+  const distanceMeters = calculateHaversineDistanceMeters(
+    currentLocation.latitude,
+    currentLocation.longitude,
+    stop.latitude,
+    stop.longitude
+  );
+
+  // Convert meters to miles (1 meter = 0.000621371 miles)
+  const distanceMiles = distanceMeters * 0.000621371;
+
+  return distanceMiles;
+};
+
+/**
+ * Calculate distance from a stop to the store in miles
+ * Returns null if coordinates are missing
+ */
+export const getDistanceFromStopToStore = async (
+  stop: DeliveryAddress
+): Promise<number | null> => {
+  if (stop.latitude === undefined || stop.longitude === undefined) {
+    return null;
+  }
+
+  const storeAddress = getStoreAddress();
+  const storeCoords = await geocodeAddress(storeAddress);
+  
+  if (!storeCoords) {
+    return null;
+  }
+
+  const distanceMeters = calculateHaversineDistanceMeters(
+    stop.latitude,
+    stop.longitude,
+    storeCoords.latitude,
+    storeCoords.longitude
+  );
+
+  // Convert meters to miles (1 meter = 0.000621371 miles)
+  const distanceMiles = distanceMeters * 0.000621371;
+
+  return distanceMiles;
+};
+
+/**
+ * Calculate estimated trip distance for a route in miles
+ * Computes total by summing per-stop distances (store→stop1, stop1→stop2, etc.)
+ * plus the distance from the last stop back to the store.
+ * Uses Haversine formula for all distance calculations.
+ * Skips stops with missing coordinates and returns sum of valid legs.
+ * 
+ * @param route - The route to calculate trip distance for
+ * @returns Estimated trip distance in miles, or 0 if calculation fails
+ */
+export const getEstimatedTripMiles = async (route: Route): Promise<number> => {
+  if (!route || !route.addresses || route.addresses.length === 0) {
+    return 0;
+  }
+
+  // Get store coordinates
+  const storeAddress = getStoreAddress();
+  const storeCoords = await geocodeAddress(storeAddress);
+  
+  if (!storeCoords) {
+    // Store coordinates missing - return 0 (will show as "--" in UI)
+    return 0;
+  }
+
+  // Filter to stops with valid coordinates
+  const stopsWithCoords = route.addresses.filter(
+    (stop) => stop.latitude !== undefined && stop.longitude !== undefined
+  );
+
+  if (stopsWithCoords.length === 0) {
+    return 0;
+  }
+
+  let totalDistanceMeters = 0;
+  let previousCoords = storeCoords;
+
+  // Sum distances: store → first stop → second stop → ... → last stop
+  for (const stop of stopsWithCoords) {
+    const stopCoords = {
+      latitude: stop.latitude!,
+      longitude: stop.longitude!,
+    };
+
+    // Calculate distance from previous point (store or previous stop) to this stop
+    const distanceMeters = calculateHaversineDistanceMeters(
+      previousCoords.latitude,
+      previousCoords.longitude,
+      stopCoords.latitude,
+      stopCoords.longitude
+    );
+    totalDistanceMeters += distanceMeters;
+
+    // Update previous coordinates for next iteration
+    previousCoords = stopCoords;
+  }
+
+  // Final leg: last stop → store
+  const returnDistanceMeters = calculateHaversineDistanceMeters(
+    previousCoords.latitude,
+    previousCoords.longitude,
+    storeCoords.latitude,
+    storeCoords.longitude
+  );
+  totalDistanceMeters += returnDistanceMeters;
+
+  // Convert meters to miles (1 meter = 0.000621371 miles)
+  const totalDistanceMiles = totalDistanceMeters * 0.000621371;
+
+  return totalDistanceMiles;
 };
 
