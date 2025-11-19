@@ -31,13 +31,11 @@ export default function SettingsScreen() {
   const { clearTodayTips } = useTipHistoryStore();
   const {
     proximityAlertsEnabled,
-    backgroundGeofencingEnabled,
     notificationsEnabled,
     speakNotesEnabled,
     hapticsEnabled,
     autoStartRoute,
     storeAddress,
-    nightlyGoal,
     setProximityAlerts,
     setBackgroundGeofencing,
     setNotifications,
@@ -45,7 +43,6 @@ export default function SettingsScreen() {
     setHaptics,
     setAutoStartRoute,
     setStoreAddress,
-    setNightlyGoal,
   } = useSettingsStore();
 
   const { debugEnabled, setDebugEnabled, setLastError, lastError } =
@@ -263,6 +260,7 @@ export default function SettingsScreen() {
         if (!result.granted) {
           // User denied foreground location
           setProximityAlerts(false);
+          setBackgroundGeofencing(false);
           return;
         }
 
@@ -280,7 +278,9 @@ export default function SettingsScreen() {
       }
     }
 
+    // When proximity alerts is enabled, also enable background geofencing
     setProximityAlerts(value);
+    setBackgroundGeofencing(value);
   };
 
   /**
@@ -454,44 +454,6 @@ export default function SettingsScreen() {
             </View>
           </View>
 
-          {/* Nightly Goal Field */}
-          <View className="bg-white/5 rounded-md p-4 mb-3">
-            <View className="flex-row items-center mb-2">
-              <View className="bg-[#6B9BD4]/20 w-10 h-10 rounded-full items-center justify-center mr-3">
-                <Ionicons name="trophy-outline" size={20} color="#6B9BD4" />
-              </View>
-              <View className="flex-1">
-                <Text className="text-white text-base font-bold mb-1">
-                  Nightly Goal
-                </Text>
-                <Text className="text-[#9CA3AF] text-sm leading-relaxed mb-3">
-                  Set a daily tip goal to receive pace-to-goal notifications mid-shift.
-                </Text>
-                <TextInput
-                  value={nightlyGoal !== null ? nightlyGoal.toString() : ""}
-                  onChangeText={(text) => {
-                    const cleaned = text.replace(/[^0-9.]/g, "");
-                    if (cleaned === "") {
-                      setNightlyGoal(null);
-                    } else {
-                      const num = parseFloat(cleaned);
-                      if (!isNaN(num) && num > 0) {
-                        setNightlyGoal(num);
-                      }
-                    }
-                  }}
-                  placeholder="e.g., $80"
-                  placeholderTextColor="#7A7F8A"
-                  className="bg-white/5 rounded-md px-4 py-3 text-white text-base"
-                  style={{ color: "#FFFFFF" }}
-                  keyboardAppearance={colorScheme === "dark" ? "dark" : "light"}
-                  keyboardType="decimal-pad"
-                  multiline={false}
-                />
-              </View>
-            </View>
-          </View>
-
           <SettingRow
             icon="phone-portrait"
             title="Haptic Feedback"
@@ -531,7 +493,7 @@ export default function SettingsScreen() {
           <SettingRow
             icon="location"
             title="Proximity Alerts"
-            description="Get notified when you approach delivery stops within 60 meters"
+            description="Get notified when you approach delivery stops within 60 meters. Background geofencing is automatically enabled."
             value={proximityAlertsEnabled}
             onValueChange={handleProximityAlertsToggle}
             warningMessage={
@@ -539,14 +501,6 @@ export default function SettingsScreen() {
                 ? "Requires Always Location permission. Tap to upgrade."
                 : undefined
             }
-          />
-
-          <SettingRow
-            icon="navigate-circle"
-            title="Background Geofencing"
-            description="Detect nearby stops even when the app is closed or in the background"
-            value={backgroundGeofencingEnabled}
-            onValueChange={setBackgroundGeofencing}
           />
         </View>
 

@@ -151,7 +151,8 @@ export default function VaultScreen() {
     return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
   });
 
-  const handleOpenAddModal = () => {
+  const handleOpenAddModal = async () => {
+    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     resetForm();
     setEditingEntry(null);
     setShowAddModal(true);
@@ -927,26 +928,57 @@ export default function VaultScreen() {
                       </View>
                       <View style={{ flex: 0.4, minWidth: 0, flexShrink: 1, alignItems: "center" }}>
                         <Text className="text-[#9CA3AF] font-bold mb-2" style={{ fontSize: 15.6 }}>Category</Text>
-                        <View className="flex-row flex-wrap justify-center" style={{ gap: 6 }}>
-                          {(["apartment", "hotel", "business", "other"] as const).map((cat) => (
-                            <Pressable
-                              key={cat}
-                              onPress={() => setFormCategory(cat)}
-                              className={`rounded-md px-3 py-2 ${
-                                formCategory === cat
-                                  ? "bg-[#6B9BD4]"
-                                  : "bg-white/5"
-                              }`}
-                            >
-                              <Text
-                                className={`text-xs font-bold ${
-                                  formCategory === cat ? "text-[#0F1112]" : "text-[#9CA3AF]"
+                        <View style={{ width: "100%", gap: 6 }}>
+                          {/* Row 1 */}
+                          <View className="flex-row" style={{ gap: 6, marginBottom: 6 }}>
+                            {(["apartment", "hotel"] as const).map((cat) => (
+                              <Pressable
+                                key={cat}
+                                onPress={() => setFormCategory(cat)}
+                                style={{
+                                  flex: 1,
+                                }}
+                                className={`rounded-md py-2 items-center justify-center ${
+                                  formCategory === cat
+                                    ? "bg-[#6B9BD4]"
+                                    : "bg-white/5"
                                 }`}
                               >
-                                {cat.charAt(0).toUpperCase() + cat.slice(1)}
-                              </Text>
-                            </Pressable>
-                          ))}
+                                <Text
+                                  className={`text-xs font-bold text-center ${
+                                    formCategory === cat ? "text-[#0F1112]" : "text-[#9CA3AF]"
+                                  }`}
+                                >
+                                  {cat.charAt(0).toUpperCase() + cat.slice(1)}
+                                </Text>
+                              </Pressable>
+                            ))}
+                          </View>
+                          {/* Row 2 */}
+                          <View className="flex-row" style={{ gap: 6 }}>
+                            {(["business", "other"] as const).map((cat) => (
+                              <Pressable
+                                key={cat}
+                                onPress={() => setFormCategory(cat)}
+                                style={{
+                                  flex: 1,
+                                }}
+                                className={`rounded-md py-2 items-center justify-center ${
+                                  formCategory === cat
+                                    ? "bg-[#6B9BD4]"
+                                    : "bg-white/5"
+                                }`}
+                              >
+                                <Text
+                                  className={`text-xs font-bold text-center ${
+                                    formCategory === cat ? "text-[#0F1112]" : "text-[#9CA3AF]"
+                                  }`}
+                                >
+                                  {cat.charAt(0).toUpperCase() + cat.slice(1)}
+                                </Text>
+                              </Pressable>
+                            ))}
+                          </View>
                         </View>
                       </View>
                     </View>

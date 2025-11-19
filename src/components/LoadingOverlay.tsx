@@ -1,6 +1,10 @@
 import React, { useEffect, useState, useRef } from "react";
-import { View, Text, StyleSheet, ActivityIndicator, Modal, Animated, Easing } from "react-native";
+import { View, Text, StyleSheet, Modal, Animated, Easing } from "react-native";
 import { BlurView } from "expo-blur";
+import Svg, { Circle } from "react-native-svg";
+
+// Create animated Circle component
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 interface LoadingOverlayProps {
   visible: boolean;
@@ -13,6 +17,7 @@ export default function LoadingOverlay({ visible }: LoadingOverlayProps) {
   const overlayOpacity = useRef(new Animated.Value(0)).current;
   const textOpacity = useRef(new Animated.Value(0)).current;
   const textTranslateX = useRef(new Animated.Value(-8)).current; // Start 8px to the left
+  const clockwipeProgress = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     if (!visible) {
@@ -21,6 +26,7 @@ export default function LoadingOverlay({ visible }: LoadingOverlayProps) {
       overlayOpacity.setValue(0);
       textOpacity.setValue(0);
       textTranslateX.setValue(-8);
+      clockwipeProgress.setValue(0);
       return;
     }
 
@@ -31,6 +37,25 @@ export default function LoadingOverlay({ visible }: LoadingOverlayProps) {
       easing: Easing.out(Easing.exp),
       useNativeDriver: true,
     }).start();
+
+    // Start clockwipe animation (continuous loop)
+    // Note: useNativeDriver: false for SVG strokeDashoffset animation
+    const clockwipeAnimation = Animated.loop(
+      Animated.sequence([
+        Animated.timing(clockwipeProgress, {
+          toValue: 1,
+          duration: 2000,
+          easing: Easing.linear,
+          useNativeDriver: false, // SVG properties don't work with native driver
+        }),
+        Animated.timing(clockwipeProgress, {
+          toValue: 0,
+          duration: 0,
+          useNativeDriver: false,
+        }),
+      ])
+    );
+    clockwipeAnimation.start();
 
     // Delay text animation by 0.2 seconds (200ms)
     const textDelayTimeout = setTimeout(() => {
@@ -60,12 +85,24 @@ export default function LoadingOverlay({ visible }: LoadingOverlayProps) {
     }, 500); // Change dots every 500ms
 
     return () => {
+      clockwipeAnimation.stop();
       clearInterval(interval);
       clearTimeout(textDelayTimeout);
     };
   }, [visible]);
 
   const dots = ".".repeat(dotCount);
+
+  // Calculate circle parameters for clockwipe
+  const CIRCLE_SIZE = 60;
+  const CIRCLE_RADIUS = CIRCLE_SIZE / 2 - 4; // Account for stroke width
+  const CIRCUMFERENCE = 2 * Math.PI * CIRCLE_RADIUS;
+  
+  // Animated strokeDashoffset for clockwipe effect
+  const strokeDashoffset = clockwipeProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [CIRCUMFERENCE, 0],
+  });
 
   return (
     <Modal
@@ -83,10 +120,31 @@ export default function LoadingOverlay({ visible }: LoadingOverlayProps) {
         <View style={styles.darkOverlay} />
         <View style={styles.content}>
           <View style={styles.spinnerContainer}>
-            <ActivityIndicator
-              size="large"
-              color="#6B9BD4"
-            />
+            <Svg width={CIRCLE_SIZE} height={CIRCLE_SIZE} viewBox={`0 0 ${CIRCLE_SIZE} ${CIRCLE_SIZE}`}>
+              {/* Background circle (subtle) */}
+              <Circle
+                cx={CIRCLE_SIZE / 2}
+                cy={CIRCLE_SIZE / 2}
+                r={CIRCLE_RADIUS}
+                stroke="#6B9BD4"
+                strokeWidth={4}
+                fill="none"
+                opacity={0.2}
+              />
+              {/* Animated clockwipe circle */}
+              <AnimatedCircle
+                cx={CIRCLE_SIZE / 2}
+                cy={CIRCLE_SIZE / 2}
+                r={CIRCLE_RADIUS}
+                stroke="#6B9BD4"
+                strokeWidth={4}
+                fill="none"
+                strokeDasharray={CIRCUMFERENCE}
+                strokeDashoffset={strokeDashoffset}
+                strokeLinecap="round"
+                transform={`rotate(-90 ${CIRCLE_SIZE / 2} ${CIRCLE_SIZE / 2})`}
+              />
+            </Svg>
           </View>
           <Animated.View
             style={[

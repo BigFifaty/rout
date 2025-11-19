@@ -9,6 +9,7 @@ import { getStoreAddress } from "../state/settings-store";
 
 /**
  * Get address autocomplete suggestions from Vault and recent addresses
+ * Sorted by match quality (exact match > starts with > contains)
  */
 export const getAddressAutocompleteSuggestions = (
   query: string,
@@ -16,7 +17,7 @@ export const getAddressAutocompleteSuggestions = (
   routeHistory: RouteHistory[]
 ): Array<{ address: string; source: "vault" | "recent"; apartmentNumber?: string; gateCode?: string }> => {
   const lowerQuery = query.toLowerCase().trim();
-  const suggestions: Array<{ address: string; source: "vault" | "recent"; apartmentNumber?: string; gateCode?: string }> = [];
+  const allSuggestions: Array<{ address: string; source: "vault" | "recent"; apartmentNumber?: string; gateCode?: string; score: number }> = [];
 
   if (!lowerQuery) {
     // If no query, return recent addresses (last 20 unique)
@@ -26,52 +27,83 @@ export const getAddressAutocompleteSuggestions = (
         for (const addr of route.addresses) {
           if (!recentAddresses.has(addr.address.toLowerCase().trim()) && recentAddresses.size < 20) {
             recentAddresses.add(addr.address.toLowerCase().trim());
-            suggestions.push({
+            allSuggestions.push({
               address: addr.address,
               source: "recent",
               apartmentNumber: addr.apartmentNumber,
               gateCode: addr.gateCode,
+              score: 0,
             });
           }
         }
       }
     }
-    return suggestions;
+    return allSuggestions.map(({ score, ...rest }) => rest);
   }
 
-  // Search Vault entries
+  // Helper function to calculate match score
+  const getMatchScore = (address: string, searchText: string): number => {
+    const addrLower = address.toLowerCase().trim();
+    const searchLower = searchText.toLowerCase();
+    
+    // Exact match gets highest score
+    if (addrLower === searchLower) {
+      return 1000;
+    }
+    // Starts with query gets high score
+    if (addrLower.startsWith(searchLower)) {
+      return 500 + (100 - Math.min(100, addrLower.length - searchLower.length));
+    }
+    // Contains query gets lower score
+    if (addrLower.includes(searchLower)) {
+      return 100 + (100 - Math.min(100, addrLower.length - searchLower.length));
+    }
+    return 0;
+  };
+
+  // Collect all vault entries that match
+  const seenAddresses = new Set<string>();
   for (const entry of vaultEntries) {
+    const addrLower = entry.address.toLowerCase().trim();
     const searchText = `${entry.name} ${entry.address} ${entry.notes}`.toLowerCase();
-    if (searchText.includes(lowerQuery)) {
-      suggestions.push({
+    
+    if (searchText.includes(lowerQuery) && !seenAddresses.has(addrLower)) {
+      seenAddresses.add(addrLower);
+      const score = getMatchScore(entry.address, lowerQuery);
+      allSuggestions.push({
         address: entry.address,
         source: "vault",
         apartmentNumber: entry.notes?.match(/apt|unit|room/i)?.[0] || undefined,
         gateCode: entry.gateCodes?.[0],
+        score,
       });
     }
   }
 
-  // Search recent addresses
-  const recentAddresses = new Set<string>();
+  // Collect all recent addresses that match
   for (const route of routeHistory) {
     if (route.addresses) {
       for (const addr of route.addresses) {
         const addrLower = addr.address.toLowerCase().trim();
-        if (addrLower.includes(lowerQuery) && !recentAddresses.has(addrLower) && suggestions.length < 20) {
-          recentAddresses.add(addrLower);
-          suggestions.push({
+        if (addrLower.includes(lowerQuery) && !seenAddresses.has(addrLower)) {
+          seenAddresses.add(addrLower);
+          const score = getMatchScore(addr.address, lowerQuery);
+          allSuggestions.push({
             address: addr.address,
             source: "recent",
             apartmentNumber: addr.apartmentNumber,
             gateCode: addr.gateCode,
+            score,
           });
         }
       }
     }
   }
 
-  return suggestions;
+  // Sort by score (highest first), then limit to 20
+  allSuggestions.sort((a, b) => b.score - a.score);
+  
+  return allSuggestions.slice(0, 20).map(({ score, ...rest }) => rest);
 };
 
 /**

@@ -77,6 +77,15 @@ export default function ManualAddStopScreen() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [geocodingErrors, setGeocodingErrors] = useState<Set<number>>(new Set());
 
+  // Animation values for Route button checkmark effect
+  const routeButtonScale = useRef(new Animated.Value(1.104)).current;
+  const routeButtonTextOpacity = useRef(new Animated.Value(1)).current;
+  const routeButtonCheckOpacity = useRef(new Animated.Value(0)).current;
+  const routeButtonCheckScale = useRef(new Animated.Value(1.3)).current; // Start bigger, scale down
+
+  // Check if at least one address is entered
+  const hasAddress = stops.some((stop) => stop.address.trim().length > 0);
+
   // Pan animation for swipe to close (same as Settings)
   const panX = useRef(new Animated.Value(0)).current;
 
@@ -170,7 +179,8 @@ export default function ManualAddStopScreen() {
   };
 
     // Add a new stop
-  const handleAddStop = () => {
+  const handleAddStop = async () => {
+    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setStops([
       ...stops,
       {
@@ -186,7 +196,8 @@ export default function ManualAddStopScreen() {
   };
 
   // Remove a stop
-  const handleRemoveStop = (stopIndex: number) => {
+  const handleRemoveStop = async (stopIndex: number) => {
+    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     if (stops.length === 1) {
       Alert.alert("Cannot Remove", "You must have at least one stop.");
       return;
@@ -197,6 +208,8 @@ export default function ManualAddStopScreen() {
 
   // Validate and submit
   const handleSubmit = async () => {
+    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    
     // Validate all stops have addresses
     const invalidStops = stops.filter((stop) => !stop.address.trim());
     if (invalidStops.length > 0) {
@@ -318,10 +331,29 @@ export default function ManualAddStopScreen() {
     } catch (error) {
       console.error("[ManualAddStop] Error creating route:", error);
       Alert.alert("Error", "Failed to create route. Please try again.");
+      // Reset button animations on error
+      routeButtonScale.setValue(1.104);
+      routeButtonTextOpacity.setValue(1);
+      routeButtonCheckOpacity.setValue(0);
+      routeButtonCheckScale.setValue(1.3);
     } finally {
       setIsSubmitting(false);
     }
   };
+
+  // Reset button animations when component unmounts or when submission completes successfully
+  useEffect(() => {
+    if (!isSubmitting) {
+      // Reset animations after 3 seconds to allow checkmark to be visible
+      const timer = setTimeout(() => {
+        routeButtonScale.setValue(1.104);
+        routeButtonTextOpacity.setValue(1);
+        routeButtonCheckOpacity.setValue(0);
+        routeButtonCheckScale.setValue(1.3);
+      }, 3000);
+      return () => clearTimeout(timer);
+    }
+  }, [isSubmitting]);
 
   // Render a single stop form
   const renderStopForm = (stopIndex: number) => {
@@ -339,14 +371,14 @@ export default function ManualAddStopScreen() {
               className="active:opacity-70"
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
-              <Ionicons name="trash-outline" size={20} color="#EF4444" />
+              <Ionicons name="trash-outline" size={20} color="#9CA3AF" />
             </Pressable>
           </View>
         )}
 
         {/* Address field */}
         <View className="mb-4" style={{ position: "relative", zIndex: 10 - stopIndex }}>
-          <Text className="text-[#6B9BD4] text-xs font-bold mb-2">Address *</Text>
+          <Text className="text-[#6B9BD4] font-bold mb-2" style={{ fontSize: 16.8 }}>Address</Text>
           <TextInput
             value={stop.address}
             onChangeText={(value) => handleAddressChange(stopIndex, value)}
@@ -399,52 +431,55 @@ export default function ManualAddStopScreen() {
           )}
         </View>
 
-        {/* Order Number field */}
-        <View className="mb-4">
-          <Text className="text-[#6B9BD4] text-xs font-bold mb-2">Order # (optional)</Text>
-          <TextInput
-            value={stop.orderNumber}
-            onChangeText={(value) => {
-              const updatedStops = [...stops];
-              updatedStops[stopIndex].orderNumber = value;
-              setStops(updatedStops);
-            }}
-            placeholder="Order number"
-            placeholderTextColor="#7A7F8A"
-            className="bg-white/5 rounded-md px-4 py-3 text-white text-base"
-            style={{ color: "#FFFFFF" }}
-            keyboardType="number-pad"
-            keyboardAppearance={colorScheme === "dark" ? "dark" : "light"}
-          />
-        </View>
+        {/* Unit/Apt and Order Number fields - side by side */}
+        <View className="mb-4 flex-row gap-3">
+          {/* Unit/Apt field */}
+          <View className="flex-1">
+            <Text className="text-[#9CA3AF] font-bold mb-2" style={{ fontSize: 16.8 }}>Unit / Apt</Text>
+            <TextInput
+              value={stop.apartmentNumber}
+              onChangeText={(value) => {
+                const updatedStops = [...stops];
+                updatedStops[stopIndex].apartmentNumber = value;
+                setStops(updatedStops);
+              }}
+              placeholder="Apt, Unit, Room #"
+              placeholderTextColor="#7A7F8A"
+              className="bg-white/5 rounded-md px-4 py-3 text-white text-base"
+              style={{ color: "#FFFFFF" }}
+              keyboardAppearance={colorScheme === "dark" ? "dark" : "light"}
+            />
+          </View>
 
-        {/* Unit/Apt field */}
-        <View className="mb-4">
-          <Text className="text-[#6B9BD4] text-xs font-bold mb-2">Unit / Apt (optional)</Text>
-          <TextInput
-            value={stop.apartmentNumber}
-            onChangeText={(value) => {
-              const updatedStops = [...stops];
-              updatedStops[stopIndex].apartmentNumber = value;
-              setStops(updatedStops);
-            }}
-            placeholder="Apt, Unit, Room #"
-            placeholderTextColor="#7A7F8A"
-            className="bg-white/5 rounded-md px-4 py-3 text-white text-base"
-            style={{ color: "#FFFFFF" }}
-            keyboardAppearance={colorScheme === "dark" ? "dark" : "light"}
-          />
+          {/* Order Number field */}
+          <View className="flex-1">
+            <Text className="text-[#9CA3AF] font-bold mb-2" style={{ fontSize: 16.8 }}>Order #</Text>
+            <TextInput
+              value={stop.orderNumber}
+              onChangeText={(value) => {
+                const updatedStops = [...stops];
+                updatedStops[stopIndex].orderNumber = value;
+                setStops(updatedStops);
+              }}
+              placeholder="Order number"
+              placeholderTextColor="#7A7F8A"
+              className="bg-white/5 rounded-md px-4 py-3 text-white text-base"
+              style={{ color: "#FFFFFF" }}
+              keyboardType="number-pad"
+              keyboardAppearance={colorScheme === "dark" ? "dark" : "light"}
+            />
+          </View>
         </View>
 
         {/* Delivery instructions */}
         <View className="mb-4">
-          <Text className="text-[#6B9BD4] text-xs font-bold mb-2">Delivery Instructions</Text>
+          <Text className="text-[#6B9BD4] font-bold mb-2" style={{ fontSize: 16.8 }}>Instruction</Text>
           <View className="flex-row flex-wrap gap-2 mb-3">
             {DELIVERY_PRESETS.map((preset) => (
               <Pressable
                 key={preset.id}
                 onPress={() => handlePresetSelect(stopIndex, preset.id)}
-                className={`px-3 py-2 rounded-full ${
+                className={`px-3 py-2 rounded-md ${
                   stop.selectedPreset === preset.id ? "bg-[#6B9BD4]" : "bg-white/10"
                 }`}
               >
@@ -463,16 +498,16 @@ export default function ManualAddStopScreen() {
                 updatedStops[stopIndex].selectedPreset = "custom";
                 setStops(updatedStops);
               }}
-              className={`px-3 py-2 rounded-full ${
+              className={`px-3 py-2 rounded-md ${
                 stop.selectedPreset === "custom" ? "bg-[#6B9BD4]" : "bg-white/10"
               }`}
             >
               <Text
                 className={`text-sm font-medium ${
-                  stop.selectedPreset === "custom" ? "text-[#0F1112]" : "text-white"
+                  stop.selectedPreset === "custom" ? "text-[#0F1112]" : "text-[#9CA3AF]"
                 }`}
               >
-                Custom...
+                Custom
               </Text>
             </Pressable>
           </View>
@@ -494,8 +529,8 @@ export default function ManualAddStopScreen() {
 
         {/* Tip amount */}
         <View className="mb-4">
-          <Text className="text-[#6B9BD4] text-xs font-bold mb-2">Tip Amount (optional)</Text>
-          <View className="flex-row items-center bg-white/5 rounded-md px-4 py-3">
+          <Text className="text-[#6B9BD4] font-bold mb-2" style={{ fontSize: 16.8 }}>Tip</Text>
+          <View className="flex-row items-center bg-white/5 rounded-md px-4 py-3" style={{ width: '30%' }}>
             <Text className="text-white text-base mr-2">$</Text>
             <TextInput
               value={stop.tipAmount}
@@ -559,8 +594,7 @@ export default function ManualAddStopScreen() {
               onPress={handleAddStop}
               className="bg-white/5 rounded-md p-4 mb-6 flex-row items-center justify-center active:opacity-70"
             >
-              <Ionicons name="add" size={20} color="#6B9BD4" />
-              <Text className="text-[#6B9BD4] text-base font-bold ml-2">Add another stop</Text>
+              <Text className="text-[#6B9BD4] font-bold" style={{ fontSize: 24 }}>+</Text>
             </Pressable>
           </ScrollView>
         </KeyboardAvoidingView>
@@ -572,23 +606,70 @@ export default function ManualAddStopScreen() {
             bottom: 0,
             borderTopWidth: 1,
             borderTopColor: "rgba(255, 255, 255, 0.1)",
+            alignItems: "center",
           }}
         >
-          <Pressable
-            onPress={handleSubmit}
-            disabled={isSubmitting}
-            className={`rounded-xl py-4 items-center justify-center ${
-              isSubmitting ? "bg-white/10 opacity-50" : "bg-[#6B9BD4]"
-            }`}
+          <Animated.View
+            style={{
+              transform: [{ scale: routeButtonScale }],
+              width: "85%",
+            }}
           >
-            {isSubmitting ? (
-              <Text className="text-[#9CA3AF] text-lg font-bold">Processing...</Text>
-            ) : (
-              <Text className="text-[#0F1112] text-lg font-bold">
-                {currentRoute ? "Add to Route" : "Start Route"}
-              </Text>
-            )}
-          </Pressable>
+            <Pressable
+              onPressIn={() => {
+                if (isSubmitting || !hasAddress) return;
+                // Scale down on press with text to checkmark transition
+                Animated.parallel([
+                  Animated.spring(routeButtonScale, {
+                    toValue: 1.01237,
+                    useNativeDriver: true,
+                    tension: 430,
+                    friction: 10,
+                  }),
+                  Animated.timing(routeButtonTextOpacity, {
+                    toValue: 0,
+                    duration: 150,
+                    useNativeDriver: true,
+                  }),
+                  Animated.timing(routeButtonCheckOpacity, {
+                    toValue: 1,
+                    duration: 150,
+                    useNativeDriver: true,
+                  }),
+                  Animated.spring(routeButtonCheckScale, {
+                    toValue: 1,
+                    useNativeDriver: true,
+                    tension: 300,
+                    friction: 7,
+                  }),
+                ]).start();
+              }}
+              onPressOut={async () => {
+                if (isSubmitting || !hasAddress) return;
+                await handleSubmit();
+              }}
+              disabled={isSubmitting || !hasAddress}
+              className={`rounded-xl py-4 items-center justify-center ${
+                hasAddress ? "bg-[#6B9BD4]" : "bg-white/10"
+              }`}
+              style={{ minHeight: 56 }}
+            >
+              <Animated.View style={{ position: 'absolute', opacity: routeButtonTextOpacity }}>
+                <Text className={`text-lg font-bold ${hasAddress ? "text-[#0F1112]" : "text-[#9CA3AF]"}`}>
+                  {currentRoute ? "Add to Route" : "Route"}
+                </Text>
+              </Animated.View>
+              <Animated.View 
+                style={{ 
+                  position: 'absolute', 
+                  opacity: routeButtonCheckOpacity,
+                  transform: [{ scale: routeButtonCheckScale }],
+                }}
+              >
+                <Ionicons name="checkmark-circle" size={26} color="#0F1112" />
+              </Animated.View>
+            </Pressable>
+          </Animated.View>
         </View>
       </Animated.View>
     </SafeAreaView>

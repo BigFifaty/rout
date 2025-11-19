@@ -36,6 +36,7 @@ import {
   convertSharedImagesToAssets,
 } from "../utils/share-handler";
 import { format } from "date-fns";
+import * as Haptics from "expo-haptics";
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 
@@ -1042,7 +1043,8 @@ export default function HomeScreen() {
     showToast();
   };
 
-  const handleOpenSettings = () => {
+  const handleOpenSettings = async () => {
+    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     (navigation as any).navigate("Settings");
   };
 
@@ -1396,7 +1398,10 @@ export default function HomeScreen() {
         {/* Add Stop and Settings Buttons - Right */}
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginRight: 10 }}>
           <Pressable
-            onPress={() => (navigation as any).navigate("ManualAddStop")}
+            onPress={async () => {
+              await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              (navigation as any).navigate("ManualAddStop");
+            }}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             className="active:opacity-60"
           >

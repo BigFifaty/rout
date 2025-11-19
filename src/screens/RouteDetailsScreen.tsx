@@ -108,6 +108,7 @@ export default function RouteDetailsScreen() {
   const longPressProgress = useRef(new Animated.Value(0)).current;
   const longPressTimer = useRef<NodeJS.Timeout | null>(null);
   const LONG_PRESS_DURATION = 800; // 800ms
+  const iconScale = useRef(new Animated.Value(1)).current; // For scale down animation on hold
 
   // Keyboard state
   const [keyboardVisible, setKeyboardVisible] = useState(false);
@@ -254,6 +255,13 @@ export default function RouteDetailsScreen() {
       useNativeDriver: true,
     }).start();
 
+    // Scale down icon slowly while holding
+    Animated.timing(iconScale, {
+      toValue: 0.85, // Scale down to 85%
+      duration: 400, // Slow animation
+      useNativeDriver: true,
+    }).start();
+
     // Set timer to complete
     longPressTimer.current = setTimeout(async () => {
       await handleLongPressComplete();
@@ -267,9 +275,17 @@ export default function RouteDetailsScreen() {
       longPressTimer.current = null;
     }
 
-    // Reset animation
+    // Reset animations
     longPressProgress.setValue(0);
     setIsLongPressing(false);
+
+    // Scale icon back to original size
+    Animated.spring(iconScale, {
+      toValue: 1,
+      useNativeDriver: true,
+      tension: 300,
+      friction: 10,
+    }).start();
   };
 
   const handleLongPressComplete = async () => {
@@ -749,12 +765,15 @@ export default function RouteDetailsScreen() {
             {/* Editable Fields */}
             <View className="flex-row gap-2 mb-3">
               {/* Delivery Instruction Dropdown */}
-              <View className="flex-1">
-                <Text className="text-[#9CA3AF] text-xs mb-1">Delivery Instruction</Text>
+              <View style={{ flex: 0.6 }}>
+                <Text className="text-[#9CA3AF] mb-1" style={{ fontSize: 13.8 }}>Instruction</Text>
                 <Pressable
                   onPress={() => setShowDeliveryPicker(address.id)}
-                  className="bg-white/10 rounded-md p-3 active:opacity-70"
+                  className="bg-white/10 rounded-md p-3 active:opacity-70 flex-row items-center"
                 >
+                  {instructionEmoji && (
+                    <Text className="mr-2">{instructionEmoji}</Text>
+                  )}
                   <Text className="text-white text-sm">
                     {getDeliveryInstructionValue(address)}
                   </Text>
@@ -762,14 +781,15 @@ export default function RouteDetailsScreen() {
               </View>
               
               {/* Apt/Room Text Input */}
-              <View className="flex-1">
-                <Text className="text-[#9CA3AF] text-xs mb-1">Apt/Room</Text>
+              <View style={{ flex: 0.4 }}>
+                <Text className="text-[#9CA3AF] mb-1" style={{ fontSize: 13.8 }}>Apt/Room</Text>
                 <TextInput
                   value={address.apartmentNumber || ""}
                   onChangeText={(value) => handleAptRoomChange(address.id, value)}
-                  placeholder="Apt/Room #"
+                  placeholder=""
                   placeholderTextColor="#9CA3AF"
-                  className="bg-white/10 rounded-md p-3 text-white text-sm"
+                  className="bg-white/10 rounded-md text-white text-sm"
+                  style={{ paddingTop: 12, paddingBottom: 13, paddingLeft: 12, paddingRight: 12 }}
                   keyboardAppearance={colorScheme === "dark" ? "dark" : "light"}
                 />
               </View>
@@ -793,7 +813,7 @@ export default function RouteDetailsScreen() {
                 accessibilityLabel="Log to Vault"
                 accessibilityRole="button"
               >
-                <Ionicons name="business" size={17} color="#6B9BD4" />
+                <Ionicons name="business" size={17} color="#6B7280" />
                 <Text className="text-[#9CA3AF] text-xs font-medium mt-1">Log</Text>
               </Pressable>
               {/* Distance Chip - shown for upcoming stops only */}
@@ -997,9 +1017,12 @@ export default function RouteDetailsScreen() {
                   </Svg>
 
                   {/* Center Icon */}
-                  <View className="items-center justify-center">
-                    <Ionicons name="navigate-circle" size={60} color="#9CA3AF" />
-                  </View>
+                  <Animated.View 
+                    className="items-center justify-center"
+                    style={{ transform: [{ scale: iconScale }] }}
+                  >
+                    <Ionicons name="navigate-circle" size={60} color="#6D727B" />
+                  </Animated.View>
                 </Pressable>
                 <Text className="text-[#9CA3AF] text-xs text-center mt-3 px-8">
                   Hold to start navigation
