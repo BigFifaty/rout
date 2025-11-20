@@ -1,156 +1,118 @@
 # Share Extension Setup Guide
 
-This guide explains how to set up the Share Extension for both iOS and Android platforms.
+This document describes the Share Extension implementation for the Rout iOS app that allows users to share images from the iOS share sheet directly to the app for OCR processing.
 
-## Android Setup
+## Files Created
 
-### 1. Register Native Module
+### iOS Share Extension
+- `ios/RouteShareExtension/ShareViewController.swift` - Main share extension view controller
+- `ios/RouteShareExtension/Info.plist` - Extension configuration
+- `ios/RouteShareExtension/RouteShareExtension.entitlements` - Extension entitlements with App Group
 
-The Android native module needs to be registered in your `MainActivity.java` or `MainActivity.kt`. 
+### Native Module
+- `ios/Rout/SharedImageManager.swift` - Swift native module to access App Group shared container
+- `ios/Rout/SharedImageManager.m` - Objective-C bridge for the native module
 
-If you're using Expo's managed workflow, you'll need to create a config plugin or add the native code after running `npx expo prebuild`.
+### TypeScript/React Native
+- `src/utils/shared-image-manager.ts` - TypeScript wrapper for SharedImageManager native module
+- Updated `src/utils/deep-link-handler.ts` - Added support for `import-shared-image` route
+- Updated `src/screens/HomeScreen.tsx` - Added handling for shared images
 
-**Location:** `android/app/src/main/java/com/fifty/rout/MainActivity.kt` (or `.java`)
+### Configuration
+- Updated `ios/Rout/Rout.entitlements` - Added App Group identifier
 
-Add the ShareIntentPackage to your ReactNativeHost:
+## Manual Xcode Setup Required
 
-```kotlin
-import com.fifty.rout.ShareIntentPackage
+### 1. Create Share Extension Target
 
-class MainActivity : ReactActivity() {
-    // ... existing code ...
-    
-    override fun getPackages(): List<ReactPackage> {
-        return listOf(
-            // ... existing packages ...
-            ShareIntentPackage()
-        )
-    }
-}
-```
-
-### 2. Intent Filters
-
-The intent filters are already configured in `app.json`. They will be automatically added to `AndroidManifest.xml` when you build the app.
-
-### 3. Testing
-
-1. Build the app: `npx expo run:android`
-2. Share an image from Gallery or any app
-3. Select "Route" from the share menu
-4. The app should open and automatically process the shared image
-
-## iOS Setup
-
-### 1. Add Share Extension Target
-
-The iOS Share Extension requires adding a new target in Xcode:
-
-1. Open your project in Xcode (after running `npx expo prebuild`)
+1. Open `ios/Rout.xcworkspace` in Xcode
 2. File → New → Target
-3. Select "Share Extension"
-4. Name it "ShareExtension"
-5. Bundle Identifier: `com.fifty.rout.ShareExtension`
+3. Select "Share Extension" under iOS
+4. Product Name: `RouteShareExtension`
+5. Bundle Identifier: `com.fifty.rout.RouteShareExtension`
 6. Language: Swift
+7. Click Finish
 
-### 2. Configure App Groups
+### 2. Replace Generated Files
 
-1. Select your main app target
-2. Go to "Signing & Capabilities"
-3. Click "+ Capability"
-4. Add "App Groups"
-5. Create a new group: `group.com.fifty.rout`
-6. Repeat for the ShareExtension target
+1. Delete the auto-generated `ShareViewController.swift` in the RouteShareExtension folder
+2. Add the provided `ShareViewController.swift` from `ios/RouteShareExtension/ShareViewController.swift` to the RouteShareExtension target
+3. Replace the `Info.plist` in RouteShareExtension with the provided one
+4. Add the `RouteShareExtension.entitlements` file to the RouteShareExtension target
 
-### 3. Add Share Extension Files
+### 3. Configure App Group
 
-The Share Extension files are already created:
-- `ios/ShareExtension/ShareViewController.swift`
-- `ios/ShareExtension/Info.plist`
+1. Select the **Rout** target → Signing & Capabilities
+2. Click "+ Capability" → Add "App Groups"
+3. Add group: `group.com.fifty.rout`
+4. Select the **RouteShareExtension** target → Signing & Capabilities
+5. Click "+ Capability" → Add "App Groups"
+6. Add the same group: `group.com.fifty.rout`
 
-Copy these files to your Xcode project:
-1. Right-click on the ShareExtension folder in Xcode
-2. Add Files to "ShareExtension"
-3. Select the files from `ios/ShareExtension/`
+**Important**: Both the main app and extension must have the same App Group identifier.
 
-### 4. Update Info.plist
+### 4. Add Native Module Files to Main App Target
 
-Ensure the ShareExtension's Info.plist matches the one in `ios/ShareExtension/Info.plist`. The key settings are:
-- `NSExtensionPointIdentifier`: `com.apple.share-services`
-- `NSExtensionPrincipalClass`: Your ShareViewController class
-- `NSExtensionActivationSupportsImageWithMaxCount`: 10
+1. Select `ios/Rout/SharedImageManager.swift` in Project Navigator
+2. In File Inspector, ensure "Rout" target is checked (NOT RouteShareExtension)
+3. Do the same for `ios/Rout/SharedImageManager.m`
 
-### 5. Update ShareViewController
+### 5. Verify URL Scheme
 
-The ShareViewController should:
-- Accept images (JPEG, PNG, HEIC)
-- Save images to the App Group shared container
-- Open the main app with `rout://share` URL scheme
+The URL scheme `route://` is already registered in `ios/Rout/Info.plist`. Verify it exists:
+- `CFBundleURLSchemes` should include `rout`
 
-### 6. Register Native Module
+### 6. Build Settings
 
-The iOS native module needs to be registered. Create a bridge file or add it to your AppDelegate:
+1. Select RouteShareExtension target
+2. Build Settings → Deployment Target should match main app (15.1)
+3. Ensure Swift version matches main app (5.0)
 
-**Option 1: Using Bridge (Recommended for Expo)**
+## How It Works
 
-Create `ios/ShareExtension/ShareIntentModule-Bridge.m`:
+1. **User shares an image** from Photos or any app using the iOS share sheet
+2. **Share Extension activates** and receives the image
+3. **Image is saved** to App Group shared container with a unique ID
+4. **Main app is opened** via URL scheme: `route://import-shared-image?imageId=<uuid>`
+5. **React Native receives the deep link** and navigates to HomeScreen
+6. **HomeScreen loads the image** from shared container using SharedImageManager
+7. **Image is processed** through the existing OCR pipeline
+8. **Shared image is deleted** after processing
 
-```objc
-#import <React/RCTBridgeModule.h>
+## Testing
 
-@interface RCT_EXTERN_MODULE(ShareIntentModule, NSObject)
-
-RCT_EXTERN_METHOD(getSharedImages:(RCTPromiseResolveBlock)resolve
-                  rejecter:(RCTPromiseRejectBlock)reject)
-
-RCT_EXTERN_METHOD(clearShareIntent)
-
-+ (BOOL)requiresMainQueueSetup
-{
-  return NO;
-}
-
-@end
-```
-
-**Option 2: Manual Registration**
-
-If using a custom AppDelegate, register the module in your bridge setup.
-
-### 7. Testing
-
-1. Build the app: `npx expo run:ios`
-2. Share an image from Photos or Safari
-3. Select "Route" from the Share Sheet
-4. The app should open and automatically process the shared image
+1. Build and run the app on a device
+2. Open Photos app and select an image
+3. Tap Share button
+4. Scroll to find "Rout" in the share sheet
+5. Tap "Rout" to share the image
+6. The app should open and automatically process the image through OCR
 
 ## Troubleshooting
 
-### Android: Intent not received
+### Share Extension doesn't appear in share sheet
+- Verify the extension target is included in the build
+- Check that Info.plist has correct NSExtension configuration
+- Ensure the extension is signed with the same team as the main app
 
-- Ensure the intent filters are in `AndroidManifest.xml`
-- Check that `ShareIntentModule` is registered in `MainActivity`
-- Verify the MIME type is `image/*`
+### "Failed to access App Group container" error
+- Verify both app and extension have the same App Group identifier
+- Check that App Groups capability is enabled for both targets
+- Ensure the group identifier matches exactly: `group.com.fifty.rout`
 
-### iOS: Share Extension not appearing
+### Image not loading in main app
+- Check Xcode console for SharedImageManager errors
+- Verify the imageId is being passed correctly in the URL
+- Check that the file exists in the shared container path
 
-- Ensure the Share Extension target is added and configured
-- Check that App Groups are set up for both targets
-- Verify the Info.plist settings are correct
-- Make sure the Share Extension is included in the build
-
-### Images not processing
-
-- Check console logs for errors
-- Verify file permissions
-- Ensure the shared container path is accessible
-- Check that images are being copied to the cache directory
+### URL scheme not opening app
+- Verify `route://` is registered in Info.plist
+- Check that the URL format is correct: `route://import-shared-image?imageId=<uuid>`
+- Ensure the app is installed and not just running in simulator
 
 ## Notes
 
-- The Share Extension will appear as "Route" in the Share Sheet
-- Only images are supported (JPEG, PNG, HEIC)
-- Multiple images are supported (up to 10 on iOS)
-- The app will automatically process the first shared image
-- Shared images are automatically cleared after processing
-
+- The Share Extension only accepts single images (configured in Info.plist)
+- Images are stored temporarily in the shared container and deleted after processing
+- The extension uses the same App Group as any future Live Activity extensions
+- The URL scheme `route://` is already used for other deep links (scan, photo, share)

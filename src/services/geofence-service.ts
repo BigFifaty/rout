@@ -8,6 +8,7 @@ import { DeliveryAddress } from "../types/delivery";
 import { geocodeAddress as geocodeAddressService } from "../utils/geocoding-service";
 import { useMileageStore } from "../state/mileage-store";
 import { getStoreAddress } from "../state/settings-store";
+import { updateRouteLiveActivity, endRouteLiveActivity } from "../utils/liveActivity";
 
 const GEOFENCE_TASK_NAME = "ROUT_GEOFENCE_TASK";
 const GEOFENCE_RADIUS = 60; // 60 meters
@@ -127,6 +128,7 @@ export interface GeofenceStop {
   apartmentNumber?: string;
   specialInstructions?: string;
   orderNumber?: number;
+  phone?: string;
   isCompleted?: boolean;
   isArriving?: boolean; // Mark as arriving but not completed
 }
@@ -242,40 +244,68 @@ const getEmojiCues = (stop: GeofenceStop): string => {
  */
 const sendProximityNotification = async (stop: GeofenceStop): Promise<void> => {
   try {
-    const shortAddress = stop.address.split(",")[0];
-    const emojiCues = getEmojiCues(stop);
-
-    // Build notification body with order number and delivery instructions
-    let bodyParts: string[] = [];
-    if (stop.orderNumber) {
-      bodyParts.push(`Order #${stop.orderNumber}`);
+    // Title: full stop address (street + unit if we have it)
+    let title = stop.address.split(",")[0]; // Get street address (first part before comma)
+    if (stop.apartmentNumber) {
+      // Append unit/apartment to the title
+      title = `${title}, ${stop.apartmentNumber}`;
     }
-    
-    // Add delivery instructions from notes/specialInstructions
-    const deliveryInstructions = stop.specialInstructions || stop.notes || "";
-    if (deliveryInstructions) {
-      bodyParts.push(deliveryInstructions);
+
+    // Subtitle: apartment/building and gate code, combined into a short string
+    const subtitleParts: string[] = [];
+    if (stop.apartmentNumber) {
+      // Format apartment number (could be "Apt 304", "Bldg 7", "Unit 215", "304", etc.)
+      const aptLower = stop.apartmentNumber.toLowerCase().trim();
+      if (aptLower.startsWith("apt") || aptLower.startsWith("bldg") || aptLower.startsWith("unit") || aptLower.startsWith("room")) {
+        // Already formatted (e.g., "Apt 304", "Bldg 7", "Unit 215")
+        subtitleParts.push(stop.apartmentNumber.trim());
+      } else {
+        // Just a number or code, add "Apt" prefix
+        subtitleParts.push(`Apt ${stop.apartmentNumber.trim()}`);
+      }
     }
-    
-    if (emojiCues) bodyParts.push(emojiCues.trim());
-    if (stop.gateCode) bodyParts.push(`Gate: ${stop.gateCode}`);
+    if (stop.gateCode) {
+      subtitleParts.push(`Gate: ${stop.gateCode}`);
+    }
+    const subtitle = subtitleParts.length > 0 
+      ? subtitleParts.join(" • ")
+      : (Platform.OS === "ios" ? "House delivery" : ""); // Only show fallback on iOS
 
-    const body = bodyParts.length > 0 ? bodyParts.join(" • ") : "Tap to open Rout";
+    // Body: the exact customer instructions text from the order
+    // Use specialInstructions first, then notes, then fallback to preset behavior
+    let body = "";
+    if (stop.specialInstructions && stop.specialInstructions.trim()) {
+      body = stop.specialInstructions.trim();
+    } else if (stop.notes && stop.notes.trim()) {
+      body = stop.notes.trim();
+    } else {
+      // Fallback to preset behavior based on common patterns
+      // Default to "Meet at door" if no instructions
+      body = "Meet at door";
+    }
 
-    console.log(`[Proximity] Sending notification for stop ${stop.id}: ${shortAddress}`);
+    console.log(`[Proximity] Sending notification for stop ${stop.id}: ${title}`);
+
+    // Build notification content
+    const notificationContent: Notifications.NotificationContentInput = {
+      title,
+      body,
+      sound: true,
+      priority: Notifications.AndroidNotificationPriority.HIGH,
+      data: {
+        stopId: stop.id,
+        type: "proximity-alert",
+        route: "RouteDetails"
+      },
+    };
+
+    // Add subtitle for iOS (Expo Notifications supports subtitle on iOS)
+    if (Platform.OS === "ios" && subtitle) {
+      (notificationContent as any).subtitle = subtitle;
+    }
 
     await Notifications.scheduleNotificationAsync({
-      content: {
-        title: `${shortAddress}${stop.orderNumber ? ` (Order #${stop.orderNumber})` : ""}`,
-        body,
-        sound: true,
-        priority: Notifications.AndroidNotificationPriority.HIGH,
-        data: {
-          stopId: stop.id,
-          type: "proximity-alert",
-          route: "RouteDetails"
-        },
-      },
+      content: notificationContent,
       trigger: null, // Immediate
     });
 
@@ -713,6 +743,7 @@ const convertToGeofenceStop = async (address: DeliveryAddress): Promise<Geofence
     apartmentNumber: address.apartmentNumber,
     specialInstructions: address.specialInstructions,
     orderNumber: address.orderNumber,
+    phone: address.phone,
     isCompleted: address.isCompleted || false,
     isArriving: false,
   };
@@ -880,6 +911,9 @@ export const stopGeofencing = async (): Promise<void> => {
     // Stop location polling
     stopLocationPolling();
 
+    // End Live Activity when geofencing stops (route completed)
+    await endRouteLiveActivity();
+
     await clearGeofenceState();
   } catch (error) {
     console.error("[Proximity] Error stopping geofencing:", error);
@@ -900,8 +934,27 @@ export const markStopCompleted = async (stopId: string): Promise<void> => {
 
     await saveGeofenceState();
 
+    // Get next stop before advancing
+    const nextStop = getCurrentStop();
+
     // Advance to next stop
     await startTrackingCurrentStop();
+
+    // Update Live Activity with next stop information
+    if (nextStop) {
+      const apartmentLabel = nextStop.apartmentNumber 
+        ? `APT ${nextStop.apartmentNumber}` 
+        : nextStop.address.split(",")[0];
+      
+      await updateRouteLiveActivity({
+        apartmentLabel: apartmentLabel,
+        gateCode: nextStop.gateCode,
+        phoneNumber: nextStop.phone,
+      });
+    } else {
+      // No more stops - end Live Activity
+      await endRouteLiveActivity();
+    }
 
     console.log(`[Proximity] Stop ${stopId.substring(0, 8)} marked complete, advanced to next stop`);
   } catch (error) {

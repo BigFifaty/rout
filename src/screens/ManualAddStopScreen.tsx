@@ -21,6 +21,14 @@ import { useVaultStore } from "../state/vault-store";
 import { useSettingsStore } from "../state/settings-store";
 import { DeliveryAddress } from "../types/delivery";
 import * as Haptics from "expo-haptics";
+import * as ImagePicker from "expo-image-picker";
+import * as MediaLibrary from "expo-media-library";
+import * as FileSystem from "expo-file-system";
+import { requestCameraPermission } from "../utils/deep-link-handler";
+import { extractFullOCRData } from "../api/image-ocr";
+import { Route } from "../types/delivery";
+import { useTipHistoryStore } from "../state/tip-history-store";
+import { onFirstOrderOfShift } from "../services/stats-notifications";
 import {
   getAddressAutocompleteSuggestions,
   createDeliveryAddressFromManualInput,
@@ -31,6 +39,8 @@ import { startProximityTracking } from "../services/geofence-service";
 import { startNavigation } from "../utils/maps";
 import { initializeRouteDistances } from "../utils/route-distances";
 import { format } from "date-fns";
+import { generateAppleMapsUrl } from "../utils/maps";
+import { calculateRouteETAMinutes } from "../utils/route-eta";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
@@ -54,9 +64,11 @@ const DELIVERY_PRESETS = [
 export default function ManualAddStopScreen() {
   const navigation = useNavigation();
   const colorScheme = useColorScheme();
-  const { currentRoute, setCurrentRoute, addAddressToCurrentRoute, routeHistory } = useDeliveryStore();
+  const { currentRoute, setCurrentRoute, addAddressToCurrentRoute, routeHistory, completeRoute } = useDeliveryStore();
   const { entries: vaultEntries } = useVaultStore();
   const { autoStartRoute } = useSettingsStore();
+  const { upsertTip } = useTipHistoryStore();
+  const [isProcessingImage, setIsProcessingImage] = useState(false);
 
   const [stops, setStops] = useState<StopFormData[]>([
     {
@@ -225,7 +237,7 @@ export default function ManualAddStopScreen() {
       let nextOrderNumber = 1;
       if (currentRoute && currentRoute.addresses.length > 0) {
         const maxOrderNumber = Math.max(
-          ...currentRoute.addresses.map((addr) => addr.orderNumber || 0).filter((n) => n > 0)
+          ...currentRoute.addresses.map((addr: DeliveryAddress) => addr.orderNumber || 0).filter((n: number) => n > 0)
         );
         nextOrderNumber = maxOrderNumber + 1;
       }
@@ -354,6 +366,277 @@ export default function ManualAddStopScreen() {
       return () => clearTimeout(timer);
     }
   }, [isSubmitting]);
+
+  // Handle camera button press
+  const handleCameraPress = async () => {
+    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    
+    // Request camera permission
+    const hasPermission = await requestCameraPermission();
+    if (!hasPermission) {
+      return;
+    }
+
+    // Open camera
+    try {
+      const result = await ImagePicker.launchCameraAsync({
+        mediaTypes: "images" as any,
+        quality: 1,
+        allowsEditing: false,
+      });
+
+      if (!result.canceled && result.assets[0]) {
+        // Process the image through the OCR pipeline (same as HomeScreen)
+        await processImageFromCamera(result.assets[0]);
+      }
+    } catch (error) {
+      console.error("[ManualAddStop] Error opening camera:", error);
+      Alert.alert("Error", "Failed to open camera. Please try again.");
+    }
+  };
+
+  // Process image from camera - reuses the same logic as HomeScreen
+  const processImageFromCamera = async (asset: ImagePicker.ImagePickerAsset) => {
+    setIsProcessingImage(true);
+    try {
+      // Use full OCR extraction to get deliveries and order numbers
+      const ocrResult = await extractFullOCRData(asset);
+
+      if (ocrResult.deliveries.length === 0) {
+        Alert.alert(
+          "No Deliveries Found",
+          "First screenshot your route and try again."
+        );
+        setIsProcessingImage(false);
+        return;
+      }
+
+      // Save image to permanent location
+      let permanentImageUri: string | undefined;
+      try {
+        // Get the source URI (handle ph:// URIs on iOS)
+        let sourceUri = asset.uri;
+        if (sourceUri.startsWith("ph://")) {
+          // For ph:// URIs, we need to get the local URI
+          const assetId = sourceUri.replace("ph://", "").split("/")[0];
+          const assetInfo = await MediaLibrary.getAssetInfoAsync(assetId);
+          if (assetInfo?.localUri) {
+            sourceUri = assetInfo.localUri;
+          }
+        }
+
+        // Copy to document directory for permanent storage
+        const filename = `route_${Date.now()}.jpg`;
+        const documentDir = FileSystem.documentDirectory;
+        if (documentDir) {
+          const permanentPath = `${documentDir}${filename}`;
+          await FileSystem.copyAsync({
+            from: sourceUri,
+            to: permanentPath,
+          });
+          permanentImageUri = permanentPath;
+        }
+      } catch (saveError) {
+        console.error("Error saving image permanently:", saveError);
+        // Fallback to original URI if permanent save fails
+        permanentImageUri = asset.uri;
+      }
+
+      // Helper function to parse address and extract apt/unit and gate code (same as HomeScreen)
+      const parseAddressFields = (address: string, notes?: string, specialInstructions?: string): {
+        streetAddress: string;
+        aptUnit?: string;
+        gateCode?: string;
+      } => {
+        let streetAddress = address || "";
+        let aptUnit: string | undefined;
+        let gateCode: string | undefined;
+        
+        // Combine notes and specialInstructions for searching
+        const allInstructions = `${notes || ''} ${specialInstructions || ''}`.trim();
+        
+        // Patterns for apt/unit extraction
+        const aptPatterns = [
+          /(?:Apt|APT|Apt\.|Apartment|APARTMENT|Apts|APTS|Aptmnt|APTMNT|Apartmnt|APARTMNT)\s*#?\s*([A-Z0-9]+)/i,
+          /(?:Unit|UNIT|Unit\.)\s*#?\s*([A-Z0-9]+)/i,
+          /(?:Room|ROOM|Room\.)\s*#?\s*([A-Z0-9]+)/i,
+        ];
+        
+        const cleanAptUnit = (value: string): string => {
+          return value.replace(/[#\s]/g, "").trim();
+        };
+        
+        // Extract apt/unit from address line
+        for (const pattern of aptPatterns) {
+          const match = address.match(pattern);
+          if (match) {
+            const aptValue = match[1]?.trim();
+            if (aptValue) {
+              const cleaned = cleanAptUnit(aptValue);
+              if (cleaned) {
+                aptUnit = cleaned;
+                streetAddress = address.substring(0, match.index).trim();
+                break;
+              }
+            }
+          }
+        }
+        
+        // If apt/unit not found in address, check instructions
+        if (!aptUnit) {
+          const instructionsWithoutBuildings = allInstructions.replace(/\b(?:Building|Bldg|BLDG|Building|BLD)\s+\d+/gi, "");
+          for (const pattern of aptPatterns) {
+            const match = instructionsWithoutBuildings.match(pattern);
+            if (match) {
+              const aptValue = match[1]?.trim();
+              if (aptValue) {
+                const cleaned = cleanAptUnit(aptValue);
+                if (cleaned) {
+                  aptUnit = cleaned;
+                  break;
+                }
+              }
+            }
+          }
+        }
+        
+        // Extract gate code from instructions
+        const gatePatterns = [
+          /gate\s+code\s*:?\s*([A-Z0-9#]+)/i,
+          /gatecode\s*:?\s*([A-Z0-9#]+)/i,
+          /gate\s+([A-Z0-9#]+)/i,
+        ];
+        
+        for (const pattern of gatePatterns) {
+          const match = allInstructions.match(pattern);
+          if (match && match[1]) {
+            gateCode = match[1].trim();
+            break;
+          }
+        }
+        
+        streetAddress = streetAddress.replace(/[,\s#]+$/, "").trim();
+        
+        return { streetAddress, aptUnit, gateCode };
+      };
+
+      // Convert to DeliveryAddress format
+      const addresses = ocrResult.deliveries.map((delivery, index) => {
+        const parsed = parseAddressFields(
+          delivery.address || "",
+          delivery.notes,
+          delivery.specialInstructions
+        );
+        
+        const streetAddress = delivery.address && !delivery.address.match(/\b(?:building|bldg|apt|unit|#)\b/i) 
+          ? delivery.address 
+          : parsed.streetAddress;
+        const aptUnit = delivery.apartmentNumber || parsed.aptUnit;
+        const gateCode = delivery.gateCode || parsed.gateCode;
+        
+        const combinedInstructions = `${delivery.notes || ''} ${delivery.specialInstructions || ''}`.toLowerCase();
+        const hasLeaveAtDoor = combinedInstructions.includes("leave at door") || 
+                               combinedInstructions.includes("leave at door and notify");
+        
+        let finalNotes = delivery.notes;
+        if (!hasLeaveAtDoor) {
+          if (!finalNotes || !finalNotes.trim()) {
+            finalNotes = "meet at door";
+          } else {
+            const notesLower = finalNotes.toLowerCase();
+            if (!notesLower.includes("meet") && !notesLower.includes("hand to")) {
+              finalNotes = `meet at door ${finalNotes}`.trim();
+            }
+          }
+        }
+        
+        return {
+          id: `${Date.now()}-${index}`,
+          address: streetAddress,
+          orderNumber: delivery.orderNumber,
+          notes: finalNotes,
+          gateCode: gateCode,
+          apartmentNumber: aptUnit,
+          specialInstructions: delivery.specialInstructions,
+          customerName: delivery.customerName,
+          isCash: delivery.isCash,
+          phone: delivery.phone,
+          tipAmount: delivery.tip !== undefined && delivery.tip !== null ? delivery.tip : undefined,
+          total: delivery.total !== undefined && delivery.total !== null ? delivery.total : undefined,
+          isCompleted: false,
+        };
+      });
+
+      // Generate route name from order numbers or use date
+      const routeName = ocrResult.orderNumbers.length > 0
+        ? `Orders: ${ocrResult.orderNumbers.slice(0, 6).join(" • ")}${ocrResult.orderNumbers.length > 6 ? ` +${ocrResult.orderNumbers.length - 6} more` : ""}`
+        : `Route ${new Date().toLocaleDateString()}`;
+
+      // Calculate route ETA
+      const plannedDurationMinutes = await calculateRouteETAMinutes(addresses);
+
+      // Create new route
+      const newRoute: Route = {
+        id: `route-${Date.now()}`,
+        name: routeName,
+        addresses,
+        createdAt: Date.now(),
+        mapUrl: generateAppleMapsUrl(addresses),
+        orderNumbers: ocrResult.orderNumbers,
+        imageUri: permanentImageUri,
+        plannedDurationMinutes: plannedDurationMinutes || undefined,
+      };
+
+      // Set the route in the store
+      setCurrentRoute(newRoute);
+      
+      // Initialize route distances
+      await initializeRouteDistances(newRoute);
+      
+      // If auto-start is enabled, start navigation directly
+      if (autoStartRoute) {
+        // Track first order of shift
+        await onFirstOrderOfShift();
+        
+        // Save tips to tip history
+        newRoute.addresses.forEach((addr) => {
+          if (addr.tipAmount !== undefined && addr.tipAmount !== null) {
+            const orderKey = `${newRoute.id}:${addr.id}`;
+            const paymentType = addr.isCash ? "cash" : "card";
+            upsertTip(addr.address, addr.apartmentNumber, orderKey, addr.tipAmount, paymentType);
+          }
+        });
+        
+        // Save route to history
+        completeRoute(null);
+        
+        // Start proximity tracking
+        const trackingResult = await startProximityTracking(newRoute.id, newRoute.addresses);
+        if (!trackingResult.success) {
+          console.warn("[ManualAddStop] Failed to start proximity tracking:", trackingResult.error);
+        }
+        
+        // Start navigation
+        const result = await startNavigation(newRoute.addresses);
+        if (!result.success) {
+          Alert.alert("Navigation Error", result.error || "Could not start navigation.");
+        }
+        
+        // Navigate back to History
+        navigation.goBack();
+        (navigation as any).navigate("HistoryTab");
+      } else {
+        // Navigate to RouteDetails
+        navigation.goBack();
+        (navigation as any).navigate("RouteDetails");
+      }
+    } catch (error) {
+      console.error("[ManualAddStop] Error processing image:", error);
+      Alert.alert("Error", "Failed to process image. Please try again.");
+    } finally {
+      setIsProcessingImage(false);
+    }
+  };
 
   // Render a single stop form
   const renderStopForm = (stopIndex: number) => {
@@ -563,15 +846,24 @@ export default function ManualAddStopScreen() {
       >
         {/* Header */}
         <View className="bg-[#0F1112] pt-8 pb-5 px-6">
-          <View className="flex-row items-center mb-1">
+          <View className="flex-row items-center justify-between mb-1">
+            <View className="flex-row items-center flex-1">
+              <Pressable
+                onPress={handleClose}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                className="active:opacity-60 mr-4"
+              >
+                <Ionicons name="chevron-back" size={28} color="#FFFFFF" />
+              </Pressable>
+              <Text className="text-white text-3xl font-bold">Custom Route</Text>
+            </View>
             <Pressable
-              onPress={handleClose}
+              onPress={handleCameraPress}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              className="active:opacity-60 mr-4"
+              className="active:opacity-60"
             >
-              <Ionicons name="chevron-back" size={28} color="#FFFFFF" />
+              <Ionicons name="camera-outline" size={28} color="#FFFFFF" />
             </Pressable>
-            <Text className="text-white text-3xl font-bold">Custom Route</Text>
           </View>
         </View>
 

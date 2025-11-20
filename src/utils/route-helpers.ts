@@ -124,7 +124,7 @@ export const createDeliveryAddressFromManualInput = async (
     apartmentNumber?: string;
     specialInstructions?: string;
     tipAmount?: number;
-    orderNumber: number;
+    orderNumber?: number;
   }
 ): Promise<DeliveryAddress> => {
   // Geocode the address

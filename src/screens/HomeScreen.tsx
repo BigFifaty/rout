@@ -27,10 +27,12 @@ import { onFirstOrderOfShift } from "../services/stats-notifications";
 import * as Notifications from "expo-notifications";
 import {
   getPendingDeepLinkAction,
+  getPendingDeepLinkParams,
   clearPendingDeepLinkAction,
   requestCameraPermission,
   requestPhotoLibraryPermission,
 } from "../utils/deep-link-handler";
+import { loadSharedImage, deleteSharedImage } from "../utils/shared-image-manager";
 import {
   getPendingSharedImages,
   convertSharedImagesToAssets,
@@ -520,9 +522,10 @@ export default function HomeScreen() {
     React.useCallback(() => {
       const executePendingAction = async () => {
         const pendingAction = getPendingDeepLinkAction();
+        const pendingParams = getPendingDeepLinkParams();
 
         if (pendingAction) {
-          console.log(`[DeepLink] Executing pending action: ${pendingAction}`);
+          console.log(`[DeepLink] Executing pending action: ${pendingAction}`, pendingParams);
           clearPendingDeepLinkAction();
 
           // Small delay to ensure screen is fully mounted
@@ -543,6 +546,38 @@ export default function HomeScreen() {
               // Handle share deep link from iOS Share Extension
               // The shared images will be processed by the useFocusEffect hook below
               console.log("[Share] Received share deep link");
+            } else if (pendingAction === "import-shared-image") {
+              // Handle shared image from Share Extension
+              const imageId = pendingParams.imageId;
+              if (imageId) {
+                console.log(`[Share] Loading shared image with ID: ${imageId}`);
+                try {
+                  const asset = await loadSharedImage(imageId);
+                  if (asset) {
+                    setSelectedImage(asset.uri);
+                    processImage(asset);
+                    // Clean up the shared image after processing
+                    await deleteSharedImage(imageId);
+                  } else {
+                    Alert.alert(
+                      "Image Not Found",
+                      "The shared image could not be found. It may have already been processed or expired."
+                    );
+                  }
+                } catch (error) {
+                  console.error("[Share] Error loading shared image:", error);
+                  Alert.alert(
+                    "Error Loading Image",
+                    "Failed to load the shared image. Please try sharing again."
+                  );
+                }
+              } else {
+                console.error("[Share] No imageId provided in deep link");
+                Alert.alert(
+                  "Invalid Share",
+                  "The shared image information is missing. Please try sharing again."
+                );
+              }
             }
           }, 300);
         }

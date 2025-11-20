@@ -5,6 +5,7 @@ import { Ionicons } from "@expo/vector-icons";
 import Constants from "expo-constants";
 import { getLogsAsString } from "../utils/consoleBridge";
 import * as Clipboard from "expo-clipboard";
+import LiveActivityTest from "../components/LiveActivityTest";
 
 export default function DiagnosticsScreen() {
   const buildNumber = Constants.expoConfig?.ios?.buildNumber || "unknown";
@@ -84,6 +85,9 @@ export default function DiagnosticsScreen() {
             </View>
           </Pressable>
         </View>
+
+        {/* Live Activity Test - Only in dev mode */}
+        {__DEV__ && <LiveActivityTest />}
 
         {/* Info Card */}
         <View className="bg-[#6B9BD4]/10 border-l-4 border-[#6B9BD4] rounded-md p-4 mb-6">

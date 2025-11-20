@@ -33,6 +33,7 @@ import { useNavigation } from "@react-navigation/native";
 import { DeliveryAddress } from "../types/delivery";
 import { useSettingsStore } from "../state/settings-store";
 import * as Haptics from "expo-haptics";
+import { startRouteLiveActivity, updateRouteLiveActivity, endRouteLiveActivity } from "../utils/liveActivity";
 import Svg, { Circle } from "react-native-svg";
 import { stripDominosBoilerplate } from "../utils/notes-cleaner";
 import { calculateRouteETA, formatEstimatedDuration } from "../utils/eta-calculator";
@@ -313,6 +314,21 @@ export default function RouteDetailsScreen() {
 
     // Save route to history immediately (as "in progress")
     completeRoute(estimatedDuration);
+
+    // Start Live Activity with first stop information
+    if (currentRoute && currentRoute.addresses.length > 0) {
+      const firstStop = currentRoute.addresses[0];
+      const apartmentLabel = firstStop.apartmentNumber 
+        ? `APT ${firstStop.apartmentNumber}` 
+        : firstStop.address.split(",")[0];
+      
+      await startRouteLiveActivity({
+        stopId: firstStop.id,
+        apartmentLabel: apartmentLabel,
+        gateCode: firstStop.gateCode,
+        phoneNumber: firstStop.phone,
+      });
+    }
 
     // Start proximity tracking in the background
     // This will track the current stop and send notifications when approaching
