@@ -1,6 +1,7 @@
 {
   "cli": {
-    "version": "16.28.0"
+    "version": ">=16.28.0",
+    "appVersionSource": "local"
   },
   "build": {
     "development": {
@@ -14,7 +15,6 @@
       "distribution": "internal"
     },
     "production": {
-      "appVersionSource": "local",
       "env": {
         "EXPO_PUBLIC_VIBECODE_OPENAI_API_KEY": "sk-proj-anielepohng9eing5Ol6Phex3oin9geg-n0tr3al",
         "EXPO_PUBLIC_VIBECODE_ANTHROPIC_API_KEY": "sk-ant-api03-gu2gohc4sha1Thohpeep7ro9vie1ikai-n0tr3al",
