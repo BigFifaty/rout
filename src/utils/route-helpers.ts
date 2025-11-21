@@ -5,7 +5,7 @@ import { format } from "date-fns";
 import { generateAppleMapsUrl } from "./maps";
 import { calculateRouteETAMinutes } from "./route-eta";
 import { geocodeAddress } from "./geocoding-service";
-import { getStoreAddress } from "../state/settings-store";
+import { getStoreAddress, isStoreAddressSet } from "../state/settings-store";
 
 /**
  * Get address autocomplete suggestions from Vault and recent addresses
@@ -183,32 +183,16 @@ export const appendStopsToRoute = async (
   currentRoute: Route,
   newAddresses: DeliveryAddress[]
 ): Promise<Route> => {
-  // Get store address from settings
-  const storeAddress = getStoreAddress();
-  const storeAddressLower = storeAddress.toLowerCase();
-  
-  // Check if return-to-store address is already in the route
-  const hasReturnToStore = currentRoute.addresses.some(
-    (addr) => {
-      const addrLower = addr.address.toLowerCase();
-      return addrLower.includes(storeAddressLower) ||
-             addrLower.includes("dominoes") ||
-             addrLower.includes("domino's");
-    }
-  );
-
+  // Only handle return-to-store if store address is actually set
   let updatedAddresses: DeliveryAddress[];
-  if (hasReturnToStore) {
-    // Insert new addresses before the return-to-store stop
-    const customerStops = currentRoute.addresses.filter(
-      (addr) => {
-        const addrLower = addr.address.toLowerCase();
-        return !addrLower.includes(storeAddressLower) &&
-               !addrLower.includes("dominoes") &&
-               !addrLower.includes("domino's");
-      }
-    );
-    const returnStop = currentRoute.addresses.find(
+  
+  if (isStoreAddressSet()) {
+    // Get store address from settings
+    const storeAddress = getStoreAddress();
+    const storeAddressLower = storeAddress.toLowerCase();
+    
+    // Check if return-to-store address is already in the route
+    const hasReturnToStore = currentRoute.addresses.some(
       (addr) => {
         const addrLower = addr.address.toLowerCase();
         return addrLower.includes(storeAddressLower) ||
@@ -216,12 +200,35 @@ export const appendStopsToRoute = async (
                addrLower.includes("domino's");
       }
     );
-    updatedAddresses = [...customerStops, ...newAddresses];
-    if (returnStop) {
-      updatedAddresses.push(returnStop);
+
+    if (hasReturnToStore) {
+      // Insert new addresses before the return-to-store stop
+      const customerStops = currentRoute.addresses.filter(
+        (addr) => {
+          const addrLower = addr.address.toLowerCase();
+          return !addrLower.includes(storeAddressLower) &&
+                 !addrLower.includes("dominoes") &&
+                 !addrLower.includes("domino's");
+        }
+      );
+      const returnStop = currentRoute.addresses.find(
+        (addr) => {
+          const addrLower = addr.address.toLowerCase();
+          return addrLower.includes(storeAddressLower) ||
+                 addrLower.includes("dominoes") ||
+                 addrLower.includes("domino's");
+        }
+      );
+      updatedAddresses = [...customerStops, ...newAddresses];
+      if (returnStop) {
+        updatedAddresses.push(returnStop);
+      }
+    } else {
+      // No return-to-store yet, just append
+      updatedAddresses = [...currentRoute.addresses, ...newAddresses];
     }
   } else {
-    // No return-to-store yet, just append
+    // No store address set, just append new addresses
     updatedAddresses = [...currentRoute.addresses, ...newAddresses];
   }
 

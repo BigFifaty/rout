@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
-import { View, Text, Pressable, Image, Alert, Animated, Platform, AppState, AccessibilityInfo, Dimensions, Easing } from "react-native";
+import { View, Text, Pressable, Image, Alert, Animated, Platform, AppState, AccessibilityInfo, Dimensions, Easing, Modal, TextInput, KeyboardAvoidingView, Switch, Linking } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { BlurView } from "expo-blur";
@@ -19,9 +19,10 @@ import LoadingOverlay from "../components/LoadingOverlay";
 import DebugStrip from "../components/DebugStrip";
 import ReturnToStoreWidget from "../components/ReturnToStoreWidget";
 import PermissionBanner from "../components/PermissionBanner";
+import AlwaysLocationPrompt from "../components/AlwaysLocationPrompt";
 import { useDebugStore, showDebugUI } from "../state/debug-store";
-import { checkAllPermissions, PermissionStatus } from "../utils/permissions-helper";
-import { useSettingsStore } from "../state/settings-store";
+import { checkAllPermissions, PermissionStatus, requestNotificationPermissions, openDeviceSettings } from "../utils/permissions-helper";
+import { useSettingsStore, isStoreAddressSet } from "../state/settings-store";
 import { hasAlwaysLocation, startProximityTracking } from "../services/geofence-service";
 import { onFirstOrderOfShift } from "../services/stats-notifications";
 import * as Notifications from "expo-notifications";
@@ -61,9 +62,14 @@ export default function HomeScreen() {
   });
   const [showLocationBanner, setShowLocationBanner] = useState(false);
   const [showNotificationBanner, setShowNotificationBanner] = useState(false);
+  const [showAlwaysLocationPrompt, setShowAlwaysLocationPrompt] = useState(false);
+  const [notificationPromptPermissionStatus, setNotificationPromptPermissionStatus] = useState({
+    location: { granted: false, hasAlways: false },
+    notifications: { granted: false },
+  });
   
   // Settings toggles
-  const { proximityAlertsEnabled, notificationsEnabled, autoStartRoute } = useSettingsStore();
+  const { proximityAlertsEnabled, notificationsEnabled, autoStartRoute, setStoreAddress, hasBeenAskedAboutStoreAddress, setHasBeenAskedAboutStoreAddress, hasBeenAskedAboutNotifications, setHasBeenAskedAboutNotifications, setProximityAlerts, setBackgroundGeofencing, setNotifications } = useSettingsStore();
 
   // Toast state for Clear Route
   const [toastVisible, setToastVisible] = useState(false);
@@ -490,6 +496,28 @@ export default function HomeScreen() {
     }, [currentRoute, selectedImage, clearCurrentRoute])
   );
 
+  // Check for notification prompt on first launch
+  useFocusEffect(
+    React.useCallback(() => {
+      const checkNotificationPrompt = async () => {
+        // Only show if not asked before and notifications not granted
+        if (hasBeenAskedAboutNotifications) {
+          return;
+        }
+
+        const perms = await checkAllPermissions();
+        if (!perms.notifications.granted) {
+          // Show notification prompt
+          setShowNotificationPrompt(true);
+        }
+      };
+
+      // Small delay to ensure screen is fully loaded
+      const timeoutId = setTimeout(checkNotificationPrompt, 500);
+      return () => clearTimeout(timeoutId);
+    }, [hasBeenAskedAboutNotifications])
+  );
+
   // Check permissions when screen is focused - debounced to avoid flicker
   useFocusEffect(
     React.useCallback(() => {
@@ -732,9 +760,198 @@ export default function HomeScreen() {
     handlePickImage();
   };
 
+  // State for store address prompt modal
+  const [showStoreAddressPrompt, setShowStoreAddressPrompt] = useState(false);
+  const [storeAddressInput, setStoreAddressInput] = useState("");
+
+  // State for notification prompt modal
+  const [showNotificationPrompt, setShowNotificationPrompt] = useState(false);
+
+  // Helper function to prompt user to set store address (only if not asked before)
+  const promptForStoreAddress = async (): Promise<boolean> => {
+    // If already asked, don't ask again
+    if (hasBeenAskedAboutStoreAddress) {
+      return false;
+    }
+
+    return new Promise((resolve) => {
+      Alert.alert(
+        "Store Location",
+        "Would you like to set your store location? This will add a return-to-store stop to your routes.",
+        [
+          {
+            text: "Not Now",
+            style: "cancel",
+            onPress: () => {
+              // Mark as asked so we don't ask again
+              setHasBeenAskedAboutStoreAddress(true);
+              resolve(false);
+            },
+          },
+          {
+            text: "Set Store",
+            style: "default",
+            onPress: () => {
+              // Show modal for entering store address
+              setStoreAddressInput("");
+              setShowStoreAddressPrompt(true);
+              // Store the resolve function to call when user saves
+              (promptForStoreAddress as any).resolve = resolve;
+            },
+          },
+        ]
+      );
+    });
+  };
+
+  const handleSaveStoreAddress = () => {
+    if (storeAddressInput.trim().length > 0) {
+      setStoreAddress(storeAddressInput.trim());
+      // Mark as asked so we don't ask again
+      setHasBeenAskedAboutStoreAddress(true);
+      setShowStoreAddressPrompt(false);
+      const resolve = (promptForStoreAddress as any).resolve;
+      if (resolve) {
+        resolve(true);
+        (promptForStoreAddress as any).resolve = null;
+      }
+    }
+  };
+
+  const handleCancelStoreAddress = () => {
+    // Mark as asked so we don't ask again
+    setHasBeenAskedAboutStoreAddress(true);
+    setShowStoreAddressPrompt(false);
+    const resolve = (promptForStoreAddress as any).resolve;
+    if (resolve) {
+      resolve(false);
+      (promptForStoreAddress as any).resolve = null;
+    }
+  };
+
+  // Check and request notification permission helper (same as SettingsScreen)
+  const checkAndRequestNotificationPermission = async (): Promise<boolean> => {
+    try {
+      const { status: currentStatus } = await Notifications.getPermissionsAsync();
+      if (currentStatus === "granted") {
+        return true;
+      }
+      
+      const { status: finalStatus } = await Notifications.requestPermissionsAsync();
+      return finalStatus === "granted";
+    } catch (error) {
+      console.error("[HomeScreen] Error checking/requesting notification permissions:", error);
+      return false;
+    }
+  };
+
+  // Handle notifications toggle in prompt (same logic as SettingsScreen)
+  const handleNotificationPromptToggle = async (value: boolean) => {
+    if (value) {
+      // When turning ON, check and request permission first
+      const hasPermission = await checkAndRequestNotificationPermission();
+      
+      if (!hasPermission) {
+        // Permission not granted - show alert and open settings
+        setNotifications(false);
+        Alert.alert(
+          "Notifications Required",
+          "Please enable notifications in Settings to receive delivery updates and app reminders.",
+          [
+            { text: "Cancel", style: "cancel" },
+            { 
+              text: "Open Settings", 
+              onPress: async () => {
+                await openDeviceSettings();
+              }
+            },
+          ]
+        );
+        return;
+      }
+      
+      // Permission granted - persist the setting
+      setNotifications(true);
+    } else {
+      // Turning OFF - just persist the setting
+      setNotifications(false);
+    }
+    
+    // Update permission status
+    const updatedPermissions = await checkAllPermissions();
+    setNotificationPromptPermissionStatus(updatedPermissions);
+    setPermissions(updatedPermissions);
+  };
+
+  // Handle proximity alerts toggle in prompt (same logic as SettingsScreen)
+  const handleProximityPromptToggle = async (value: boolean) => {
+    if (value) {
+      // Check current permission state
+      const currentPermissions = await checkAllPermissions();
+
+      if (!currentPermissions.location.granted) {
+        // First time - request foreground permission
+        const { requestLocationPermissions } = await import("../utils/permissions-helper");
+        const result = await requestLocationPermissions();
+
+        if (!result.granted) {
+          // User denied foreground location
+          setProximityAlerts(false);
+          setBackgroundGeofencing(false);
+          return;
+        }
+
+        if (!result.hasAlways) {
+          // User granted foreground but not Always - show upgrade prompt
+          setShowAlwaysLocationPrompt(true);
+        }
+
+        // Reload permission status
+        const updatedPermissions = await checkAllPermissions();
+        setNotificationPromptPermissionStatus(updatedPermissions);
+        setPermissions(updatedPermissions);
+      } else if (!currentPermissions.location.hasAlways) {
+        // Has foreground but not Always - show upgrade prompt
+        setShowAlwaysLocationPrompt(true);
+      }
+    }
+
+    // When proximity alerts is enabled, also enable background geofencing
+    setProximityAlerts(value);
+    setBackgroundGeofencing(value);
+    
+    // Update permission status
+    const updatedPermissions = await checkAllPermissions();
+    setNotificationPromptPermissionStatus(updatedPermissions);
+    setPermissions(updatedPermissions);
+  };
+
+  const handleDismissNotificationPrompt = () => {
+    // Mark as asked so we don't ask again
+    setHasBeenAskedAboutNotifications(true);
+    setShowNotificationPrompt(false);
+  };
+
+  // Load permission status when prompt is shown
+  useEffect(() => {
+    if (showNotificationPrompt) {
+      const loadPermissions = async () => {
+        const status = await checkAllPermissions();
+        setNotificationPromptPermissionStatus(status);
+      };
+      loadPermissions();
+    }
+  }, [showNotificationPrompt]);
+
   const processImage = async (asset: ImagePicker.ImagePickerAsset) => {
     setIsProcessing(true);
     try {
+      // Check if store address is set before processing route
+      if (!isStoreAddressSet()) {
+        await promptForStoreAddress();
+        // Continue regardless - if they don't want to set it, routes won't include return-to-store
+      }
+
       // Use full OCR extraction to get deliveries and order numbers
       const ocrResult = await extractFullOCRData(asset);
 
@@ -1084,6 +1301,7 @@ export default function HomeScreen() {
   };
 
   return (
+    <View style={{ flex: 1 }}>
     <SafeAreaView 
       className="flex-1 bg-[#0F1112]" 
       edges={["top", "bottom"]}
@@ -1763,6 +1981,359 @@ export default function HomeScreen() {
       {/* Debug Strip - Only in DEV mode when showDebugUI() is true */}
       {showDebugUI() && <DebugStrip />}
     </SafeAreaView>
+
+    {/* Store Address Input Modal */}
+    <Modal
+      visible={showStoreAddressPrompt}
+      transparent={true}
+      animationType="fade"
+      onRequestClose={handleCancelStoreAddress}
+    >
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        style={{ flex: 1 }}
+      >
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: "rgba(0, 0, 0, 0.85)",
+            justifyContent: "center",
+            alignItems: "center",
+            padding: 20,
+          }}
+        >
+          <Pressable
+            style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
+            onPress={handleCancelStoreAddress}
+          />
+          <View
+            style={{
+              backgroundColor: "#1A1B1D",
+              borderRadius: 20,
+              padding: 24,
+              width: "100%",
+              maxWidth: 400,
+              borderWidth: 1,
+              borderColor: "rgba(107, 155, 212, 0.3)",
+            }}
+          >
+            <Text
+              style={{
+                color: "#FFFFFF",
+                fontSize: 22,
+                fontWeight: "700",
+                textAlign: "center",
+                marginBottom: 12,
+              }}
+            >
+              Store Address
+            </Text>
+            <Text
+              style={{
+                color: "#9CA3AF",
+                fontSize: 15,
+                lineHeight: 22,
+                textAlign: "center",
+                marginBottom: 20,
+              }}
+            >
+              Enter your store address. This will be added as a return-to-store stop in your routes.
+            </Text>
+            <TextInput
+              value={storeAddressInput}
+              onChangeText={setStoreAddressInput}
+              placeholder="Enter store address"
+              placeholderTextColor="#7A7F8A"
+              multiline
+              textAlignVertical="top"
+              style={{
+                backgroundColor: "rgba(255, 255, 255, 0.05)",
+                borderRadius: 12,
+                padding: 16,
+                color: "#FFFFFF",
+                fontSize: 16,
+                marginBottom: 20,
+                minHeight: 100,
+              }}
+              autoFocus
+              keyboardAppearance="dark"
+            />
+            <View style={{ flexDirection: "row", gap: 12 }}>
+              <Pressable
+                onPress={handleCancelStoreAddress}
+                style={{
+                  flex: 1,
+                  backgroundColor: "rgba(255, 255, 255, 0.05)",
+                  borderRadius: 12,
+                  paddingVertical: 16,
+                  alignItems: "center",
+                }}
+                className="active:opacity-80"
+              >
+                <Text
+                  style={{
+                    color: "#9CA3AF",
+                    fontSize: 16,
+                    fontWeight: "600",
+                  }}
+                >
+                  Cancel
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={handleSaveStoreAddress}
+                disabled={!storeAddressInput.trim()}
+                style={{
+                  flex: 1,
+                  backgroundColor: storeAddressInput.trim() ? "#6B9BD4" : "rgba(107, 155, 212, 0.3)",
+                  borderRadius: 12,
+                  paddingVertical: 16,
+                  alignItems: "center",
+                }}
+                className="active:opacity-80"
+              >
+                <Text
+                  style={{
+                    color: storeAddressInput.trim() ? "#0F1112" : "#9CA3AF",
+                    fontSize: 16,
+                    fontWeight: "700",
+                  }}
+                >
+                  Save
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      {/* Notification Prompt Modal */}
+      <Modal
+        visible={showNotificationPrompt}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={handleDismissNotificationPrompt}
+      >
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: "rgba(0, 0, 0, 0.85)",
+            justifyContent: "center",
+            alignItems: "center",
+            padding: 20,
+          }}
+        >
+          <Pressable
+            style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
+            onPress={handleDismissNotificationPrompt}
+          />
+          <View
+            style={{
+              backgroundColor: "#1A1B1D",
+              borderRadius: 20,
+              padding: 24,
+              width: "100%",
+              maxWidth: 400,
+              borderWidth: 1,
+              borderColor: "rgba(107, 155, 212, 0.3)",
+            }}
+          >
+            {/* Icon */}
+            <View
+              style={{
+                backgroundColor: "#6B9BD4",
+                width: 64,
+                height: 64,
+                borderRadius: 32,
+                alignItems: "center",
+                justifyContent: "center",
+                alignSelf: "center",
+                marginBottom: 20,
+              }}
+            >
+              <Ionicons name="notifications-outline" size={32} color="#0F1112" />
+            </View>
+
+            {/* Title */}
+            <Text
+              style={{
+                color: "#FFFFFF",
+                fontSize: 22,
+                fontWeight: "700",
+                textAlign: "center",
+                marginBottom: 12,
+              }}
+            >
+              Enable Alerts
+            </Text>
+
+            {/* Description */}
+            <Text
+              style={{
+                color: "#9CA3AF",
+                fontSize: 15,
+                lineHeight: 22,
+                textAlign: "center",
+                marginBottom: 24,
+              }}
+            >
+              Enable notifications and proximity alerts to get customer notes when close to your stops.
+            </Text>
+
+            {/* Notifications Toggle */}
+            <View
+              style={{
+                backgroundColor: "rgba(255, 255, 255, 0.05)",
+                borderRadius: 12,
+                padding: 16,
+                marginBottom: 12,
+              }}
+            >
+              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                <View style={{ flex: 1, marginRight: 12 }}>
+                  <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 4 }}>
+                    <Ionicons name="notifications-outline" size={20} color="#6B9BD4" style={{ marginRight: 8 }} />
+                    <Text
+                      style={{
+                        color: "#FFFFFF",
+                        fontSize: 16,
+                        fontWeight: "700",
+                      }}
+                    >
+                      Notifications
+                    </Text>
+                  </View>
+                  <Text
+                    style={{
+                      color: "#9CA3AF",
+                      fontSize: 13,
+                      lineHeight: 18,
+                      marginLeft: 28,
+                    }}
+                  >
+                    Receive general alerts like delivery updates and app reminders
+                  </Text>
+                  {notificationsEnabled && !notificationPromptPermissionStatus.notifications.granted && (
+                    <Pressable
+                      onPress={async () => {
+                        await openDeviceSettings();
+                      }}
+                      style={{ marginTop: 8, marginLeft: 28, flexDirection: "row", alignItems: "center" }}
+                      className="active:opacity-70"
+                    >
+                      <Ionicons name="information-circle" size={14} color="#F59E0B" style={{ marginRight: 6 }} />
+                      <Text
+                        style={{
+                          color: "#F59E0B",
+                          fontSize: 12,
+                        }}
+                      >
+                        Tap to enable in Settings
+                      </Text>
+                    </Pressable>
+                  )}
+                </View>
+                <Switch
+                  value={notificationsEnabled}
+                  onValueChange={handleNotificationPromptToggle}
+                  trackColor={{ false: "#374151", true: "#6B9BD4" }}
+                  thumbColor="#FFFFFF"
+                  ios_backgroundColor="#374151"
+                />
+              </View>
+            </View>
+
+            {/* Proximity Alerts Toggle */}
+            <View
+              style={{
+                backgroundColor: "rgba(255, 255, 255, 0.05)",
+                borderRadius: 12,
+                padding: 16,
+                marginBottom: 24,
+              }}
+            >
+              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                <View style={{ flex: 1, marginRight: 12 }}>
+                  <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 4 }}>
+                    <Ionicons name="location-outline" size={20} color="#6B9BD4" style={{ marginRight: 8 }} />
+                    <Text
+                      style={{
+                        color: "#FFFFFF",
+                        fontSize: 16,
+                        fontWeight: "700",
+                      }}
+                    >
+                      Proximity Alerts
+                    </Text>
+                  </View>
+                  <Text
+                    style={{
+                      color: "#9CA3AF",
+                      fontSize: 13,
+                      lineHeight: 18,
+                      marginLeft: 28,
+                    }}
+                  >
+                    Get notified when you approach delivery stops within 60 meters
+                  </Text>
+                  {proximityAlertsEnabled && !notificationPromptPermissionStatus.location.hasAlways && (
+                    <Pressable
+                      onPress={() => setShowAlwaysLocationPrompt(true)}
+                      style={{ marginTop: 8, marginLeft: 28, flexDirection: "row", alignItems: "center" }}
+                      className="active:opacity-70"
+                    >
+                      <Ionicons name="information-circle" size={14} color="#F59E0B" style={{ marginRight: 6 }} />
+                      <Text
+                        style={{
+                          color: "#F59E0B",
+                          fontSize: 12,
+                        }}
+                      >
+                        Requires Always Location permission
+                      </Text>
+                    </Pressable>
+                  )}
+                </View>
+                <Switch
+                  value={proximityAlertsEnabled}
+                  onValueChange={handleProximityPromptToggle}
+                  trackColor={{ false: "#374151", true: "#6B9BD4" }}
+                  thumbColor="#FFFFFF"
+                  ios_backgroundColor="#374151"
+                />
+              </View>
+            </View>
+
+            {/* Dismiss Button */}
+            <Pressable
+              onPress={handleDismissNotificationPrompt}
+              style={{
+                paddingVertical: 12,
+                alignItems: "center",
+              }}
+              className="active:opacity-60"
+            >
+              <Text
+                style={{
+                  color: "#9CA3AF",
+                  fontSize: 15,
+                  fontWeight: "600",
+                }}
+              >
+                Done
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Always Location Prompt Modal */}
+      <AlwaysLocationPrompt
+        visible={showAlwaysLocationPrompt}
+        onDismiss={() => setShowAlwaysLocationPrompt(false)}
+      />
+    </View>
   );
 }
 

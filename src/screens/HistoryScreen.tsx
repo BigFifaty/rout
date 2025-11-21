@@ -22,6 +22,7 @@ import { useFocusEffect } from "@react-navigation/native";
 import { BottomSheetModal, BottomSheetView, BottomSheetBackdrop } from "@gorhom/bottom-sheet";
 import AnimatedReanimated, { Layout, FadeIn, FadeOut } from "react-native-reanimated";
 import * as FileSystem from "expo-file-system";
+import { getAddressAutocompleteSuggestions } from "../utils/route-helpers";
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 
@@ -85,7 +86,7 @@ export default function HistoryScreen() {
   const colorScheme = useColorScheme();
   const { routeHistory, clearHistory, deleteRouteFromHistory, updateHistoryAddress, resetUsageData: resetStoreData, getStopDistance } = useDeliveryStore();
   const { addEntry, entries: vaultEntries } = useVaultStore();
-  const { upsertTip, getTipStats, clearTipsForAddress, clearTipsForRoute, getTodayTipsTotal } = useTipHistoryStore();
+  const { upsertTip, getTipStats, clearTipsForAddress, clearTipsForRoute, getTodayTipsTotal, entries: tipHistoryEntries } = useTipHistoryStore();
   const insets = useSafeAreaInsets();
 
   // Helper function to get Vault name for an address, or return the original address
@@ -210,6 +211,12 @@ export default function HistoryScreen() {
   const tipSaveButtonScale = useRef(new Animated.Value(1.104)).current; // Start at the base scale
   const tipSaveButtonTextOpacity = useRef(new Animated.Value(1)).current; // For text fade out
   const tipSaveButtonCheckOpacity = useRef(new Animated.Value(0)).current; // For checkmark fade in
+  
+  // Autocomplete state for address field
+  const [showAddressAutocomplete, setShowAddressAutocomplete] = useState(false);
+  const [addressAutocompleteSuggestions, setAddressAutocompleteSuggestions] = useState<
+    Array<{ address: string; source: "vault" | "recent"; apartmentNumber?: string; gateCode?: string }>
+  >([]);
 
 
   // Debug: Log when ref is attached
@@ -605,10 +612,10 @@ export default function HistoryScreen() {
       (apartmentNumber.trim() || "") !== (addr.apartmentNumber || "") ||
       (gateCode.trim() || "") !== (addr.gateCode || "") ||
       newCombinedNotes !== currentCombinedNotes ||
-      (address.trim() || "") !== (addr.address || "") ||
-      isCash !== (addr.isCash || false)
+      (address.trim() || "") !== (addr.address || "")
+      // Removed isCash check - we don't save isCash to address anymore, only to tip paymentType
     );
-  }, [editingAddress, tipAmount, customerName, apartmentNumber, gateCode, deliveryNotes, address, isCash]);
+  }, [editingAddress, tipAmount, customerName, apartmentNumber, gateCode, deliveryNotes, address]);
 
   // Update hasChanges whenever any field changes
   useEffect(() => {
@@ -639,7 +646,17 @@ export default function HistoryScreen() {
     const combinedNotes = [address.notes, address.specialInstructions].filter(Boolean).join(" ").trim();
     setDeliveryNotes(combinedNotes || "");
     setAddress(address.address || "");
-    setIsCash(address.isCash || false);
+    
+    // Initialize cash checkbox from tip history paymentType, not from order's isCash
+    // Check if there's a tip history entry for this order
+    const orderKey = `${routeId}:${address.id}`;
+    const tipEntries = tipHistoryEntries.filter((e) => e.orderKey === orderKey);
+    const latestTipEntry = tipEntries.length > 0 
+      ? tipEntries.reduce((latest, current) => current.timestamp > latest.timestamp ? current : latest)
+      : null;
+    // Set isCash based on tip paymentType (cash tip), not order's isCash status
+    setIsCash(latestTipEntry?.paymentType === "cash" || false);
+    
     setHasChanges(false);
     setSavedToastVisible(false);
     
@@ -678,7 +695,8 @@ export default function HistoryScreen() {
       specialInstructions: undefined, // Clear specialInstructions so parser uses notes
       deliveryNotes: notesText, // Also update deliveryNotes for consistency
       instructions: undefined, // Clear cached instructions so they re-parse
-      isCash: isCash || undefined,
+      // Removed isCash - checkbox now only marks tip as cash, not the order itself
+      // Order's isCash status comes from OCR detection only
     };
 
     updateHistoryAddress(editingAddress.routeId, editingAddress.address.id, updates);
@@ -705,9 +723,15 @@ export default function HistoryScreen() {
 
   const handleRoutePress = () => {
     if (!editingAddress) return;
-    // Navigate to route or start navigation
-    const address = editingAddress.address;
-    startNavigation([address]);
+    // Get the latest address from route history to ensure we use the updated address
+    const route = routeHistory.find((r) => r.id === editingAddress.routeId);
+    if (!route || !route.addresses) return;
+    
+    const updatedAddress = route.addresses.find((addr) => addr.id === editingAddress.address.id);
+    if (!updatedAddress) return;
+    
+    // Navigate to route or start navigation with the updated address
+    startNavigation([updatedAddress]);
   };
 
   const handleLogPress = async () => {
@@ -734,6 +758,35 @@ export default function HistoryScreen() {
 
   const handleTipChipPress = (amount: number) => {
     setTipAmount(amount.toString());
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+  };
+
+  // Handle address input change with autocomplete
+  const handleAddressChange = (value: string) => {
+    setAddress(value);
+    
+    // Show autocomplete if there's text
+    if (value.trim().length > 0) {
+      const suggestions = getAddressAutocompleteSuggestions(value, vaultEntries, routeHistory);
+      setAddressAutocompleteSuggestions(suggestions);
+      setShowAddressAutocomplete(suggestions.length > 0);
+    } else {
+      setShowAddressAutocomplete(false);
+      setAddressAutocompleteSuggestions([]);
+    }
+  };
+
+  // Handle autocomplete selection - only autofill address and gate code
+  const handleSelectAddressSuggestion = (suggestion: typeof addressAutocompleteSuggestions[0]) => {
+    setAddress(suggestion.address);
+    
+    // Only autofill gate code, not customer name, apt/unit, or notes
+    if (suggestion.gateCode) {
+      setGateCode(suggestion.gateCode);
+    }
+    
+    setShowAddressAutocomplete(false);
+    setAddressAutocompleteSuggestions([]);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   };
 
@@ -1175,12 +1228,12 @@ export default function HistoryScreen() {
                                     width: 47, // 30% larger: 36 * 1.3 = 46.8, rounded to 47
                                     height: 47, // 30% larger: 36 * 1.3 = 46.8, rounded to 47
                                     borderRadius: 23.5, // Half of 47
-                                    backgroundColor: "#6B9BD4",
+                                    backgroundColor: "#50749F", // 25% darker blue (#6B9BD4 -> #50749F)
                                     alignItems: "center",
                                     justifyContent: "center",
                                     paddingHorizontal: 2, // Small inset for text breathing room
                                     // Blue glow effect
-                                    shadowColor: "#6B9BD4",
+                                    shadowColor: "#50749F", // Match darker blue
                                     shadowOffset: { width: 0, height: 0 },
                                     shadowOpacity: 0.5,
                                     shadowRadius: 8,
@@ -1193,7 +1246,7 @@ export default function HistoryScreen() {
                                     style={{
                                       fontSize: fontSize,
                                       fontWeight: "800",
-                                      color: "#0F1112", // Dark text on blue background
+                                      color: "#FFFFFF", // White text on blue background
                                       textAlign: "center",
                                       includeFontPadding: false,
                                       letterSpacing: letterSpacing,
@@ -1414,7 +1467,7 @@ export default function HistoryScreen() {
                                       </Text>
                                       {hasGateCode && (
                                         // Show gate code chip inline after the text (from vault OR address instructions)
-                                        <View style={{ backgroundColor: '#6B9BD4', borderRadius: 4, paddingHorizontal: 4, paddingVertical: 2, marginLeft: 4, opacity: 1 }}>
+                                        <View style={{ backgroundColor: '#90B4DF', borderRadius: 4, paddingHorizontal: 4, paddingVertical: 2, marginLeft: 4, opacity: 1 }}>
                                           <Text style={{ color: '#0F1112', fontSize: 11, fontWeight: '900' }}>
                                             {gateCodeToShow}
                                           </Text>
@@ -1649,7 +1702,7 @@ export default function HistoryScreen() {
                     <Text style={{ color: "#0F1112", fontSize: 18, fontWeight: "900" }}>$</Text>
                   )}
                 </View>
-                <Text className="text-[#9CA3AF] ml-2" style={{ fontSize: 17.5 }}>Cash</Text>
+                <Text className="text-[#9CA3AF] ml-2" style={{ fontSize: 17.5 }}>Cash Tip</Text>
               </Pressable>
               <Pressable
                 onPress={handleCloseSheet}
@@ -1765,11 +1818,11 @@ export default function HistoryScreen() {
                 </View>
 
                 {/* Address Field */}
-                <View className="mb-4">
+                <View className="mb-4" style={{ position: "relative", zIndex: 10 }}>
                   <Text className="text-[#6B9BD4] text-xs font-bold mb-2">Address</Text>
                   <TextInput
                     value={address}
-                    onChangeText={setAddress}
+                    onChangeText={handleAddressChange}
                     placeholder="Address"
                     placeholderTextColor="#7A7F8A"
                     className="bg-white/5 rounded-md px-4 py-3 text-white text-base"
@@ -1777,7 +1830,45 @@ export default function HistoryScreen() {
                     keyboardAppearance={colorScheme === "dark" ? "dark" : "light"}
                     multiline
                     textAlignVertical="top"
+                    onFocus={() => {
+                      if (address.trim().length > 0) {
+                        const suggestions = getAddressAutocompleteSuggestions(address, vaultEntries, routeHistory);
+                        setAddressAutocompleteSuggestions(suggestions);
+                        setShowAddressAutocomplete(suggestions.length > 0);
+                      }
+                    }}
+                    onBlur={() => {
+                      // Delay hiding autocomplete to allow selection
+                      setTimeout(() => setShowAddressAutocomplete(false), 200);
+                    }}
                   />
+                  {/* Autocomplete dropdown */}
+                  {showAddressAutocomplete && addressAutocompleteSuggestions.length > 0 && (
+                    <View
+                      className="absolute top-full left-0 right-0 mt-1 bg-[#1A1B1D] rounded-md border border-white/10 max-h-48"
+                      style={{
+                        zIndex: 1000,
+                        elevation: 10, // Android
+                      }}
+                    >
+                      <ScrollView keyboardShouldPersistTaps="handled" nestedScrollEnabled>
+                        {addressAutocompleteSuggestions.slice(0, 10).map((suggestion, idx) => (
+                          <Pressable
+                            key={idx}
+                            onPress={() => handleSelectAddressSuggestion(suggestion)}
+                            className="px-4 py-3 border-b border-white/5 active:bg-white/5"
+                          >
+                            <Text className="text-white text-sm" numberOfLines={1}>
+                              {suggestion.address}
+                            </Text>
+                            {suggestion.source === "vault" && (
+                              <Text className="text-[#6B9BD4] text-xs mt-1">From Vault</Text>
+                            )}
+                          </Pressable>
+                        ))}
+                      </ScrollView>
+                    </View>
+                  )}
                 </View>
 
                 {/* Compact Grid Layout */}

@@ -12,13 +12,14 @@ import {
   PanResponder,
   Dimensions,
   useColorScheme,
+  Modal,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useDeliveryStore } from "../state/delivery-store";
 import { useVaultStore } from "../state/vault-store";
-import { useSettingsStore } from "../state/settings-store";
+import { useSettingsStore, isStoreAddressSet } from "../state/settings-store";
 import { DeliveryAddress } from "../types/delivery";
 import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
@@ -66,7 +67,7 @@ export default function ManualAddStopScreen() {
   const colorScheme = useColorScheme();
   const { currentRoute, setCurrentRoute, addAddressToCurrentRoute, routeHistory, completeRoute } = useDeliveryStore();
   const { entries: vaultEntries } = useVaultStore();
-  const { autoStartRoute } = useSettingsStore();
+  const { autoStartRoute, setStoreAddress, hasBeenAskedAboutStoreAddress, setHasBeenAskedAboutStoreAddress } = useSettingsStore();
   const { upsertTip } = useTipHistoryStore();
   const [isProcessingImage, setIsProcessingImage] = useState(false);
 
@@ -218,6 +219,72 @@ export default function ManualAddStopScreen() {
     setStops(updatedStops);
   };
 
+  // State for store address prompt modal
+  const [showStoreAddressPrompt, setShowStoreAddressPrompt] = useState(false);
+  const [storeAddressInput, setStoreAddressInput] = useState("");
+
+  // Helper function to prompt user to set store address (only if not asked before)
+  const promptForStoreAddress = async (): Promise<boolean> => {
+    // If already asked, don't ask again
+    if (hasBeenAskedAboutStoreAddress) {
+      return false;
+    }
+
+    return new Promise((resolve) => {
+      Alert.alert(
+        "Store Location",
+        "Would you like to set your store location? This will add a return-to-store stop to your routes.",
+        [
+          {
+            text: "Not Now",
+            style: "cancel",
+            onPress: () => {
+              // Mark as asked so we don't ask again
+              setHasBeenAskedAboutStoreAddress(true);
+              resolve(false);
+            },
+          },
+          {
+            text: "Set Store",
+            style: "default",
+            onPress: () => {
+              // Show modal for entering store address
+              setStoreAddressInput("");
+              setShowStoreAddressPrompt(true);
+              // Store the resolve function to call when user saves
+              (promptForStoreAddress as any).resolve = resolve;
+            },
+          },
+        ]
+      );
+    });
+  };
+
+  const handleSaveStoreAddress = () => {
+    if (storeAddressInput.trim().length > 0) {
+      setStoreAddress(storeAddressInput.trim());
+      // Mark as asked so we don't ask again
+      setHasBeenAskedAboutStoreAddress(true);
+      setShowStoreAddressPrompt(false);
+      const resolve = (promptForStoreAddress as any).resolve;
+      if (resolve) {
+        resolve(true);
+        (promptForStoreAddress as any).resolve = null;
+      }
+    }
+  };
+
+  const handleCancelStoreAddress = () => {
+    // Mark as asked so we don't ask again
+    setHasBeenAskedAboutStoreAddress(true);
+    setShowStoreAddressPrompt(false);
+    const resolve = (promptForStoreAddress as any).resolve;
+    if (resolve) {
+      resolve(false);
+      (promptForStoreAddress as any).resolve = null;
+    }
+  };
+
   // Validate and submit
   const handleSubmit = async () => {
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -227,6 +294,12 @@ export default function ManualAddStopScreen() {
     if (invalidStops.length > 0) {
       Alert.alert("Invalid Input", "Please enter an address for all stops.");
       return;
+    }
+
+    // Check if store address is set before creating route
+    if (!isStoreAddressSet()) {
+      await promptForStoreAddress();
+      // Continue regardless - if they don't want to set it, routes won't include return-to-store
     }
 
     setIsSubmitting(true);
@@ -836,6 +909,7 @@ export default function ManualAddStopScreen() {
   };
 
   return (
+    <View style={{ flex: 1 }}>
     <SafeAreaView className="flex-1 bg-[#0F1112]" edges={["top"]}>
       <Animated.View
         style={{
@@ -965,6 +1039,133 @@ export default function ManualAddStopScreen() {
         </View>
       </Animated.View>
     </SafeAreaView>
+
+    {/* Store Address Input Modal */}
+    <Modal
+      visible={showStoreAddressPrompt}
+      transparent={true}
+      animationType="fade"
+      onRequestClose={handleCancelStoreAddress}
+    >
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        style={{ flex: 1 }}
+      >
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: "rgba(0, 0, 0, 0.85)",
+            justifyContent: "center",
+            alignItems: "center",
+            padding: 20,
+          }}
+        >
+          <Pressable
+            style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
+            onPress={handleCancelStoreAddress}
+          />
+          <View
+            style={{
+              backgroundColor: "#1A1B1D",
+              borderRadius: 20,
+              padding: 24,
+              width: "100%",
+              maxWidth: 400,
+              borderWidth: 1,
+              borderColor: "rgba(107, 155, 212, 0.3)",
+            }}
+          >
+            <Text
+              style={{
+                color: "#FFFFFF",
+                fontSize: 22,
+                fontWeight: "700",
+                textAlign: "center",
+                marginBottom: 12,
+              }}
+            >
+              Store Address
+            </Text>
+            <Text
+              style={{
+                color: "#9CA3AF",
+                fontSize: 15,
+                lineHeight: 22,
+                textAlign: "center",
+                marginBottom: 20,
+              }}
+            >
+              Enter your store address. This will be added as a return-to-store stop in your routes.
+            </Text>
+            <TextInput
+              value={storeAddressInput}
+              onChangeText={setStoreAddressInput}
+              placeholder="Enter store address"
+              placeholderTextColor="#7A7F8A"
+              multiline
+              textAlignVertical="top"
+              style={{
+                backgroundColor: "rgba(255, 255, 255, 0.05)",
+                borderRadius: 12,
+                padding: 16,
+                color: "#FFFFFF",
+                fontSize: 16,
+                marginBottom: 20,
+                minHeight: 100,
+              }}
+              autoFocus
+              keyboardAppearance="dark"
+            />
+            <View style={{ flexDirection: "row", gap: 12 }}>
+              <Pressable
+                onPress={handleCancelStoreAddress}
+                style={{
+                  flex: 1,
+                  backgroundColor: "rgba(255, 255, 255, 0.05)",
+                  borderRadius: 12,
+                  paddingVertical: 16,
+                  alignItems: "center",
+                }}
+                className="active:opacity-80"
+              >
+                <Text
+                  style={{
+                    color: "#9CA3AF",
+                    fontSize: 16,
+                    fontWeight: "600",
+                  }}
+                >
+                  Cancel
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={handleSaveStoreAddress}
+                disabled={!storeAddressInput.trim()}
+                style={{
+                  flex: 1,
+                  backgroundColor: storeAddressInput.trim() ? "#6B9BD4" : "rgba(107, 155, 212, 0.3)",
+                  borderRadius: 12,
+                  paddingVertical: 16,
+                  alignItems: "center",
+                }}
+                className="active:opacity-80"
+              >
+                <Text
+                  style={{
+                    color: storeAddressInput.trim() ? "#0F1112" : "#9CA3AF",
+                    fontSize: 16,
+                    fontWeight: "700",
+                  }}
+                >
+                  Save
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+    </View>
   );
 }
 

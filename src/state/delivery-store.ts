@@ -3,6 +3,9 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { DeliveryAddress, Route, SavedLocation, RouteHistory } from "../types/delivery";
 import { onRouteCompleted } from "../services/stats-notifications";
+import { generateAppleMapsUrl } from "../utils/maps";
+import { recalculateRouteDistances } from "../utils/route-distances";
+import { calculateRouteETA } from "../utils/eta-calculator";
 
 // Helper function to extract emoji badges from notes
 export const extractEmojiBadges = (address: DeliveryAddress): string[] => {
@@ -55,6 +58,7 @@ interface DeliveryState {
   clearRoutesOnly: () => void;
   deleteRouteFromHistory: (routeId: string) => void;
   updateHistoryAddress: (routeId: string, addressId: string, updates: Partial<DeliveryAddress>) => void;
+  updateRouteEstimatedDuration: (routeId: string, estimatedDuration: number | null) => void;
   resetUsageData: () => void;
 }
 
@@ -259,14 +263,81 @@ export const useDeliveryStore = create<DeliveryState>()(
       },
 
       updateHistoryAddress: (routeId: string, addressId: string, updates: Partial<DeliveryAddress>) => {
+        // Check if address field changed (need to recalculate distances)
+        const state = get();
+        const route = state.routeHistory.find((r) => r.id === routeId);
+        const address = route?.addresses?.find((addr) => addr.id === addressId);
+        const addressChanged = address && updates.address !== undefined && updates.address !== address.address;
+        
+        // If address changed, clear coordinates so they get re-geocoded
+        const updatesWithClearedCoords = addressChanged
+          ? { ...updates, latitude: undefined, longitude: undefined }
+          : updates;
+        
         set((state) => ({
           routeHistory: state.routeHistory.map((route) => {
             if (route.id === routeId && route.addresses) {
+              // Update the address
+              const updatedAddresses = route.addresses.map((addr) =>
+                addr.id === addressId ? { ...addr, ...updatesWithClearedCoords } : addr
+              );
+              
+              // Regenerate mapUrl with updated addresses (always regenerate to ensure it's current)
+              const newMapUrl = generateAppleMapsUrl(updatedAddresses);
+              
               return {
                 ...route,
-                addresses: route.addresses.map((addr) =>
-                  addr.id === addressId ? { ...addr, ...updates } : addr
-                ),
+                addresses: updatedAddresses,
+                mapUrl: newMapUrl,
+              };
+            }
+            return route;
+          }),
+        }));
+        
+        // Recalculate distances and ETA if address field changed (async, after state update)
+        if (addressChanged) {
+          // Get the updated route from the new state
+          const updatedState = get();
+          const updatedRoute = updatedState.routeHistory.find((r) => r.id === routeId);
+          if (updatedRoute && updatedRoute.addresses) {
+            // Recalculate distances asynchronously
+            recalculateRouteDistances(updatedRoute).catch((error) => {
+              console.error("[DeliveryStore] Error recalculating route distances:", error);
+            });
+            
+            // Recalculate ETA asynchronously
+            calculateRouteETA(updatedRoute.addresses)
+              .then((etaMs) => {
+                if (etaMs !== null) {
+                  // Update estimatedDuration in the route
+                  set((state) => ({
+                    routeHistory: state.routeHistory.map((route) => {
+                      if (route.id === routeId) {
+                        return {
+                          ...route,
+                          estimatedDuration: etaMs,
+                        };
+                      }
+                      return route;
+                    }),
+                  }));
+                }
+              })
+              .catch((error) => {
+                console.error("[DeliveryStore] Error recalculating route ETA:", error);
+              });
+          }
+        }
+      },
+
+      updateRouteEstimatedDuration: (routeId: string, estimatedDuration: number | null) => {
+        set((state) => ({
+          routeHistory: state.routeHistory.map((route) => {
+            if (route.id === routeId) {
+              return {
+                ...route,
+                estimatedDuration: estimatedDuration || undefined,
               };
             }
             return route;

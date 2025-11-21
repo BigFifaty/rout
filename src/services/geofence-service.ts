@@ -11,7 +11,8 @@ import { getStoreAddress } from "../state/settings-store";
 import { updateRouteLiveActivity, endRouteLiveActivity } from "../utils/liveActivity";
 
 const GEOFENCE_TASK_NAME = "ROUT_GEOFENCE_TASK";
-const GEOFENCE_RADIUS = 60; // 60 meters
+const ARRIVAL_RADIUS_HOUSE = 60; // 60 meters for houses
+const ARRIVAL_RADIUS_APARTMENT = 100; // 100 meters for apartments
 const MIN_RADIUS = 60;
 const DEBOUNCE_DURATION = 3 * 60 * 1000; // 3 minutes in ms
 
@@ -316,6 +317,34 @@ const sendProximityNotification = async (stop: GeofenceStop): Promise<void> => {
 };
 
 /**
+ * Determine if a stop is an apartment based on unit/apt/suite number or addressType
+ */
+const isApartment = (stop: GeofenceStop): boolean => {
+  // Check if addressType is explicitly set to "apartment"
+  // Note: addressType may not exist in current DeliveryAddress type, but we check for future compatibility
+  if ((stop as any).addressType === "apartment") {
+    return true;
+  }
+  
+  // Check if apartmentNumber exists and is not empty
+  if (stop.apartmentNumber && stop.apartmentNumber.trim().length > 0) {
+    return true;
+  }
+  
+  // Check address string for apartment-related keywords
+  const addressLower = stop.address.toLowerCase();
+  const apartmentKeywords = ["apt", "apartment", "unit", "suite", "bldg", "building", "room"];
+  return apartmentKeywords.some(keyword => addressLower.includes(keyword));
+};
+
+/**
+ * Get arrival radius based on address type
+ */
+const getArrivalRadius = (stop: GeofenceStop): number => {
+  return isApartment(stop) ? ARRIVAL_RADIUS_APARTMENT : ARRIVAL_RADIUS_HOUSE;
+};
+
+/**
  * Get the NEXT incomplete stop (only the current one)
  */
 const getCurrentStop = (): GeofenceStop | null => {
@@ -344,13 +373,16 @@ const startTrackingCurrentStop = async (): Promise<void> => {
       await Location.stopGeofencingAsync(GEOFENCE_TASK_NAME);
     }
 
+    // Get arrival radius based on address type (apartment = 100m, house = 60m)
+    const arrivalRadius = getArrivalRadius(currentStop);
+    
     // Create region for current stop
     const regions: Location.LocationRegion[] = [
       {
         identifier: currentStop.id,
         latitude: currentStop.latitude,
         longitude: currentStop.longitude,
-        radius: Math.max(GEOFENCE_RADIUS, MIN_RADIUS),
+        radius: Math.max(arrivalRadius, MIN_RADIUS),
         notifyOnEnter: true,
         notifyOnExit: false, // Only care about entering
       },
@@ -366,7 +398,7 @@ const startTrackingCurrentStop = async (): Promise<void> => {
             identifier: STORE_GEOFENCE_IDENTIFIER,
             latitude: storeCoords.latitude,
             longitude: storeCoords.longitude,
-            radius: Math.max(GEOFENCE_RADIUS, MIN_RADIUS),
+            radius: Math.max(ARRIVAL_RADIUS_HOUSE, MIN_RADIUS), // Store uses house radius (60m)
             notifyOnEnter: true,
             notifyOnExit: false,
           });
@@ -385,7 +417,8 @@ const startTrackingCurrentStop = async (): Promise<void> => {
     geofenceState.activeFences = [currentStop.id];
     await saveGeofenceState();
 
-    console.log(`[Proximity] Tracking current stop: ${currentStop.id.substring(0, 8)} - ${currentStop.address.split(",")[0]}`);
+    const addressType = isApartment(currentStop) ? "apartment" : "house";
+    console.log(`[Proximity] Tracking current stop: ${currentStop.id.substring(0, 8)} - ${currentStop.address.split(",")[0]} (${addressType}, ${arrivalRadius}m radius)`);
   } catch (error) {
     console.error("[Proximity] Error starting tracking:", error);
   }

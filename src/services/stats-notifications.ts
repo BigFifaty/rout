@@ -323,17 +323,25 @@ export const checkAndSendWeeklyWrap = async (): Promise<void> => {
 };
 
 /**
- * Schedule weekly wrap notification for next Monday
+ * Schedule weekly wrap notification for next Sunday night
  */
 export const scheduleWeeklyWrap = async (): Promise<void> => {
   try {
     const now = new Date();
     const dayOfWeek = now.getDay();
-    const daysToMonday = dayOfWeek === 0 ? 1 : (8 - dayOfWeek); // Days until next Monday
+    // If it's Sunday and before 11pm, schedule for tonight. Otherwise, schedule for next Sunday.
+    let daysToSunday: number;
+    if (dayOfWeek === 0 && now.getHours() < CONFIG.WEEKLY_WRAP_HOUR) {
+      daysToSunday = 0; // Same day (tonight)
+    } else if (dayOfWeek === 0) {
+      daysToSunday = 7; // Next Sunday (already past 11pm today)
+    } else {
+      daysToSunday = 7 - dayOfWeek; // Days until next Sunday
+    }
     
-    const nextMonday = new Date(now);
-    nextMonday.setDate(now.getDate() + daysToMonday);
-    nextMonday.setHours(CONFIG.WEEKLY_WRAP_HOUR, 0, 0, 0);
+    const nextSunday = new Date(now);
+    nextSunday.setDate(now.getDate() + daysToSunday);
+    nextSunday.setHours(CONFIG.WEEKLY_WRAP_HOUR, 0, 0, 0);
     
     await Notifications.scheduleNotificationAsync({
       content: {
@@ -347,11 +355,11 @@ export const scheduleWeeklyWrap = async (): Promise<void> => {
         },
       },
       trigger: {
-        date: nextMonday,
+        date: nextSunday,
       },
     });
     
-    console.log(`[StatsNotifications] Scheduled weekly wrap for ${nextMonday.toISOString()}`);
+    console.log(`[StatsNotifications] Scheduled weekly wrap for ${nextSunday.toISOString()}`);
   } catch (error) {
     console.error("[StatsNotifications] Error scheduling weekly wrap:", error);
   }
@@ -418,7 +426,7 @@ export const initializeStatsNotifications = async (): Promise<void> => {
     await scheduleWeeklyWrap();
   }
   
-  // Check for weekly wrap if it's Monday morning
+  // Check for weekly wrap if it's Sunday night (end of week)
   const now = new Date();
   if (now.getDay() === CONFIG.WEEKLY_WRAP_DAY && now.getHours() === CONFIG.WEEKLY_WRAP_HOUR) {
     await checkAndSendWeeklyWrap();

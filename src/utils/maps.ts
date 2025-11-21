@@ -1,7 +1,7 @@
 import { DeliveryAddress } from "../types/delivery";
 import * as Linking from "expo-linking";
 import { Alert, Platform } from "react-native";
-import { getStoreAddress } from "../state/settings-store";
+import { getStoreAddress, isStoreAddressSet } from "../state/settings-store";
 
 /**
  * Build Google Maps URL for multiple delivery addresses (Android)
@@ -22,24 +22,28 @@ export const buildGoogleMapsUrl = (stops: DeliveryAddress[]): string => {
     return "";
   }
 
-  // Get store address from settings
-  const storeAddress = getStoreAddress();
-  const storeAddressLower = storeAddress.toLowerCase();
-
-  // Check if store address is already in the list
-  const hasStoreAddress = validStops.some(
-    (stop) => {
-      const stopLower = stop.address.toLowerCase();
-      return stopLower.includes(storeAddressLower) ||
-             stopLower.includes("dominoes") ||
-             stopLower.includes("domino's");
-    }
-  );
-
-  // Build address list with store address appended if not already present
+  // Build address list - only add store address if it's actually set by user
   const addressList = validStops.map((addr) => addr.address);
-  if (!hasStoreAddress) {
-    addressList.push(storeAddress);
+  
+  // Only add store address if user has actually set it (not using default)
+  if (isStoreAddressSet()) {
+    const storeAddress = getStoreAddress();
+    const storeAddressLower = storeAddress.toLowerCase();
+
+    // Check if store address is already in the list
+    const hasStoreAddress = validStops.some(
+      (stop) => {
+        const stopLower = stop.address.toLowerCase();
+        return stopLower.includes(storeAddressLower) ||
+               stopLower.includes("dominoes") ||
+               stopLower.includes("domino's");
+      }
+    );
+
+    // Append store address if not already present
+    if (!hasStoreAddress) {
+      addressList.push(storeAddress);
+    }
   }
 
   if (addressList.length === 1) {
@@ -75,24 +79,28 @@ export const buildAppleMapsUrl = (stops: DeliveryAddress[]): string => {
     return "";
   }
 
-  // Get store address from settings
-  const storeAddress = getStoreAddress();
-  const storeAddressLower = storeAddress.toLowerCase();
-
-  // Check if store address is already in the list
-  const hasStoreAddress = validStops.some(
-    (stop) => {
-      const stopLower = stop.address.toLowerCase();
-      return stopLower.includes(storeAddressLower) ||
-             stopLower.includes("dominoes") ||
-             stopLower.includes("domino's");
-    }
-  );
-
-  // Build address list with store address appended if not already present
+  // Build address list - only add store address if it's actually set by user
   const addressList = validStops.map((addr) => addr.address);
-  if (!hasStoreAddress) {
-    addressList.push(storeAddress);
+  
+  // Only add store address if user has actually set it (not using default)
+  if (isStoreAddressSet()) {
+    const storeAddress = getStoreAddress();
+    const storeAddressLower = storeAddress.toLowerCase();
+
+    // Check if store address is already in the list
+    const hasStoreAddress = validStops.some(
+      (stop) => {
+        const stopLower = stop.address.toLowerCase();
+        return stopLower.includes(storeAddressLower) ||
+               stopLower.includes("dominoes") ||
+               stopLower.includes("domino's");
+      }
+    );
+
+    // Append store address if not already present
+    if (!hasStoreAddress) {
+      addressList.push(storeAddress);
+    }
   }
 
   if (addressList.length === 1) {

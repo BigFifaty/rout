@@ -1,6 +1,6 @@
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { NavigationContainer } from "@react-navigation/native";
+import { NavigationContainer, useNavigationContainerRef } from "@react-navigation/native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { RootNavigator } from "./src/navigation/RootNavigator";
@@ -49,6 +49,7 @@ export default function App() {
   const [appReady, setAppReady] = useState(false);
   const [splashFinished, setSplashFinished] = useState(false);
   const [showSplash, setShowSplash] = useState(true);
+  const navigationRef = useNavigationContainerRef();
 
   // Mark app ready on first paint (non-blocking)
   useLayoutEffect(() => {
@@ -148,6 +149,12 @@ export default function App() {
         console.log("[Proximity] Opening route from notification");
         // The navigation will be handled by deep link handler
         handleDeepLink(`rout://${data.route}`);
+      } else if (data.type === "stats-notification" && data.identifier === "weekly-wrap") {
+        // Navigate to VaultTab and open stats modal
+        console.log("[StatsNotifications] Opening stats from weekly wrap notification");
+        if (navigationRef.isReady()) {
+          navigationRef.navigate("VaultTab", { openStats: true });
+        }
       }
     });
 
@@ -190,7 +197,7 @@ export default function App() {
         <BottomSheetModalProvider>
           <SafeAreaProvider>
             <StartupGuard ready={appReady}>
-              <NavigationContainer>
+              <NavigationContainer ref={navigationRef}>
                 <RootNavigator />
                 <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
               </NavigationContainer>

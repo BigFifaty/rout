@@ -66,15 +66,23 @@ export default function SettingsScreen() {
     navigation.goBack();
   };
 
-  // Pan responder for swipe left to close (swipe from left edge to right)
+  // Pan responder for swipe right from left edge to close
   const panResponder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: (evt) => {
-        // Only respond if starting from the left edge (first 20px)
-        return evt.nativeEvent.pageX < 20;
+        // Only respond if starting from the left edge (first 30px for better touch area)
+        return evt.nativeEvent.pageX < 30;
+      },
+      onStartShouldSetPanResponderCapture: (evt) => {
+        // Capture gesture if starting from left edge to prevent ScrollView from intercepting
+        return evt.nativeEvent.pageX < 30;
       },
       onMoveShouldSetPanResponder: (_, gestureState) => {
         // Only respond to rightward horizontal swipes
+        return Math.abs(gestureState.dx) > Math.abs(gestureState.dy) && gestureState.dx > 10;
+      },
+      onMoveShouldSetPanResponderCapture: (_, gestureState) => {
+        // Capture if it's a rightward horizontal swipe from left edge
         return Math.abs(gestureState.dx) > Math.abs(gestureState.dy) && gestureState.dx > 10;
       },
       onPanResponderGrant: () => {
@@ -312,7 +320,7 @@ export default function SettingsScreen() {
         setNotifications(false);
         Alert.alert(
           "Notifications Required",
-          "Notifications are required for proximity alerts. Please enable notifications in Settings.",
+          "Please enable notifications in Settings to receive delivery updates and app reminders.",
           [
             { text: "Cancel", style: "cancel" },
             { 
@@ -480,7 +488,7 @@ export default function SettingsScreen() {
           <SettingRow
             icon="notifications"
             title="Notifications"
-            description="Receive local push notifications for nearby stops and delivery alerts"
+            description="Receive general alerts like delivery updates and app reminders"
             value={notificationsEnabled}
             onValueChange={handleNotificationsToggle}
             warningMessage={

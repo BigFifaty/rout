@@ -188,9 +188,9 @@ export default function ReturnToStoreWidget() {
           <BlurView intensity={60} tint="dark" style={{ borderRadius: 8, overflow: "hidden" }}>
             <View
               style={{
-                backgroundColor: "#6B9BD4",
+                backgroundColor: "#1A1B1D",
                 borderWidth: 1,
-                borderColor: "rgba(107, 155, 212, 0.12)",
+                borderColor: "#6B9BD4",
                 borderRadius: 8,
                 paddingHorizontal: 8,
                 paddingVertical: 6,
@@ -198,16 +198,16 @@ export default function ReturnToStoreWidget() {
                 alignItems: "center",
               }}
             >
-              <Ionicons name="storefront-outline" size={14} color="#2A2A2A" style={{ marginRight: 4 }} />
-              <Text style={{ color: "#2A2A2A", fontSize: 11, fontWeight: "600" }}>Return</Text>
+              <Ionicons name="storefront-outline" size={14} color="#9CA3AF" style={{ marginRight: 4 }} />
+              <Text style={{ color: "#9CA3AF", fontSize: 11, fontWeight: "600" }}>Return</Text>
             </View>
           </BlurView>
         ) : (
           <View
             style={{
-              backgroundColor: "#6B9BD4",
+              backgroundColor: "#1A1B1D",
               borderWidth: 1,
-              borderColor: "rgba(107, 155, 212, 0.12)",
+              borderColor: "#6B9BD4",
               borderRadius: 8,
               paddingHorizontal: 8,
               paddingVertical: 6,
@@ -215,8 +215,8 @@ export default function ReturnToStoreWidget() {
               alignItems: "center",
             }}
           >
-            <Ionicons name="storefront-outline" size={14} color="#2A2A2A" style={{ marginRight: 4 }} />
-            <Text style={{ color: "#2A2A2A", fontSize: 11, fontWeight: "600" }}>Return</Text>
+            <Ionicons name="storefront-outline" size={14} color="#9CA3AF" style={{ marginRight: 4 }} />
+            <Text style={{ color: "#9CA3AF", fontSize: 11, fontWeight: "600" }}>Return</Text>
           </View>
         )}
       </Pressable>

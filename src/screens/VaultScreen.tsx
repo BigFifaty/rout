@@ -25,12 +25,15 @@ import * as ImagePicker from "expo-image-picker";
 import * as Clipboard from "expo-clipboard";
 import { Swipeable, GestureHandlerRootView } from "react-native-gesture-handler";
 import * as Haptics from "expo-haptics";
+import { useNavigation, useRoute, useFocusEffect } from "@react-navigation/native";
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 
 export default function VaultScreen() {
   const colorScheme = useColorScheme();
   const insets = useSafeAreaInsets();
+  const navigation = useNavigation();
+  const route = useRoute();
   const { entries, addEntry, updateEntry, deleteEntry, searchEntries, filterEntries } =
     useVaultStore();
   const { getTipStats } = useTipHistoryStore();
@@ -73,6 +76,18 @@ export default function VaultScreen() {
     hotel: new Animated.Value(0),
   }).current;
   
+  // Check for navigation params to open stats modal (from notification tap)
+  useFocusEffect(
+    React.useCallback(() => {
+      const params = route.params as { openStats?: boolean } | undefined;
+      if (params?.openStats) {
+        setShowStatsModal(true);
+        // Clear the param so it doesn't open again on next focus
+        navigation.setParams({ openStats: undefined });
+      }
+    }, [route.params, navigation])
+  );
+
   // Initialize animation values based on current activeFilter
   useEffect(() => {
     // Set initial values

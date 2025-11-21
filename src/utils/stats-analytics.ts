@@ -16,8 +16,8 @@ export const CONFIG = {
   STREAK_THRESHOLD_75: 3, // 3 nights over $75
   STREAK_THRESHOLD_100: 5, // 5 nights over $100
   MILESTONES: [100, 250, 500], // Delivery milestones
-  WEEKLY_WRAP_DAY: 1, // Monday (0 = Sunday)
-  WEEKLY_WRAP_HOUR: 8, // 8am
+  WEEKLY_WRAP_DAY: 0, // Sunday (0 = Sunday)
+  WEEKLY_WRAP_HOUR: 23, // 11pm Sunday night
 };
 
 /**

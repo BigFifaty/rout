@@ -1,7 +1,7 @@
 import * as Location from "expo-location";
 import { DeliveryAddress } from "../types/delivery";
 import { geocodeAddress } from "./geocoding-service";
-import { getStoreAddress } from "../state/settings-store";
+import { getStoreAddress, isStoreAddressSet } from "../state/settings-store";
 
 // Cached store coordinates (geocoded once, using geocoding service)
 // Cache key is the store address, so it updates when store address changes
@@ -14,9 +14,14 @@ const PER_STOP_BUFFER_MINUTES = 1.0; // Small buffer per stop for delivery time 
 
 /**
  * Geocode the store address and cache the coordinates
- * Uses settings store address with fallback to default
+ * Returns null if store address is not set by user
  */
 const getStoreCoordinates = async (): Promise<{ latitude: number; longitude: number } | null> => {
+  // Only geocode if store address is actually set by user
+  if (!isStoreAddressSet()) {
+    return null;
+  }
+  
   const storeAddress = getStoreAddress();
   
   // Check cache (invalidate if store address changed)
@@ -29,7 +34,7 @@ const getStoreCoordinates = async (): Promise<{ latitude: number; longitude: num
     storeCoordinatesCache = { address: storeAddress, coords };
     return coords;
   }
-
+  
   console.warn("[RouteETA] Could not geocode store address");
   return null;
 };
@@ -156,11 +161,17 @@ export const calculateRouteETAMinutes = async (
       return null;
     }
 
-    // Get store coordinates
-    const storeCoords = await getStoreCoordinates();
-    if (!storeCoords) {
-      console.warn("[RouteETA] Could not get store coordinates, cannot calculate ETA");
-      return null;
+    // Get store address for filtering (only if store address is set)
+    let storeAddress: string | null = null;
+    let storeCoords: { latitude: number; longitude: number } | null = null;
+    
+    if (isStoreAddressSet()) {
+      storeAddress = getStoreAddress().toLowerCase();
+      storeCoords = await getStoreCoordinates();
+      if (!storeCoords) {
+        console.warn("[RouteETA] Could not get store coordinates, cannot calculate ETA");
+        return null;
+      }
     }
 
     // Check for cancellation after async operation
@@ -168,18 +179,17 @@ export const calculateRouteETAMinutes = async (
       return null;
     }
 
-    // Get store address for filtering
-    const storeAddress = getStoreAddress().toLowerCase();
-
-    // Filter out store address from stops (if present)
-    const customerStops = addresses.filter(
-      (addr) => {
-        const addrLower = addr.address.toLowerCase();
-        return !addrLower.includes(storeAddress) &&
-               !addrLower.includes("dominoes") &&
-               !addrLower.includes("domino's");
-      }
-    );
+    // Filter out store address from stops (if store address is set and present in stops)
+    const customerStops = storeAddress
+      ? addresses.filter(
+          (addr) => {
+            const addrLower = addr.address.toLowerCase();
+            return !addrLower.includes(storeAddress!) &&
+                   !addrLower.includes("dominoes") &&
+                   !addrLower.includes("domino's");
+          }
+        )
+      : addresses; // If no store address set, use all addresses
 
     if (customerStops.length === 0) {
       // No customer stops, just return to store (shouldn't happen in practice)
@@ -230,13 +240,15 @@ export const calculateRouteETAMinutes = async (
       );
     }
 
-    // Final leg: Last stop → Store
-    totalDistanceMeters += haversineDistance(
-      stopCoordinates[stopCoordinates.length - 1].latitude,
-      stopCoordinates[stopCoordinates.length - 1].longitude,
-      storeCoords.latitude,
-      storeCoords.longitude
-    );
+    // Final leg: Last stop → Store (only if store address is set)
+    if (storeCoords) {
+      totalDistanceMeters += haversineDistance(
+        stopCoordinates[stopCoordinates.length - 1].latitude,
+        stopCoordinates[stopCoordinates.length - 1].longitude,
+        storeCoords.latitude,
+        storeCoords.longitude
+      );
+    }
 
     // Convert distance to time (distance in meters / speed in m/s = time in seconds)
     const driveTimeSeconds = totalDistanceMeters / AVERAGE_SPEED_MPS;
