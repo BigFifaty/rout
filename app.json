@@ -6,7 +6,7 @@
     "version": "1.0.4",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
-    "newArchEnabled": true, // TODO: Remove this when we have a new architecture
+    "newArchEnabled": true,
     "ios": {
       "bundleIdentifier": "com.fifty.rout",
       "buildNumber": "34",
