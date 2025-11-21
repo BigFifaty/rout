@@ -6,10 +6,10 @@
     "version": "1.0.4",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
-    "newArchEnabled": true,
+    "newArchEnabled": true, // TODO: Remove this when we have a new architecture
     "ios": {
       "bundleIdentifier": "com.fifty.rout",
-      "buildNumber": "33",
+      "buildNumber": "34",
       "supportsTablet": false,
       "requiresFullScreen": true,
       "icon": "./assets/routappicon.png",
