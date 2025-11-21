@@ -153,7 +153,7 @@ export default function App() {
         // Navigate to VaultTab and open stats modal
         console.log("[StatsNotifications] Opening stats from weekly wrap notification");
         if (navigationRef.isReady()) {
-          navigationRef.navigate("VaultTab", { openStats: true });
+          (navigationRef as any).navigate("VaultTab", { openStats: true });
         }
       }
     });
