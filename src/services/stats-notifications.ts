@@ -1,6 +1,7 @@
 import * as Notifications from "expo-notifications";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useTipHistoryStore } from "../state/tip-history-store";
+import { useDeliveryStore } from "../state/delivery-store";
 import { useSettingsStore } from "../state/settings-store";
 import {
   getTodayWeekdayComparison,
@@ -9,12 +10,15 @@ import {
   getBestHours,
   getStreaks,
   getMilestones,
-  getWeeklySummary,
   getStartOfDay,
   CONFIG,
 } from "../utils/stats-analytics";
 
 const STORAGE_KEY = "rout-stats-notifications-state";
+const WEEKLY_WRAP_STORAGE_KEY = "last-weekly-wrap";
+
+// Dev mode flag - set to true ONLY for explicit testing (default OFF)
+const ENABLE_DEV_WEEKLY_WRAP = false;
 
 interface StatsNotificationState {
   lastNightlyComparisonSent: number | null;
@@ -38,6 +42,154 @@ let notificationState: StatsNotificationState = {
   lastWeeklyWrapSent: null,
   firstOrderTimestamp: null,
   lastMilestoneReached: null,
+};
+
+/**
+ * Get ISO week string (e.g., "2025-W47")
+ */
+const getISOWeekString = (date: Date = new Date()): string => {
+  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil((((d.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
+  return `${d.getUTCFullYear()}-W${weekNo.toString().padStart(2, "0")}`;
+};
+
+/**
+ * Get the last weekly wrap week string from AsyncStorage
+ */
+const getLastWeeklyWrapWeek = async (): Promise<string | null> => {
+  try {
+    return await AsyncStorage.getItem(WEEKLY_WRAP_STORAGE_KEY);
+  } catch (error) {
+    console.error("[StatsNotifications] Error getting last weekly wrap week:", error);
+    return null;
+  }
+};
+
+/**
+ * Store the current week string when weekly wrap fires
+ */
+export const markWeeklyWrapSent = async (): Promise<void> => {
+  try {
+    const currentWeek = getISOWeekString();
+    await AsyncStorage.setItem(WEEKLY_WRAP_STORAGE_KEY, currentWeek);
+    console.log(`[StatsNotifications] Marked weekly wrap sent for week: ${currentWeek}`);
+  } catch (error) {
+    console.error("[StatsNotifications] Error marking weekly wrap sent:", error);
+  }
+};
+
+/**
+ * Get day total for a specific date (using 3am cutoff)
+ */
+const getDayTotal = (date: Date): number => {
+  const tipStore = useTipHistoryStore.getState();
+  const startOfDay = getStartOfDay(date);
+  const endOfDay = startOfDay + 24 * 60 * 60 * 1000;
+  
+  const entries = tipStore.entries.filter(
+    (entry) => entry.timestamp >= startOfDay && entry.timestamp < endOfDay
+  );
+  
+  // Group by orderKey to avoid double-counting
+  const uniqueOrders = new Set<string>();
+  let total = 0;
+  for (const entry of entries) {
+    const key = entry.orderKey || `legacy-${entry.timestamp}`;
+    if (!uniqueOrders.has(key)) {
+      uniqueOrders.add(key);
+      total += entry.tip;
+    }
+  }
+  
+  return total;
+};
+
+/**
+ * Get weekday name (e.g., "Monday", "Tuesday")
+ */
+const getWeekdayName = (weekday: number): string => {
+  const names = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  return names[weekday];
+};
+
+/**
+ * Calculate rolling 7-day summary (last 7 days ending now)
+ */
+const getRolling7DaySummary = (): {
+  totalTips: number;
+  hours: number;
+  bestNight: { day: string; total: number };
+  avgPerHour: number;
+} | null => {
+  const tipStore = useTipHistoryStore.getState();
+  const deliveryStore = useDeliveryStore.getState();
+  const now = Date.now();
+  
+  // Rolling 7-day window: now minus 7 days to now
+  const startDate = now - 7 * 24 * 60 * 60 * 1000;
+  const endDate = now;
+  
+  // Get tips for the last 7 days
+  const entries = tipStore.entries.filter(
+    (entry) => entry.timestamp >= startDate && entry.timestamp < endDate
+  );
+  
+  // Group by orderKey to avoid double-counting
+  const uniqueOrders = new Set<string>();
+  let totalTips = 0;
+  for (const entry of entries) {
+    const key = entry.orderKey || `legacy-${entry.timestamp}`;
+    if (!uniqueOrders.has(key)) {
+      uniqueOrders.add(key);
+      totalTips += entry.tip;
+    }
+  }
+  
+  // Get routes for the last 7 days
+  const routes = deliveryStore.routeHistory.filter(
+    (route) => {
+      const routeTime = route.completedAt || route.createdAt;
+      return routeTime >= startDate && routeTime < endDate;
+    }
+  );
+  
+  // Calculate total hours
+  let totalHours = 0;
+  for (const route of routes) {
+    const duration = route.estimatedDuration || route.duration || 0;
+    totalHours += duration / (60 * 60 * 1000); // Convert ms to hours
+  }
+  
+  if (totalHours === 0) return null;
+  
+  // Find best night (single day with highest tips) in the last 7 days
+  let bestDayDate: Date | null = null;
+  let bestTotal = 0;
+  
+  for (let i = 0; i < 7; i++) {
+    const dayDate = new Date(startDate + i * 24 * 60 * 60 * 1000);
+    const dayTotal = getDayTotal(dayDate);
+    
+    if (dayTotal > bestTotal) {
+      bestTotal = dayTotal;
+      bestDayDate = dayDate;
+    }
+  }
+  
+  // Get weekday name for the best day
+  const bestWeekday = bestDayDate ? bestDayDate.getDay() : 0;
+  const bestNightDay = getWeekdayName(bestWeekday).slice(0, 3); // "Mon", "Tue", etc.
+  const avgPerHour = totalTips / totalHours;
+  
+  return {
+    totalTips: Math.round(totalTips * 100) / 100,
+    hours: Math.round(totalHours * 10) / 10,
+    bestNight: { day: bestNightDay, total: Math.round(bestTotal) },
+    avgPerHour: Math.round(avgPerHour * 10) / 10,
+  };
 };
 
 /**
@@ -298,68 +450,78 @@ export const checkAndSendMilestones = async (): Promise<void> => {
 };
 
 /**
- * Check and send weekly wrap notification
- */
-export const checkAndSendWeeklyWrap = async (): Promise<void> => {
-  await loadNotificationState();
-  
-  const now = Date.now();
-  const oneWeekAgo = now - 7 * 24 * 60 * 60 * 1000;
-  
-  // Only send once per week
-  if (notificationState.lastWeeklyWrapSent && notificationState.lastWeeklyWrapSent > oneWeekAgo) {
-    return;
-  }
-  
-  const summary = getWeeklySummary();
-  if (!summary) return;
-  
-  const message = `Last week: $${summary.totalTips} tips in ${summary.hours} hours. Best night: ${summary.bestNight.day} ($${summary.bestNight.total}). Avg: $${summary.avgPerHour}/hr.`;
-  
-  await sendNotification("📊 Weekly Wrap", message, "weekly-wrap");
-  
-  notificationState.lastWeeklyWrapSent = now;
-  await saveNotificationState();
-};
-
-/**
- * Schedule weekly wrap notification for next Sunday night
+ * Schedule weekly wrap notification for next Sunday night at 8:55 PM
+ * IMPORTANT: Always schedules for a time in the future to prevent immediate firing
  */
 export const scheduleWeeklyWrap = async (): Promise<void> => {
   try {
+    // Check AsyncStorage guard - only schedule if stored week !== current ISO week
+    const lastWeek = await getLastWeeklyWrapWeek();
+    const currentWeek = getISOWeekString();
+    
+    if (lastWeek === currentWeek) {
+      console.log(`[StatsNotifications] Weekly wrap already sent for week ${currentWeek}, skipping schedule`);
+      return;
+    }
+    
+    // Cancel any existing weekly-wrap notifications BEFORE scheduling
+    const scheduledNotifications = await Notifications.getAllScheduledNotificationsAsync();
+    for (const notification of scheduledNotifications) {
+      if (notification.identifier === "weekly-wrap") {
+        await Notifications.cancelScheduledNotificationAsync(notification.identifier);
+        console.log(`[StatsNotifications] Cancelled existing weekly wrap notification: ${notification.identifier}`);
+      }
+    }
+    
+    // Calculate next Sunday at 8:55 PM local time
     const now = new Date();
-    const dayOfWeek = now.getDay();
-    // If it's Sunday and before 11pm, schedule for tonight. Otherwise, schedule for next Sunday.
+    const dayOfWeek = now.getDay(); // 0 = Sunday, 1 = Monday, etc.
+    
+    // Calculate days until next Sunday
     let daysToSunday: number;
-    if (dayOfWeek === 0 && now.getHours() < CONFIG.WEEKLY_WRAP_HOUR) {
-      daysToSunday = 0; // Same day (tonight)
-    } else if (dayOfWeek === 0) {
-      daysToSunday = 7; // Next Sunday (already past 11pm today)
+    if (dayOfWeek === 0) {
+      // It's Sunday - always schedule for next Sunday (never same day to avoid immediate firing)
+      daysToSunday = 7;
     } else {
       daysToSunday = 7 - dayOfWeek; // Days until next Sunday
     }
     
     const nextSunday = new Date(now);
     nextSunday.setDate(now.getDate() + daysToSunday);
-    nextSunday.setHours(CONFIG.WEEKLY_WRAP_HOUR, 0, 0, 0);
+    nextSunday.setHours(20, 55, 0, 0); // 8:55 PM (hours, minutes, seconds, milliseconds)
+    
+    // CRITICAL: If computed time <= now, add 7 days to ensure it's always in the future
+    // This prevents iOS from firing immediately on app open
+    if (nextSunday.getTime() <= now.getTime()) {
+      nextSunday.setDate(nextSunday.getDate() + 7);
+      console.log("[StatsNotifications] Scheduled time was in the past, moved to next week");
+    }
+    
+    // Get rolling 7-day summary for notification message (computed at schedule time)
+    // Note: The actual summary will be computed when the notification fires
+    const summary = getRolling7DaySummary();
+    const message = summary
+      ? `Last 7 days: $${summary.totalTips} tips in ${summary.hours} hours. Best night: ${summary.bestNight.day} ($${summary.bestNight.total}). Avg: $${summary.avgPerHour}/hr.`
+      : "Your weekly stats are ready!";
     
     await Notifications.scheduleNotificationAsync({
       content: {
         title: "📊 Weekly Wrap",
-        body: "Your weekly stats are ready!",
+        body: message,
         sound: true,
         priority: Notifications.AndroidNotificationPriority.HIGH,
         data: {
           type: "stats-notification",
-          identifier: "weekly-wrap-scheduled",
+          identifier: "weekly-wrap",
         },
       },
       trigger: {
         date: nextSunday,
       },
+      identifier: "weekly-wrap",
     });
     
-    console.log(`[StatsNotifications] Scheduled weekly wrap for ${nextSunday.toISOString()}`);
+    console.log(`[StatsNotifications] Scheduled weekly wrap for ${nextSunday.toISOString()} (${nextSunday.getTime() - now.getTime()}ms from now)`);
   } catch (error) {
     console.error("[StatsNotifications] Error scheduling weekly wrap:", error);
   }
@@ -404,34 +566,93 @@ export const onFirstOrderOfShift = async (): Promise<void> => {
 
 /**
  * Hook called when app becomes active
+ * NO weekly wrap logic here - only re-scheduling if needed
  */
 export const onAppActive = async (): Promise<void> => {
   console.log("[StatsNotifications] App active - checking best hours");
+  // Only check best hours - NO weekly wrap logic here
   await checkAndSendBestHours();
+  
+  // Optionally check if we need to re-schedule (but don't send immediately)
+  const lastWeek = await getLastWeeklyWrapWeek();
+  const currentWeek = getISOWeekString();
+  const scheduledNotifications = await Notifications.getAllScheduledNotificationsAsync();
+  const hasWeeklyWrap = scheduledNotifications.some(
+    (n) => n.identifier === "weekly-wrap"
+  );
+  
+  // Only re-schedule if no schedule exists and we haven't sent for this week
+  if (!hasWeeklyWrap && lastWeek !== currentWeek) {
+    console.log("[StatsNotifications] No weekly wrap scheduled, scheduling now");
+    await scheduleWeeklyWrap();
+  }
 };
 
 /**
  * Initialize stats notifications (call on app start)
+ * NO immediate weekly wrap triggers - only scheduling
  */
 export const initializeStatsNotifications = async (): Promise<void> => {
   await loadNotificationState();
   
-  // Schedule weekly wrap if not already scheduled
-  const scheduledNotifications = await Notifications.getAllScheduledNotificationsAsync();
-  const hasWeeklyWrap = scheduledNotifications.some(
-    (n) => n.content.data?.identifier === "weekly-wrap-scheduled"
-  );
+  // Set up notification received handler to mark weekly wrap as sent when it fires
+  // This only runs when the notification is actually received (not on app open)
+  Notifications.addNotificationReceivedListener(async (notification) => {
+    const identifier = notification.request.content.data?.identifier;
+    if (identifier === "weekly-wrap") {
+      await markWeeklyWrapSent();
+      console.log("[StatsNotifications] Weekly wrap notification received, marked as sent");
+    }
+  });
   
-  if (!hasWeeklyWrap) {
-    await scheduleWeeklyWrap();
+  // Dev mode: Only fire weekly wrap immediately if explicitly enabled
+  // This is gated behind both __DEV__ AND the flag, so normal dev reloads won't trigger it
+  if (__DEV__ && ENABLE_DEV_WEEKLY_WRAP) {
+    console.log("[StatsNotifications] DEV MODE: Firing weekly wrap immediately (dev mode enabled)");
+    const summary = getRolling7DaySummary();
+    if (summary) {
+      const message = `Last 7 days: $${summary.totalTips} tips in ${summary.hours} hours. Best night: ${summary.bestNight.day} ($${summary.bestNight.total}). Avg: $${summary.avgPerHour}/hr.`;
+      await sendNotification("📊 Weekly Wrap", message, "weekly-wrap");
+      await markWeeklyWrapSent();
+    }
+    return; // Exit early in dev mode to avoid scheduling
   }
   
-  // Check for weekly wrap if it's Sunday night (end of week)
-  const now = new Date();
-  if (now.getDay() === CONFIG.WEEKLY_WRAP_DAY && now.getHours() === CONFIG.WEEKLY_WRAP_HOUR) {
-    await checkAndSendWeeklyWrap();
+  // Get the current week and last sent week
+  const currentWeek = getISOWeekString();
+  const lastWeek = await getLastWeeklyWrapWeek();
+  
+  // Check if a schedule exists
+  const scheduledNotifications = await Notifications.getAllScheduledNotificationsAsync();
+  const hasWeeklyWrap = scheduledNotifications.some(
+    (n) => n.identifier === "weekly-wrap"
+  );
+  
+  // Only schedule if:
+  // 1. No schedule exists, AND
+  // 2. We haven't sent for this week (stored week !== current week)
+  if (!hasWeeklyWrap && lastWeek !== currentWeek) {
+    await scheduleWeeklyWrap();
+  } else if (hasWeeklyWrap) {
+    // Verify the scheduled notification is in the future
+    const weeklyWrapNotification = scheduledNotifications.find(
+      (n) => n.identifier === "weekly-wrap"
+    );
+    
+    if (weeklyWrapNotification && weeklyWrapNotification.trigger && "date" in weeklyWrapNotification.trigger) {
+      const scheduledDate = new Date(weeklyWrapNotification.trigger.date);
+      const now = new Date();
+      
+      // If scheduled time is in the past, cancel and reschedule
+      if (scheduledDate.getTime() <= now.getTime()) {
+        console.log("[StatsNotifications] Scheduled weekly wrap is in the past, cancelling and rescheduling");
+        await Notifications.cancelScheduledNotificationAsync(weeklyWrapNotification.identifier);
+        if (lastWeek !== currentWeek) {
+          await scheduleWeeklyWrap();
+        }
+      }
+    }
   }
   
   console.log("[StatsNotifications] Initialized");
 };
-

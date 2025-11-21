@@ -42,6 +42,7 @@ import { initializeRouteDistances } from "../utils/route-distances";
 import { format } from "date-fns";
 import { generateAppleMapsUrl } from "../utils/maps";
 import { calculateRouteETAMinutes } from "../utils/route-eta";
+import LoadingOverlay from "../components/LoadingOverlay";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
@@ -910,6 +911,7 @@ export default function ManualAddStopScreen() {
 
   return (
     <View style={{ flex: 1 }}>
+    <LoadingOverlay visible={isProcessingImage} />
     <SafeAreaView className="flex-1 bg-[#0F1112]" edges={["top"]}>
       <Animated.View
         style={{

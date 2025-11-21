@@ -679,79 +679,123 @@ export default function HomeScreen() {
     }
   };
 
-  const handlePickImage = async () => {
-    const hasPermissions = await requestPermissions();
-    if (!hasPermissions) return;
-
+  /**
+   * Convert MediaLibrary asset to ImagePicker asset format
+   */
+  const convertMediaLibraryAssetToImagePicker = async (
+    mediaAsset: MediaLibrary.Asset
+  ): Promise<ImagePicker.ImagePickerAsset | null> => {
     try {
-      // Get most recent photo from library
-      const { status } = await MediaLibrary.requestPermissionsAsync();
-      if (status !== "granted") {
-        Alert.alert(
-          "Permission Required",
-          "Photo library access is needed to select the most recent photo."
-        );
-        return;
+      if (!mediaAsset || !mediaAsset.id) {
+        return null;
       }
 
-      const assets = await MediaLibrary.getAssetsAsync({
-        mediaType: MediaLibrary.MediaType.photo,
-        sortBy: MediaLibrary.SortBy.creationTime,
-        first: 1,
-      });
+      const assetInfo = await MediaLibrary.getAssetInfoAsync(mediaAsset.id);
 
-      if (assets.assets.length > 0) {
-        const mostRecentAsset = assets.assets[0];
-        
-        if (!mostRecentAsset || !mostRecentAsset.id) {
-          Alert.alert("Error", "Could not access the most recent photo.");
+      if (!assetInfo || !assetInfo.localUri || typeof assetInfo.localUri !== "string") {
+        return null;
+      }
+
+      const localUriStr = String(assetInfo.localUri);
+      if (!localUriStr || localUriStr.trim() === "") {
+        return null;
+      }
+
+      const assetIdStr = mediaAsset.id ? String(mediaAsset.id) : undefined;
+      const filenameStr =
+        mediaAsset.filename && typeof mediaAsset.filename === "string"
+          ? String(mediaAsset.filename)
+          : "image.jpg";
+      const widthNum = mediaAsset.width ? Number(mediaAsset.width) : 0;
+      const heightNum = mediaAsset.height ? Number(mediaAsset.height) : 0;
+
+      return {
+        uri: localUriStr,
+        width: widthNum,
+        height: heightNum,
+        type: "image" as any,
+        assetId: assetIdStr,
+        mimeType: "image/jpeg",
+        fileName: filenameStr,
+        fileSize: widthNum * heightNum * 3, // Approximate
+        duration: 0,
+        exif: null,
+        base64: null,
+      };
+    } catch (error) {
+      console.error("[HomeScreen] Error converting MediaLibrary asset:", error);
+      return null;
+    }
+  };
+
+  const handlePickImage = async () => {
+    try {
+      if (Platform.OS === "ios") {
+        // iOS: Auto-pick most recent photo from library
+        const { status } = await MediaLibrary.requestPermissionsAsync();
+
+        if (status !== "granted") {
+          Alert.alert(
+            "Permission Required",
+            "Photo library access is needed to select the most recent photo.",
+            [{ text: "OK" }]
+          );
           return;
         }
-        
-        const assetInfo = await MediaLibrary.getAssetInfoAsync(mostRecentAsset.id);
-        
-        if (assetInfo && assetInfo.localUri && typeof assetInfo.localUri === "string") {
-          // Convert to ImagePickerAsset format
-          // Ensure all values are properly typed to prevent text rendering errors
-          const localUriStr = assetInfo.localUri ? String(assetInfo.localUri) : "";
-          const assetIdStr = mostRecentAsset.id ? String(mostRecentAsset.id) : undefined;
-          const filenameStr = mostRecentAsset.filename && typeof mostRecentAsset.filename === "string" 
-            ? String(mostRecentAsset.filename) 
-            : "image.jpg";
-          const widthNum = mostRecentAsset.width ? Number(mostRecentAsset.width) : 0;
-          const heightNum = mostRecentAsset.height ? Number(mostRecentAsset.height) : 0;
-          
-          if (!localUriStr || localUriStr.trim() === "") {
-            Alert.alert("Error", "Could not access the most recent photo.");
-            return;
+
+        try {
+          // Get most recent photo from library
+          const assets = await MediaLibrary.getAssetsAsync({
+            mediaType: MediaLibrary.MediaType.photo,
+            sortBy: MediaLibrary.SortBy.creationTime,
+            first: 1,
+          });
+
+          if (assets.assets.length > 0) {
+            const mostRecentAsset = assets.assets[0];
+            const imageAsset = await convertMediaLibraryAssetToImagePicker(mostRecentAsset);
+
+            if (imageAsset) {
+              setSelectedImage(imageAsset.uri);
+              processImage(imageAsset);
+              return; // Successfully processed, exit early
+            }
+          } else {
+            Alert.alert("No Photos", "No photos found in your library.");
           }
-          
-          const imageAsset: ImagePicker.ImagePickerAsset = {
-            uri: localUriStr,
-            width: widthNum,
-            height: heightNum,
-            type: "image" as any,
-            assetId: assetIdStr,
-            mimeType: "image/jpeg",
-            fileName: filenameStr,
-            fileSize: widthNum * heightNum * 3, // Approximate
-            duration: 0,
-            exif: null,
-            base64: null,
-          };
-          
-          setSelectedImage(imageAsset.uri);
-          processImage(imageAsset);
-        } else {
-          Alert.alert("Error", "Could not access the most recent photo.");
+        } catch (mediaError) {
+          console.error("[HomeScreen] Error getting most recent photo:", mediaError);
+          Alert.alert("Error", "Failed to access photo library. Please try again.");
         }
       } else {
-        Alert.alert("No Photos", "No photos found in your library.");
+        // Android: Let user pick their own photo
+        const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+        if (status !== "granted") {
+          Alert.alert(
+            "Permission Required",
+            "Photo library access is needed to select photos.",
+            [{ text: "OK" }]
+          );
+          return;
+        }
+
+        // Launch image library picker for Android
+        const result = await ImagePicker.launchImageLibraryAsync({
+          mediaTypes: "images" as any,
+          quality: 1,
+          allowsEditing: false,
+        });
+
+        if (!result.canceled && result.assets[0]) {
+          setSelectedImage(result.assets[0].uri);
+          processImage(result.assets[0]);
+        }
       }
     } catch (error) {
       const errorObj = error instanceof Error ? error : new Error(String(error));
-      console.error("Error getting most recent photo:", errorObj);
-      Alert.alert("Error", "Failed to access photo library.");
+      console.error("[HomeScreen] Error picking image:", errorObj);
+      Alert.alert("Error", "Failed to access photo library. Please try again.");
     }
   };
 
@@ -944,13 +988,16 @@ export default function HomeScreen() {
   }, [showNotificationPrompt]);
 
   const processImage = async (asset: ImagePicker.ImagePickerAsset) => {
-    setIsProcessing(true);
     try {
       // Check if store address is set before processing route
+      // Do this BEFORE showing loading overlay so the prompt isn't covered
       if (!isStoreAddressSet()) {
         await promptForStoreAddress();
         // Continue regardless - if they don't want to set it, routes won't include return-to-store
       }
+
+      // Now show loading overlay after store address prompt is resolved
+      setIsProcessing(true);
 
       // Use full OCR extraction to get deliveries and order numbers
       const ocrResult = await extractFullOCRData(asset);
