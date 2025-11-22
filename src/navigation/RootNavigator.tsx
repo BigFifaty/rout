@@ -126,7 +126,7 @@ function TabNavigator() {
     height: Platform.OS === "ios"
       ? 64 + Math.max(insets.bottom, 34) + 8  // Base height + safe area + gap (increased from 60 to 64)
       : 64 + Math.max(insets.bottom, 24) + 8, // Base height + safe area + gap (increased from 60 to 64)
-    backgroundColor: "rgba(15, 17, 18, 0.95)",
+    backgroundColor: "rgba(10, 12, 13, 0.98)", // Darker grey background
     borderTopWidth: 0,
     overflow: "visible" as const,
   };
