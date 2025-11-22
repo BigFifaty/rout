@@ -23,7 +23,7 @@
         "EXPO_PUBLIC_VIBECODE_ELEVENLABS_API_KEY": "elevenlabs-api-key-oa9Shahx4Zi4oof2bei5kee9nee7eeng-n0tr3al",
         "EXPO_PUBLIC_FORCE_DEBUG": "false",
         "EXPO_PUBLIC_SHOW_DEBUG_UI": "false",
-        "OPENAI_API_KEY": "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"
+        "OPENAI_API_KEY": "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"
       },
       "ios": {
         "distribution": "store",
