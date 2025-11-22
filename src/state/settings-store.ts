@@ -14,6 +14,7 @@ interface SettingsState {
   nightlyGoal: number | null; // Optional nightly goal for pace-to-goal notifications
   hasBeenAskedAboutStoreAddress: boolean; // Track if user has been asked about store address
   hasBeenAskedAboutNotifications: boolean; // Track if user has been asked about notifications
+  dummyDataEnabled: boolean; // Developer tool: enable dummy/placeholder data
 
   // Actions
   setProximityAlerts: (enabled: boolean) => void;
@@ -27,6 +28,7 @@ interface SettingsState {
   setNightlyGoal: (goal: number | null) => void;
   setHasBeenAskedAboutStoreAddress: (asked: boolean) => void;
   setHasBeenAskedAboutNotifications: (asked: boolean) => void;
+  setDummyDataEnabled: (enabled: boolean) => void;
 }
 
 // Default store address (fallback if user hasn't set one)
@@ -46,6 +48,7 @@ export const useSettingsStore = create<SettingsState>()(
       nightlyGoal: null, // No goal by default
       hasBeenAskedAboutStoreAddress: false, // Hasn't been asked yet
       hasBeenAskedAboutNotifications: false, // Hasn't been asked yet
+      dummyDataEnabled: false, // Dummy data disabled by default
 
       setProximityAlerts: (enabled) => set({ proximityAlertsEnabled: enabled }),
       setBackgroundGeofencing: (enabled) => set({ backgroundGeofencingEnabled: enabled }),
@@ -58,6 +61,7 @@ export const useSettingsStore = create<SettingsState>()(
       setNightlyGoal: (goal) => set({ nightlyGoal: goal }),
       setHasBeenAskedAboutStoreAddress: (asked) => set({ hasBeenAskedAboutStoreAddress: asked }),
       setHasBeenAskedAboutNotifications: (asked) => set({ hasBeenAskedAboutNotifications: asked }),
+      setDummyDataEnabled: (enabled) => set({ dummyDataEnabled: enabled }),
     }),
     {
       name: "rout-settings-storage",

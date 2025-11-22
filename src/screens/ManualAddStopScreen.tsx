@@ -261,7 +261,7 @@ export default function ManualAddStopScreen() {
     });
   };
 
-  const handleSaveStoreAddress = () => {
+  const handleSaveStoreAddress = async () => {
     if (storeAddressInput.trim().length > 0) {
       setStoreAddress(storeAddressInput.trim());
       // Mark as asked so we don't ask again
@@ -272,6 +272,15 @@ export default function ManualAddStopScreen() {
         resolve(true);
         (promptForStoreAddress as any).resolve = null;
       }
+      
+      // Reset button animation state after modal closes
+      // Use setTimeout to ensure modal is fully closed before resetting
+      setTimeout(() => {
+        routeButtonScale.setValue(1.104);
+        routeButtonTextOpacity.setValue(1);
+        routeButtonCheckOpacity.setValue(0);
+        routeButtonCheckScale.setValue(1.3);
+      }, 100);
     }
   };
 
@@ -284,6 +293,14 @@ export default function ManualAddStopScreen() {
       resolve(false);
       (promptForStoreAddress as any).resolve = null;
     }
+    
+    // Reset button animation state after modal closes
+    setTimeout(() => {
+      routeButtonScale.setValue(1.104);
+      routeButtonTextOpacity.setValue(1);
+      routeButtonCheckOpacity.setValue(0);
+      routeButtonCheckScale.setValue(1.3);
+    }, 100);
   };
 
   // Validate and submit
@@ -294,15 +311,22 @@ export default function ManualAddStopScreen() {
     const invalidStops = stops.filter((stop) => !stop.address.trim());
     if (invalidStops.length > 0) {
       Alert.alert("Invalid Input", "Please enter an address for all stops.");
+      // Reset button animation on validation error
+      routeButtonScale.setValue(1.104);
+      routeButtonTextOpacity.setValue(1);
+      routeButtonCheckOpacity.setValue(0);
+      routeButtonCheckScale.setValue(1.3);
       return;
     }
 
     // Check if store address is set before creating route
+    // Do this BEFORE setting isSubmitting to avoid button getting stuck
     if (!isStoreAddressSet()) {
       await promptForStoreAddress();
       // Continue regardless - if they don't want to set it, routes won't include return-to-store
     }
 
+    // Now set submitting state after store address prompt is resolved
     setIsSubmitting(true);
     setGeocodingErrors(new Set());
 
@@ -373,6 +397,22 @@ export default function ManualAddStopScreen() {
 
         // Navigate to RouteDetails or start navigation if autoroute enabled
         if (autoStartRoute) {
+          // Track first order of shift for pace-to-goal notifications
+          await onFirstOrderOfShift();
+          
+          // Save all tips from addresses to tip history before completing route
+          updatedRoute.addresses.forEach((addr) => {
+            if (addr.tipAmount !== undefined && addr.tipAmount !== null) {
+              const orderKey = `${updatedRoute.id}:${addr.id}`;
+              const paymentType = addr.isCash ? "cash" : "card";
+              upsertTip(addr.address, addr.apartmentNumber, orderKey, addr.tipAmount, paymentType);
+            }
+          });
+          
+          // Save route to history immediately (as "in progress")
+          completeRoute(null);
+          
+          // Start navigation
           const result = await startNavigation(updatedRoute.addresses);
           if (!result.success) {
             Alert.alert("Navigation Error", result.error || "Could not start navigation.");
@@ -401,6 +441,22 @@ export default function ManualAddStopScreen() {
 
         // Navigate to RouteDetails or start navigation if autoroute enabled
         if (autoStartRoute) {
+          // Track first order of shift for pace-to-goal notifications
+          await onFirstOrderOfShift();
+          
+          // Save all tips from addresses to tip history before completing route
+          newRoute.addresses.forEach((addr) => {
+            if (addr.tipAmount !== undefined && addr.tipAmount !== null) {
+              const orderKey = `${newRoute.id}:${addr.id}`;
+              const paymentType = addr.isCash ? "cash" : "card";
+              upsertTip(addr.address, addr.apartmentNumber, orderKey, addr.tipAmount, paymentType);
+            }
+          });
+          
+          // Save route to history immediately (as "in progress")
+          completeRoute(null);
+          
+          // Start navigation
           const result = await startNavigation(newRoute.addresses);
           if (!result.success) {
             Alert.alert("Navigation Error", result.error || "Could not start navigation.");
