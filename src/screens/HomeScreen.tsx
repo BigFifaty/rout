@@ -1,3 +1,4 @@
+import { requestLocationPermissions } from "../utils/permissions-helper";
 import React, { useState, useRef, useEffect } from "react";
 import { View, Text, Pressable, Image, Alert, Animated, Platform, AppState, AccessibilityInfo, Dimensions, Easing, Modal, TextInput, KeyboardAvoidingView, Switch, Linking } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -935,7 +936,6 @@ export default function HomeScreen() {
 
       if (!currentPermissions.location.granted) {
         // First time - request foreground permission
-        const { requestLocationPermissions } = await import("../utils/permissions-helper");
         const result = await requestLocationPermissions();
 
         if (!result.granted) {

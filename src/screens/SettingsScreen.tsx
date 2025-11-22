@@ -1,3 +1,4 @@
+import { requestLocationPermissions } from "../utils/permissions-helper";
 import React, { useState, useRef, useEffect } from "react";
 import { View, Text, Pressable, ScrollView, Switch, Alert, ActivityIndicator, Animated, LayoutAnimation, UIManager, Platform, PanResponder, Dimensions, Linking, TextInput, useColorScheme } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -262,7 +263,6 @@ export default function SettingsScreen() {
       if (!currentPermissions.location.granted) {
         // First time - request foreground permission
         console.log("[Proximity] First toggle ON - requesting location permissions");
-        const { requestLocationPermissions } = await import("../utils/permissions-helper");
         const result = await requestLocationPermissions();
 
         if (!result.granted) {
