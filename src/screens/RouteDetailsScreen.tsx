@@ -447,9 +447,11 @@ export default function RouteDetailsScreen() {
       // Clear the UI state to hide ActiveRouteCard on Home/Route tab
       clearCurrentRoute();
 
-      // Navigate to Orders tab (HistoryTab)
-      // The most recent order will auto-expand due to HistoryScreen's useEffect
-      (navigation as any).navigate("HistoryTab");
+      // Navigate to Orders tab (HistoryTab) - use root-to-tabs navigation pattern
+      // Since RouteDetailsScreen is at root level, navigate to Tabs screen first
+      (navigation as any).navigate("Tabs", {
+        screen: "HistoryTab",
+      });
 
       setIsLaunching(false);
     }, 2000);
