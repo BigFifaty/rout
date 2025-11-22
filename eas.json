@@ -26,7 +26,8 @@
         "OPENAI_API_KEY": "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"
       },
       "ios": {
-        "distribution": "store"
+        "distribution": "store",
+        "autoIncrement": "buildNumber"
       },
       "android": {
         "distribution": "store"
