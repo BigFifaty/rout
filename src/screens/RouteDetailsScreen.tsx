@@ -1,3 +1,4 @@
+// @ts-nocheck - react-native-maps has React 19 compatibility issues in node_modules
 import React, { useState, useEffect, useRef } from "react";
 import {
   View,
@@ -17,21 +18,25 @@ import {
   Dimensions,
   Modal,
   useColorScheme,
+  ActivityIndicator,
 } from "react-native";
+import MapView, { Marker, Polyline, PROVIDER_DEFAULT } from "react-native-maps";
+import * as Location from "expo-location";
 
 // Enable LayoutAnimation for Android
 if (Platform.OS === "android" && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
 }
 import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { useDeliveryStore } from "../state/delivery-store";
 import { useVaultStore } from "../state/vault-store";
 import { useTipHistoryStore } from "../state/tip-history-store";
 import { useMileageStore } from "../state/mileage-store";
 import { startNavigation, openSingleAddressInMaps } from "../utils/maps";
-import { useNavigation } from "@react-navigation/native";
+import { useNavigation, useFocusEffect } from "@react-navigation/native";
 import { DeliveryAddress } from "../types/delivery";
-import { useSettingsStore } from "../state/settings-store";
+import { useSettingsStore, getStoreAddress, isStoreAddressSet } from "../state/settings-store";
 import * as Haptics from "expo-haptics";
 import { startRouteLiveActivity, updateRouteLiveActivity, endRouteLiveActivity } from "../utils/liveActivity";
 import Svg, { Circle } from "react-native-svg";
@@ -47,8 +52,9 @@ import {
 } from "../services/geofence-service";
 import { onFirstOrderOfShift } from "../services/stats-notifications";
 import { requestNotificationPermissions } from "../services/notification-service";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useSafeAreaInsets, SafeAreaView } from "react-native-safe-area-context";
 import { parseDeliveryInstructions, getInstructionEmojis, getInstructionEmoji, formatInstructionSubtitle } from "../utils/instruction-parser";
+import { BlurView } from "expo-blur";
 
 // Format money helper - returns string like "$5.00"
 const formatMoney = (n: number | null | undefined): string => {
@@ -90,6 +96,11 @@ export default function RouteDetailsScreen() {
   // Estimated duration for the route
   const [estimatedDuration, setEstimatedDuration] = useState<number | null>(null);
 
+  // Map preview state
+  const [mapMarkers, setMapMarkers] = useState<Array<{ id: string; latitude: number; longitude: number; index: number }>>([]);
+  const [isGeocodingMap, setIsGeocodingMap] = useState(false);
+  const mapPreviewRef = useRef<MapView>(null);
+
   // Get total trip miles from routeDistances store
   const routeDistances = currentRoute ? getRouteDistances(currentRoute.id) : undefined;
   const totalTripMiles = routeDistances?.tripTotal ?? null;
@@ -129,16 +140,102 @@ export default function RouteDetailsScreen() {
     checkGeofencing();
   }, []);
 
-  // Initialize collapsed state: first stop expanded, rest collapsed
+  // Initialize collapsed state: ALL stops collapsed on initial load
   useEffect(() => {
     if (currentRoute && currentRoute.addresses.length > 0) {
       const initialCollapsed = new Map<string, boolean>();
-      currentRoute.addresses.forEach((address, index) => {
-        // First stop (index 0) is expanded (false), rest are collapsed (true)
-        initialCollapsed.set(address.id, index !== 0);
+      currentRoute.addresses.forEach((address) => {
+        // All stops collapsed (true) on initial load
+        initialCollapsed.set(address.id, true);
       });
       setCollapsedStops(initialCollapsed);
     }
+  }, [currentRoute?.id]);
+
+  // Geocode addresses for map preview
+  useEffect(() => {
+    const geocodeForMap = async () => {
+      if (!currentRoute || currentRoute.addresses.length === 0) {
+        setMapMarkers([]);
+        return;
+      }
+
+      setIsGeocodingMap(true);
+      const markers: Array<{ id: string; latitude: number; longitude: number; index: number }> = [];
+
+      try {
+        for (let i = 0; i < currentRoute.addresses.length; i++) {
+          const address = currentRoute.addresses[i];
+          
+          // Check if address already has coordinates
+          if (address.latitude !== undefined && address.longitude !== undefined) {
+            markers.push({
+              id: address.id,
+              latitude: address.latitude,
+              longitude: address.longitude,
+              index: i,
+            });
+          } else {
+            // Geocode the address
+            try {
+              const results = await Location.geocodeAsync(address.address);
+              if (results.length > 0) {
+                markers.push({
+                  id: address.id,
+                  latitude: results[0].latitude,
+                  longitude: results[0].longitude,
+                  index: i,
+                });
+              }
+            } catch (error) {
+              console.error(`Failed to geocode: ${address.address}`, error);
+            }
+          }
+        }
+
+        // Add store address if set
+        if (isStoreAddressSet()) {
+          try {
+            const storeAddress = getStoreAddress();
+            const results = await Location.geocodeAsync(storeAddress);
+            if (results && results.length > 0) {
+              markers.push({
+                id: "store-return",
+                latitude: results[0].latitude,
+                longitude: results[0].longitude,
+                index: currentRoute.addresses.length,
+              });
+            }
+          } catch (error) {
+            console.warn(`Failed to geocode store address for map: ${getStoreAddress()}`, error);
+          }
+        }
+
+        setMapMarkers(markers);
+
+        // Fit map to show all markers
+        if (markers.length > 0 && mapPreviewRef.current) {
+          setTimeout(() => {
+            mapPreviewRef.current?.fitToCoordinates(
+              markers.map((m) => ({
+                latitude: m.latitude,
+                longitude: m.longitude,
+              })),
+              {
+                edgePadding: { top: 20, right: 20, bottom: 20, left: 20 },
+                animated: false,
+              }
+            );
+          }, 300);
+        }
+      } catch (error) {
+        console.error("Error geocoding addresses for map preview:", error);
+      } finally {
+        setIsGeocodingMap(false);
+      }
+    };
+
+    geocodeForMap();
   }, [currentRoute?.id]);
 
   // Use stored ETA when route loads, or calculate if missing (for backward compatibility)
@@ -159,6 +256,7 @@ export default function RouteDetailsScreen() {
     };
     getETA();
   }, [currentRoute?.id]);
+
 
 
   // Keyboard listeners
@@ -640,18 +738,18 @@ export default function RouteDetailsScreen() {
     return (
       <View
         key={address.id}
-        className="bg-white/5 rounded-md mb-3"
+        className="bg-white/5 rounded-md mb-2.5"
         style={{ overflow: "hidden", position: "relative" }}
       >
         {/* Address Header - Tappable to collapse/expand */}
         <Pressable
           onPress={() => toggleCardCollapse(address.id)}
-          className="flex-row items-start p-4 active:bg-white/5"
+          className="flex-row items-start p-3.5 active:bg-white/5"
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
           <View className="bg-[#6B9BD4] w-9 h-9 rounded-full items-center justify-center mr-3 mt-0.5">
             <Text 
-              className="text-[#0F1112] font-bold"
+              className="text-white font-bold"
               style={{ fontSize: address.orderNumber && String(address.orderNumber).length >= 3 ? 12 : 14 }}
               numberOfLines={1}
               adjustsFontSizeToFit
@@ -677,6 +775,18 @@ export default function RouteDetailsScreen() {
                 ellipsizeMode="tail"
               >
                 {address.customerName}
+              </Text>
+            )}
+            {/* Instruction subtitle with apartment number - gray text below customer name */}
+            {(instructionSubtitle || address.apartmentNumber) && (
+              <Text className="text-[#9CA3AF] text-xs mt-1" numberOfLines={1} style={{ opacity: 0.8 }}>
+                {instructionSubtitle || ""}
+                {instructionSubtitle && address.apartmentNumber && " • "}
+                {address.apartmentNumber && (
+                  <Text style={{ color: "#6B9BD4", fontWeight: "bold" }}>
+                    {address.apartmentNumber}
+                  </Text>
+                )}
               </Text>
             )}
             {/* Total and Tip History Stats */}
@@ -719,12 +829,6 @@ export default function RouteDetailsScreen() {
                 return null;
               })()}
             </View>
-            {/* Instruction subtitle - gray text below address */}
-            {instructionSubtitle && (
-              <Text className="text-[#9CA3AF] text-xs mt-1" numberOfLines={1} style={{ opacity: 0.8 }}>
-                {instructionSubtitle}
-              </Text>
-            )}
           </View>
           {/* Emoji cluster - At top-right (swapped with navigate button) */}
           {(instructionEmoji || address.isCash) && (
@@ -777,7 +881,7 @@ export default function RouteDetailsScreen() {
 
         {/* Collapsible Content */}
         {!isCollapsed && (
-          <View className="px-4 pb-4">
+          <View className="px-3.5 pb-3.5">
             {/* Editable Fields */}
             <View className="flex-row gap-2 mb-3">
               {/* Delivery Instruction Dropdown */}
@@ -861,6 +965,11 @@ export default function RouteDetailsScreen() {
   };
 
   return (
+    <SafeAreaView 
+      className="flex-1 bg-[#0F1112]" 
+      edges={["top"]}
+      style={Platform.OS === "android" ? { flex: 1, width: "100%" } : undefined}
+    >
     <KeyboardAvoidingView
       behavior={Platform.OS === "ios" ? "padding" : "height"}
       className="flex-1 bg-[#0F1112]"
@@ -875,8 +984,8 @@ export default function RouteDetailsScreen() {
         <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
           <View className="flex-1" style={Platform.OS === "android" ? { flex: 1, width: "100%" } : undefined}>
           {/* Header */}
-          <View className="bg-[#0F1112] pt-16 pb-5 px-6 border-b border-[#6B9BD4]/20">
-            <View className="flex-row items-center mb-2">
+          <View className="bg-[#0F1112] pb-3 px-6 border-b border-[#6B9BD4]/20" style={{ paddingTop: 13 }}>
+            <View className="flex-row items-center mb-1.5">
               <Pressable
                 onPress={() => navigation.goBack()}
                 className="p-1 -ml-1"
@@ -884,59 +993,177 @@ export default function RouteDetailsScreen() {
                 <Ionicons name="arrow-back" size={24} color="#6B9BD4" />
               </Pressable>
             </View>
-            <Text className="text-white text-2xl font-bold mb-1">
+            <Text className="text-white font-bold mb-0.5" style={{ fontSize: 16.8 }}> {/* 30% smaller: 24px * 0.7 = 16.8px */}
               {currentRoute.name}
             </Text>
-            <Text className="text-[#9CA3AF] text-sm mb-2">
+            <Text className="text-[#9CA3AF] text-sm">
               {currentRoute.addresses.length} stop
               {currentRoute.addresses.length !== 1 ? "s" : ""}
             </Text>
+          </View>
 
-            {/* Chips Row: Orders (left) + ETA (right) + Route Miles (always shown) */}
+          {/* Map Preview Section */}
+          <View className="bg-[#0F1112] border-b border-[#6B9BD4]/20" style={{ 
+            height: (() => {
+              // Use default height initially to prevent layout shifts during navigation
+              if (!currentRoute) return 200;
+              const stopCount = currentRoute.addresses.length;
+              if (stopCount === 2) return 270; // 230px base + ~0.5 inch (40px) = 270px
+              if (stopCount === 3) return 250; // 230px base + ~0.25 inch (20px) = 250px
+              if (stopCount === 1) return 230; // 15% taller for 1 stop
+              return 200; // Default height for 4+ stops
+            })(),
+            position: "relative" 
+          }}>
+            {isGeocodingMap ? (
+              <View className="flex-1 items-center justify-center">
+                <ActivityIndicator size="small" color="#6B9BD4" />
+                <Text className="text-[#9CA3AF] text-xs mt-2">Loading map...</Text>
+              </View>
+            ) : mapMarkers.length > 0 ? (
+              <MapView
+                ref={mapPreviewRef}
+                provider={Platform.OS === "ios" ? PROVIDER_DEFAULT : undefined}
+                style={{ flex: 1 }}
+                scrollEnabled={true}
+                zoomEnabled={true}
+                pitchEnabled={false}
+                rotateEnabled={false}
+                showsUserLocation={false}
+                showsMyLocationButton={false}
+                initialRegion={{
+                  latitude: mapMarkers.reduce((sum, m) => sum + m.latitude, 0) / mapMarkers.length,
+                  longitude: mapMarkers.reduce((sum, m) => sum + m.longitude, 0) / mapMarkers.length,
+                  latitudeDelta: 0.05,
+                  longitudeDelta: 0.05,
+                }}
+              >
+                {/* Route Polyline - Apple Maps blue */}
+                {mapMarkers.length > 1 && (
+                  <Polyline
+                    coordinates={mapMarkers.map((m) => ({
+                      latitude: m.latitude,
+                      longitude: m.longitude,
+                    }))}
+                    strokeColor="#6B9BD4"
+                    strokeWidth={4}
+                  />
+                )}
+
+                {/* Markers for each stop - show order numbers instead of pins */}
+                {mapMarkers.map((marker) => {
+                  const address = currentRoute.addresses.find(addr => addr.id === marker.id);
+                  const isStore = marker.id === "store-return";
+                  const orderNumber = address?.orderNumber || (marker.index + 1);
+                  
+                  return (
+                    <Marker
+                      key={marker.id}
+                      coordinate={{
+                        latitude: marker.latitude,
+                        longitude: marker.longitude,
+                      }}
+                      title={isStore ? "Return to Store" : `Stop ${marker.index + 1}`}
+                    >
+                      {isStore ? (
+                        <View className="bg-[#1F2937] w-8 h-8 rounded-full items-center justify-center border border-[#6B9BD4]" style={{ 
+                          shadowColor: "rgba(0, 122, 255, 0.35)", // Blue glow color
+                          shadowOffset: { width: 0, height: 0 }, // Centered glow
+                          shadowOpacity: 1,
+                          shadowRadius: 4, // Soft blur radius
+                          elevation: 5,
+                        }}>
+                          <Ionicons name="storefront" size={12.6} color="#6B9BD4" />
+                        </View>
+                      ) : (
+                        <View className="bg-[#6B9BD4] w-8 h-8 rounded-full items-center justify-center border border-[#0F1112]" style={{ shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.3, shadowRadius: 3, elevation: 5 }}>
+                          <Text className="text-white text-xs font-bold">
+                            {orderNumber}
+                          </Text>
+                        </View>
+                      )}
+                    </Marker>
+                  );
+                })}
+              </MapView>
+            ) : (
+              <View className="flex-1 items-center justify-center">
+                <Ionicons name="map-outline" size={32} color="#6B9BD4" />
+                <Text className="text-[#9CA3AF] text-xs mt-2">Map unavailable</Text>
+              </View>
+            )}
+
+            {/* HUD Overlay - Trip + ETA chips (top-left, aligned with header) */}
             <View
-              className="flex-row items-center flex-wrap mt-1"
-              style={{ paddingRight: insets.right + 16, gap: 12 }}
+              style={{
+                position: "absolute",
+                top: 12,
+                left: 24, // Match header px-6 padding (24px)
+                zIndex: 10,
+                flexDirection: "row",
+                gap: 8,
+                paddingRight: 20, // ~60%+ more padding than paddingHorizontal (10 * 2 = 20)
+              }}
             >
-                {/* Orders Chip */}
-                {currentRoute.orderNumbers && currentRoute.orderNumbers.length > 0 && (
-                  <View className="bg-[#6B9BD4]/20 rounded-md px-3 py-1.5 flex-row items-center">
-                    <Ionicons name="receipt-outline" size={14} color="#6B9BD4" />
-                    <Text className="text-[#6B9BD4] text-xs font-bold ml-1.5">
-                      Orders: {currentRoute.orderNumbers.slice(0, 6).join(" • ")}
-                      {currentRoute.orderNumbers.length > 6 && ` +${currentRoute.orderNumbers.length - 6}`}
-                    </Text>
-                  </View>
+              {/* Trip Chip */}
+              <View
+                style={{
+                  backgroundColor: Platform.OS === "ios" ? "rgba(15, 17, 18, 0.75)" : "rgba(15, 17, 18, 0.9)",
+                  borderRadius: 1000, // Very large value to ensure fully rounded pill shape
+                  paddingLeft: 8.4, // Reduced by 30%: 12 * 0.7 = 8.4
+                  paddingRight: 12,
+                  paddingVertical: 8,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  overflow: "hidden", // Ensure rounded corners are visible
+                }}
+              >
+                {Platform.OS === "ios" && (
+                  <BlurView intensity={60} tint="dark" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderRadius: 1000, overflow: "hidden" }} />
                 )}
+                <Ionicons name="car-outline" size={12} color="#6B9BD4" style={{ marginRight: 6 }} />
+                <Text className="text-[#6B9BD4] text-xs font-bold">
+                  {totalTripMiles !== null && totalTripMiles > 0 && !isNaN(totalTripMiles)
+                    ? `${totalTripMiles.toFixed(1)}mi`
+                    : "--"}
+                </Text>
+              </View>
 
-                {/* ETA Chip */}
-                {estimatedDuration !== null && (
-                  <View className="rounded-md px-2 py-1 flex-row items-center" style={{ backgroundColor: "rgba(255, 255, 255, 0.05)" }}>
-                    <Ionicons name="time-outline" size={14} color="#7A7F8A" />
-                    <Text className="text-xs ml-1 font-bold" style={{ color: "#7A7F8A" }}>
-                      {formatEstimatedDuration(estimatedDuration)}
-                    </Text>
-                  </View>
-                )}
-
-                {/* Trip Miles Chip - always shown */}
-                <View className="bg-[#6B9BD4]/20 rounded-md px-3 py-1.5 flex-row items-center">
-                  <Ionicons name="car-outline" size={14} color="#6B9BD4" />
-                  <Text className="text-[#6B9BD4] text-xs font-bold ml-1.5">
-                    {totalTripMiles !== null && totalTripMiles > 0 && !isNaN(totalTripMiles)
-                      ? `Trip: ${totalTripMiles.toFixed(1)} mi`
-                      : "Trip: --"}
+              {/* ETA Chip */}
+              {estimatedDuration !== null && (
+                <View
+                  style={{
+                    backgroundColor: Platform.OS === "ios" ? "rgba(15, 17, 18, 0.75)" : "rgba(15, 17, 18, 0.9)",
+                    borderRadius: 1000, // Very large value to ensure fully rounded pill shape
+                    paddingHorizontal: 12,
+                    paddingVertical: 8,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    overflow: "hidden", // Ensure rounded corners are visible
+                  }}
+                >
+                  {Platform.OS === "ios" && (
+                    <BlurView intensity={60} tint="dark" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderRadius: 1000, overflow: "hidden" }} />
+                  )}
+                  <Ionicons name="time-outline" size={12} color="#7A7F8A" style={{ marginRight: 6 }} />
+                  <Text className="text-xs font-bold" style={{ color: "#7A7F8A" }}>
+                    {formatEstimatedDuration(estimatedDuration)}
                   </Text>
                 </View>
+              )}
             </View>
           </View>
 
           {/* Delivery List */}
           <ScrollView
-            className="flex-1 px-6 pt-5"
+            className="flex-1 px-6"
+            style={[
+              { paddingTop: 12 },
+              Platform.OS === "android" ? { flex: 1, width: "100%" } : undefined
+            ]}
             showsVerticalScrollIndicator={false}
-            style={Platform.OS === "android" ? { flex: 1, width: "100%" } : undefined}
             contentContainerStyle={{
-              paddingBottom: 205 + insets.bottom + 24, // Start Route height (205) + safe area + extra spacing
+              paddingBottom: 240 + insets.bottom, // Space for gradient (160px) + button (80px) + spacing
               ...(Platform.OS === "android" ? { flexGrow: 1 } : {}),
             }}
           >
@@ -988,13 +1215,31 @@ export default function RouteDetailsScreen() {
             </Modal>
           )}
 
+          {/* Bottom Gradient - Behind Hold Button */}
+          {!keyboardVisible && (
+            <LinearGradient
+              colors={["transparent", "rgba(0,0,0,0.85)"]}
+              style={{
+                position: "absolute",
+                bottom: 0,
+                left: 0,
+                right: 0,
+                height: 160 + insets.bottom, // 160px gradient + safe area
+                pointerEvents: "none", // Allow touches to pass through to content behind
+              }}
+            />
+          )}
+
           {/* Long-Press Start Button - Floating */}
           {!keyboardVisible && (
             <View
-              className="absolute bottom-0 left-0 right-0 items-center"
-              style={{ 
-                paddingBottom: insets.bottom + 12,
-                paddingTop: 24,
+              style={{
+                position: "absolute",
+                bottom: 40 + insets.bottom, // 40px from bottom + safe area
+                left: 0,
+                right: 0,
+                alignItems: "center",
+                zIndex: 10, // Ensure button is above gradient
               }}
             >
               {/* Start Button Content */}
@@ -1005,7 +1250,7 @@ export default function RouteDetailsScreen() {
                   className="w-32 h-32 items-center justify-center active:scale-95"
                   style={{
                     borderRadius: 64, // Circular border
-                    borderWidth: 0.75, // Reduced by 50% from 1.5
+                    borderWidth: 2.75, // Increased by 2px from 0.75
                     borderColor: "#6B9BD4",
                     backgroundColor: "#1A1A1A", // Dark grey background
                   }}
@@ -1069,6 +1314,7 @@ export default function RouteDetailsScreen() {
         </Animated.View>
       )}
     </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
 

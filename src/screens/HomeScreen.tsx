@@ -24,6 +24,7 @@ import AlwaysLocationPrompt from "../components/AlwaysLocationPrompt";
 import { useDebugStore, showDebugUI } from "../state/debug-store";
 import { checkAllPermissions, PermissionStatus, requestNotificationPermissions, openDeviceSettings } from "../utils/permissions-helper";
 import { useSettingsStore, isStoreAddressSet } from "../state/settings-store";
+import { generateDummyRoute } from "../utils/dummy-data-generator";
 import { hasAlwaysLocation, startProximityTracking } from "../services/geofence-service";
 import { onFirstOrderOfShift } from "../services/stats-notifications";
 import * as Notifications from "expo-notifications";
@@ -70,7 +71,7 @@ export default function HomeScreen() {
   });
   
   // Settings toggles
-  const { proximityAlertsEnabled, notificationsEnabled, autoStartRoute, setStoreAddress, hasBeenAskedAboutStoreAddress, setHasBeenAskedAboutStoreAddress, hasBeenAskedAboutNotifications, setHasBeenAskedAboutNotifications, setProximityAlerts, setBackgroundGeofencing, setNotifications } = useSettingsStore();
+  const { proximityAlertsEnabled, notificationsEnabled, autoStartRoute, dummyRouteOnOCR, setStoreAddress, hasBeenAskedAboutStoreAddress, setHasBeenAskedAboutStoreAddress, hasBeenAskedAboutNotifications, setHasBeenAskedAboutNotifications, setProximityAlerts, setBackgroundGeofencing, setNotifications } = useSettingsStore();
 
   // Toast state for Clear Route
   const [toastVisible, setToastVisible] = useState(false);
@@ -999,6 +1000,59 @@ export default function HomeScreen() {
       // Now show loading overlay after store address prompt is resolved
       setIsProcessing(true);
 
+      // Check if dummy route mode is enabled
+      if (dummyRouteOnOCR) {
+        // Generate a dummy route instead of using OCR
+        const dummyRoute = await generateDummyRoute();
+        
+        // Set the route in the store
+        setCurrentRoute(dummyRoute);
+        
+        // Initialize route distances (geocode addresses and calculate distances)
+        await initializeRouteDistances(dummyRoute);
+        
+        // Navigate to RouteDetails or start navigation if autoroute enabled
+        if (autoStartRoute) {
+          // Track first order of shift for pace-to-goal notifications
+          await onFirstOrderOfShift();
+          
+          // Save all tips from addresses to tip history before completing route
+          dummyRoute.addresses.forEach((addr) => {
+            if (addr.tipAmount !== undefined && addr.tipAmount !== null) {
+              const orderKey = `${dummyRoute.id}:${addr.id}`;
+              const paymentType = addr.isCash ? "cash" : "card";
+              upsertTip(addr.address, addr.apartmentNumber, orderKey, addr.tipAmount, paymentType);
+            }
+          });
+          
+          // Save route to history immediately (as "in progress")
+          completeRoute(null);
+          
+          // Start navigation
+          const result = await startNavigation(dummyRoute.addresses);
+          if (!result.success) {
+            Alert.alert("Navigation Error", result.error || "Could not start navigation.");
+          }
+          setTimeout(() => {
+            (navigation as any).navigate("HistoryTab");
+          }, 2000);
+        } else {
+          // Navigate to root-level RouteDetails screen
+          // Navigation hierarchy: HomeScreen -> HomeStack -> TabNavigator -> RootStack
+          const rootNavigation = navigation.getParent()?.getParent()?.getParent();
+          if (rootNavigation) {
+            (rootNavigation as any).navigate("RouteDetails");
+          } else {
+            // Fallback: try direct navigation (React Navigation may find it automatically)
+            (navigation as any).navigate("RouteDetails");
+          }
+        }
+        
+        setIsProcessing(false);
+        setSelectedImage(null);
+        return;
+      }
+
       // Use full OCR extraction to get deliveries and order numbers
       const ocrResult = await extractFullOCRData(asset);
 
@@ -1273,8 +1327,15 @@ export default function HomeScreen() {
           (navigation as any).navigate("HistoryTab");
         }, 2000);
       } else {
-        // Normal flow: navigate to RouteDetails screen
-        (navigation as any).navigate("RouteDetails");
+        // Normal flow: navigate to RouteDetails screen (root level)
+        // Navigation hierarchy: HomeScreen -> HomeStack -> TabNavigator -> RootStack
+        const rootNavigation = navigation.getParent()?.getParent()?.getParent();
+        if (rootNavigation) {
+          (rootNavigation as any).navigate("RouteDetails");
+        } else {
+          // Fallback: try direct navigation (React Navigation may find it automatically)
+          (navigation as any).navigate("RouteDetails");
+        }
       }
     } catch (error) {
       const errorObj = error instanceof Error ? error : new Error(String(error));
@@ -1544,6 +1605,20 @@ export default function HomeScreen() {
           }}
         />
       </View>
+
+      {/* Top Linear Gradient - From top going down */}
+      <LinearGradient
+        colors={["rgba(0,0,0,0.9)", "transparent"]}
+        style={{
+          position: "absolute",
+          top: 0,
+          left: 0,
+          right: 0,
+          height: 160 + insets.top, // 160px gradient + safe area
+          zIndex: 98,
+          pointerEvents: "none", // Allow touches to pass through to content behind
+        }}
+      />
 
       {/* Blur background behind top controls */}
       <BlurView
@@ -1963,43 +2038,7 @@ export default function HomeScreen() {
             </Text>
           </Animated.View>
 
-          {/* Active Route Card - Positioned above navbar */}
-          {currentRoute && currentRoute.addresses.length > 0 && (
-            <View className="mb-32">
-              <View className="bg-[#6B9BD4]/10 rounded-md p-5 border-l-4 border-[#6B9BD4]">
-                <Pressable
-                  onPress={() => (navigation as any).navigate("RouteDetails")}
-                  className="active:opacity-80"
-                >
-                  <View className="flex-row items-center justify-between mb-3">
-                    <View className="flex-1">
-                      <Text className="text-[#6B9BD4] text-xs font-bold mb-1 tracking-wider uppercase">
-                        Active Route
-                      </Text>
-                      <Text className="text-white text-xl font-bold mb-1">
-                        {currentRoute.name}
-                      </Text>
-                      <Text className="text-[#9CA3AF] text-sm">
-                        {currentRoute.addresses.length} stops ready • Start in Apple Maps
-                      </Text>
-                    </View>
-                    <Ionicons name="chevron-forward" size={24} color="#6B9BD4" />
-                  </View>
-                </Pressable>
-
-                {/* Actions Row */}
-                <View className="flex-row items-center pt-3 border-t border-[#6B9BD4]/20">
-                  <Pressable
-                    onPress={handleClearRoute}
-                    className="flex-row items-center py-1 active:opacity-60"
-                  >
-                    <Ionicons name="trash-outline" size={16} color="#6B9BD4" />
-                    <Text className="text-[#6B9BD4] text-xs font-bold ml-1">Clear</Text>
-                  </Pressable>
-                </View>
-              </View>
-            </View>
-          )}
+          {/* Active Route Card - Removed to prevent brief appearance during navigation */}
         </View>
       )}
 
