@@ -423,7 +423,15 @@ export default function ManualAddStopScreen() {
           }, 2000);
         } else {
           navigation.goBack();
-          (navigation as any).navigate("RouteDetails");
+          // Navigate to root-level RouteDetails screen
+          // Navigation hierarchy: ManualAddStopScreen -> HomeStack -> TabNavigator -> RootStack
+          const rootNavigation = navigation.getParent()?.getParent()?.getParent();
+          if (rootNavigation) {
+            (rootNavigation as any).navigate("RouteDetails");
+          } else {
+            // Fallback: try direct navigation (React Navigation may find it automatically)
+            (navigation as any).navigate("RouteDetails");
+          }
         }
       } else {
         // Create new route
@@ -467,7 +475,15 @@ export default function ManualAddStopScreen() {
           }, 2000);
         } else {
           navigation.goBack();
-          (navigation as any).navigate("RouteDetails");
+          // Navigate to root-level RouteDetails screen
+          // Navigation hierarchy: ManualAddStopScreen -> HomeStack -> TabNavigator -> RootStack
+          const rootNavigation = navigation.getParent()?.getParent()?.getParent();
+          if (rootNavigation) {
+            (rootNavigation as any).navigate("RouteDetails");
+          } else {
+            // Fallback: try direct navigation (React Navigation may find it automatically)
+            (navigation as any).navigate("RouteDetails");
+          }
         }
       }
     } catch (error) {
@@ -756,9 +772,16 @@ export default function ManualAddStopScreen() {
         navigation.goBack();
         (navigation as any).navigate("HistoryTab");
       } else {
-        // Navigate to RouteDetails
+        // Navigate to RouteDetails (root level)
         navigation.goBack();
-        (navigation as any).navigate("RouteDetails");
+        // Navigation hierarchy: ManualAddStopScreen -> HomeStack -> TabNavigator -> RootStack
+        const rootNavigation = navigation.getParent()?.getParent()?.getParent();
+        if (rootNavigation) {
+          (rootNavigation as any).navigate("RouteDetails");
+        } else {
+          // Fallback: try direct navigation (React Navigation may find it automatically)
+          (navigation as any).navigate("RouteDetails");
+        }
       }
     } catch (error) {
       console.error("[ManualAddStop] Error processing image:", error);

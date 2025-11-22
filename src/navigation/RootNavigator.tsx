@@ -14,6 +14,7 @@ import DrivingModeScreen from "../screens/DrivingModeScreen";
 import DiagnosticsScreen from "../screens/DiagnosticsScreen";
 import ManualAddStopScreen from "../screens/ManualAddStopScreen";
 
+const RootStack = createNativeStackNavigator();
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 
@@ -84,13 +85,6 @@ function HomeStack() {
       }}
     >
       <Stack.Screen name="Home" component={HomeScreen} />
-      <Stack.Screen
-        name="RouteDetails"
-        component={RouteDetailsScreen}
-        options={{
-          animation: "slide_from_right",
-        }}
-      />
       <Stack.Screen name="DrivingMode" component={DrivingModeScreen} />
       <Stack.Screen
         name="Settings"
@@ -117,8 +111,25 @@ function HomeStack() {
   );
 }
 
-export function RootNavigator() {
+function TabNavigator() {
   const insets = useSafeAreaInsets();
+
+  // Default tab bar style - stored as constant
+  const DEFAULT_TAB_BAR_STYLE = {
+    position: "relative" as const,
+    marginHorizontal: 0,
+    borderRadius: 0,
+    paddingTop: 10,
+    paddingBottom: Platform.OS === "ios" 
+      ? Math.max(insets.bottom, 34) + 8  // iOS: safe area (min 34 for home indicator) + 8px visual gap
+      : Math.max(insets.bottom, 24) + 8, // Android: safe area (min 24 for nav bar) + 8px visual gap
+    height: Platform.OS === "ios"
+      ? 64 + Math.max(insets.bottom, 34) + 8  // Base height + safe area + gap (increased from 60 to 64)
+      : 64 + Math.max(insets.bottom, 24) + 8, // Base height + safe area + gap (increased from 60 to 64)
+    backgroundColor: "rgba(15, 17, 18, 0.95)",
+    borderTopWidth: 0,
+    overflow: "visible" as const,
+  };
 
   return (
     <Tab.Navigator
@@ -144,21 +155,7 @@ export function RootNavigator() {
         },
         tabBarActiveTintColor: "#6B9BD4",
         tabBarInactiveTintColor: "#9CA3AF",
-        tabBarStyle: {
-          position: "relative",
-          marginHorizontal: 0,
-          borderRadius: 0,
-          paddingTop: 10,
-          paddingBottom: Platform.OS === "ios" 
-            ? Math.max(insets.bottom, 34) + 8  // iOS: safe area (min 34 for home indicator) + 8px visual gap
-            : Math.max(insets.bottom, 24) + 8, // Android: safe area (min 24 for nav bar) + 8px visual gap
-          height: Platform.OS === "ios"
-            ? 64 + Math.max(insets.bottom, 34) + 8  // Base height + safe area + gap (increased from 60 to 64)
-            : 64 + Math.max(insets.bottom, 24) + 8, // Base height + safe area + gap (increased from 60 to 64)
-          backgroundColor: "rgba(15, 17, 18, 0.95)",
-          borderTopWidth: 0,
-          overflow: "visible",
-        },
+        tabBarStyle: DEFAULT_TAB_BAR_STYLE,
         tabBarItemStyle: {
           paddingVertical: 2,
         },
@@ -192,5 +189,30 @@ export function RootNavigator() {
         options={{ tabBarLabel: "Vault" }}
       />
     </Tab.Navigator>
+  );
+}
+
+export function RootNavigator() {
+  return (
+    <RootStack.Navigator
+      screenOptions={{
+        headerShown: false,
+      }}
+    >
+      <RootStack.Screen
+        name="Tabs"
+        component={TabNavigator}
+        options={{ headerShown: false }}
+      />
+      <RootStack.Screen
+        name="RouteDetails"
+        component={RouteDetailsScreen}
+        options={{
+          headerShown: false,
+          presentation: "card",
+          animation: "slide_from_right",
+        }}
+      />
+    </RootStack.Navigator>
   );
 }

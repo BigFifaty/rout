@@ -42,6 +42,7 @@ export default function SettingsScreen() {
     autoStartRoute,
     storeAddress,
     dummyDataEnabled,
+    dummyRouteOnOCR,
     setProximityAlerts,
     setBackgroundGeofencing,
     setNotifications,
@@ -50,6 +51,7 @@ export default function SettingsScreen() {
     setAutoStartRoute,
     setStoreAddress,
     setDummyDataEnabled,
+    setDummyRouteOnOCR,
   } = useSettingsStore();
 
   const { debugEnabled, setDebugEnabled, setLastError, lastError } =
@@ -748,6 +750,15 @@ export default function SettingsScreen() {
                       removeDummyData();
                     }
                   }}
+                />
+
+                {/* Dummy Route on OCR Toggle */}
+                <SettingRow
+                  icon="camera"
+                  title="Dummy Route on OCR"
+                  description="Generate a random dummy route when tapping the OCR hero button (no API key needed)"
+                  value={dummyRouteOnOCR}
+                  onValueChange={setDummyRouteOnOCR}
                 />
 
                 {/* Debug Info Card */}
