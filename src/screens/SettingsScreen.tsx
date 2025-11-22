@@ -11,7 +11,11 @@ import * as Clipboard from "expo-clipboard";
 import { useNavigation } from "@react-navigation/native";
 import { useDeliveryStore } from "../state/delivery-store";
 import { useTipHistoryStore } from "../state/tip-history-store";
+import { useVaultStore } from "../state/vault-store";
+import { useMileageStore } from "../state/mileage-store";
 import { resetUsageData } from "../utils/data-reset";
+import { clearGeocodingCache } from "../utils/geocoding-service";
+import { addDummyData, removeDummyData } from "../utils/dummy-data-manager";
 import * as Haptics from "expo-haptics";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { checkAllPermissions, openDeviceSettings } from "../utils/permissions-helper";
@@ -37,6 +41,7 @@ export default function SettingsScreen() {
     hapticsEnabled,
     autoStartRoute,
     storeAddress,
+    dummyDataEnabled,
     setProximityAlerts,
     setBackgroundGeofencing,
     setNotifications,
@@ -44,11 +49,13 @@ export default function SettingsScreen() {
     setHaptics,
     setAutoStartRoute,
     setStoreAddress,
+    setDummyDataEnabled,
   } = useSettingsStore();
 
   const { debugEnabled, setDebugEnabled, setLastError, lastError } =
     useDebugStore();
   const [isResetting, setIsResetting] = useState(false);
+  const [isResettingAppState, setIsResettingAppState] = useState(false);
   const [devToolsOpen, setDevToolsOpen] = useState(false);
   const chevronRotation = useRef(new Animated.Value(0)).current;
   const [showAlwaysLocationPrompt, setShowAlwaysLocationPrompt] = useState(false);
@@ -131,6 +138,26 @@ export default function SettingsScreen() {
     };
     loadDevToolsState();
   }, []);
+
+  // Sync dummy data on mount if enabled (only add, don't remove on mount)
+  useEffect(() => {
+    if (dummyDataEnabled) {
+      // Check if dummy data already exists
+      const deliveryStore = useDeliveryStore.getState();
+      const tipStore = useTipHistoryStore.getState();
+      const vaultStore = useVaultStore.getState();
+      
+      const hasDummyRoutes = deliveryStore.routeHistory.some(route => route.id.startsWith("dummy-route-"));
+      const hasDummyTips = tipStore.entries.some(tip => tip.orderKey?.startsWith("dummy-tip-"));
+      const hasDummyVault = vaultStore.entries.some(entry => entry.id.startsWith("dummy-vault-"));
+      
+      // Only add if missing
+      if (!hasDummyRoutes || !hasDummyTips || !hasDummyVault) {
+        addDummyData();
+      }
+    }
+    // Don't remove on mount - let the toggle handler do that when user explicitly disables
+  }, []); // Only run on mount
 
   // Load permission status
   useEffect(() => {
@@ -248,6 +275,77 @@ export default function SettingsScreen() {
               Alert.alert("Error", "Failed to reset data. Please try again.");
             } finally {
               setIsResetting(false);
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const handleResetAppState = async () => {
+    Alert.alert(
+      "Reset App State",
+      "This will clear ALL app data including routes, tips, vault entries, settings, and onboarding flags. Please restart the app after reset.\n\nThis cannot be undone.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Reset",
+          style: "destructive",
+          onPress: async () => {
+            setIsResettingAppState(true);
+            try {
+              await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+              
+              // Clear all AsyncStorage
+              await AsyncStorage.clear();
+              
+              // Clear geocoding cache (memory and AsyncStorage)
+              await clearGeocodingCache();
+              
+              // Reset all Zustand stores to default state
+              // Note: Clearing AsyncStorage already clears persisted state, but we'll reset in-memory state too
+              deliveryStore.resetUsageData();
+              useTipHistoryStore.setState({ entries: [] });
+              useVaultStore.setState({ entries: [] });
+              useMileageStore.getState().resetMileage();
+              useSettingsStore.setState({
+                proximityAlertsEnabled: false,
+                backgroundGeofencingEnabled: false,
+                notificationsEnabled: false,
+                speakNotesEnabled: true,
+                hapticsEnabled: true,
+                geofenceRadius: 200,
+                autoStartRoute: false,
+                storeAddress: "",
+                nightlyGoal: null,
+                hasBeenAskedAboutStoreAddress: false,
+                hasBeenAskedAboutNotifications: false,
+              });
+              
+              await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+              
+              // Show success message - app will be fresh on next launch
+              Alert.alert(
+                "Reset Complete",
+                "All app data has been cleared. Please close and restart the app to complete the reset.",
+                [
+                  {
+                    text: "OK",
+                    onPress: () => {
+                      // State is already cleared, app will be fresh on next launch
+                    },
+                  },
+                ]
+              );
+              
+              // Reset the loading state after a delay
+              setTimeout(() => {
+                setIsResettingAppState(false);
+              }, 1000);
+            } catch (error) {
+              console.error("[Settings] Failed to reset app state:", error);
+              Alert.alert("Error", "Failed to reset app state. Please try again.");
+              setIsResettingAppState(false);
             }
           },
         },
@@ -634,6 +732,24 @@ export default function SettingsScreen() {
                   onValueChange={setDebugEnabled}
                 />
 
+                {/* Dummy Data Toggle */}
+                <SettingRow
+                  icon="cube"
+                  title="Dummy Data"
+                  description="Add placeholder order cards, stats, and vault addresses for testing"
+                  value={dummyDataEnabled}
+                  onValueChange={async (value) => {
+                    setDummyDataEnabled(value);
+                    if (value) {
+                      // Add dummy data when enabled
+                      addDummyData();
+                    } else {
+                      // Remove dummy data when disabled
+                      removeDummyData();
+                    }
+                  }}
+                />
+
                 {/* Debug Info Card */}
                 <View className="bg-white/5 rounded-md p-4 mb-3">
                   <Text className="text-white text-base font-bold mb-3">Debug Info</Text>
@@ -706,6 +822,31 @@ export default function SettingsScreen() {
                       </Text>
                     </View>
                     <Ionicons name="chevron-forward" size={20} color="#6B9BD4" />
+                  </View>
+                </Pressable>
+
+                {/* Reset App State Button */}
+                <Pressable
+                  onPress={handleResetAppState}
+                  disabled={isResettingAppState}
+                  className="bg-white/5 rounded-md p-4 mb-3 active:opacity-70"
+                >
+                  <View className="flex-row items-center">
+                    <View className="bg-red-500/20 w-10 h-10 rounded-full items-center justify-center mr-3">
+                      {isResettingAppState ? (
+                        <ActivityIndicator size="small" color="#EF4444" />
+                      ) : (
+                        <Ionicons name="refresh" size={20} color="#EF4444" />
+                      )}
+                    </View>
+                    <View className="flex-1">
+                      <Text className="text-white text-base font-bold mb-1">
+                        Reset App State (Fresh Install Mode)
+                      </Text>
+                      <Text className="text-[#9CA3AF] text-sm leading-relaxed">
+                        Clear all data and restart the app
+                      </Text>
+                    </View>
                   </View>
                 </Pressable>
               </>
