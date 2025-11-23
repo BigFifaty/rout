@@ -1,6 +1,6 @@
 import { requestLocationPermissions } from "../utils/permissions-helper";
 import React, { useState, useRef, useEffect } from "react";
-import { View, Text, Pressable, Image, Alert, Animated, Platform, AppState, AccessibilityInfo, Dimensions, Easing, Modal, TextInput, KeyboardAvoidingView, Switch, Linking } from "react-native";
+import { View, Text, Pressable, Image, Alert, Animated, Platform, AppState, AccessibilityInfo, Dimensions, Easing, Modal, TextInput, KeyboardAvoidingView, Switch, Linking, InteractionManager } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { BlurView } from "expo-blur";
@@ -42,6 +42,8 @@ import {
 } from "../utils/share-handler";
 import { format } from "date-fns";
 import * as Haptics from "expo-haptics";
+import AppLottie from "../components/ui/app-lottie";
+import LottieView from "lottie-react-native";
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 
@@ -52,6 +54,7 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
+  const plusButtonLottieRef = useRef<LottieView>(null);
   const navigation = useNavigation();
   const { setCurrentRoute, currentRoute, clearCurrentRoute, completeRoute, routeHistory } = useDeliveryStore();
   const { upsertTip, entries } = useTipHistoryStore();
@@ -614,6 +617,15 @@ export default function HomeScreen() {
       };
 
       executePendingAction();
+    }, [])
+  );
+
+  // Reset plus button animation when returning to home page
+  useFocusEffect(
+    React.useCallback(() => {
+      // Reset Lottie to first frame when screen is focused
+      plusButtonLottieRef.current?.reset();
+      plusButtonLottieRef.current?.pause();
     }, [])
   );
 
@@ -1777,13 +1789,40 @@ export default function HomeScreen() {
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginRight: 10 }}>
           <Pressable
             onPress={async () => {
-              await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              (navigation as any).navigate("ManualAddStop");
+              // Play animation when pressed
+              plusButtonLottieRef.current?.play();
+              // Add 0.3s delay to haptic feedback (2 vibrations)
+              setTimeout(async () => {
+                await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                // Second vibration after short delay
+                setTimeout(async () => {
+                  await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                }, 50);
+              }, 300);
+              // Add 0.6s delay before navigating to custom route screen
+              setTimeout(() => {
+                (navigation as any).navigate("ManualAddStop");
+                // Reset animation after navigation (0.2s delay before resetting to plus)
+                setTimeout(() => {
+                  plusButtonLottieRef.current?.reset();
+                  plusButtonLottieRef.current?.pause();
+                }, 200);
+              }, 600);
             }}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             className="active:opacity-60"
           >
-            <Ionicons name="add" size={36} color="#FFFFFF" /> {/* 50% larger: 24 * 1.5 = 36 */}
+            <AppLottie
+              ref={plusButtonLottieRef}
+              source={require("../../assets/lotties/plus.json")}
+              size={30.6}
+              loop={false}
+              autoPlay={false}
+              progress={0}
+              colorFilters={[
+                { keypath: "**", color: "#FFFFFF" } // Invert to white
+              ]}
+            />
           </Pressable>
           <Pressable
             onPress={handleOpenSettings}

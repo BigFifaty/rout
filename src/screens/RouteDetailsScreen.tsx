@@ -1040,17 +1040,45 @@ export default function RouteDetailsScreen() {
                   longitudeDelta: 0.05,
                 }}
               >
-                {/* Route Polyline - Apple Maps blue */}
-                {mapMarkers.length > 1 && (
-                  <Polyline
-                    coordinates={mapMarkers.map((m) => ({
-                      latitude: m.latitude,
-                      longitude: m.longitude,
-                    }))}
-                    strokeColor="#6B9BD4"
-                    strokeWidth={4}
-                  />
-                )}
+                {/* Route Polyline - Gradient from blue to turquoise green */}
+                {mapMarkers.length > 1 && (() => {
+                  // Helper function to interpolate between two hex colors
+                  const interpolateColor = (color1: string, color2: string, factor: number): string => {
+                    const hex1 = color1.replace('#', '');
+                    const hex2 = color2.replace('#', '');
+                    const r1 = parseInt(hex1.substring(0, 2), 16);
+                    const g1 = parseInt(hex1.substring(2, 4), 16);
+                    const b1 = parseInt(hex1.substring(4, 6), 16);
+                    const r2 = parseInt(hex2.substring(0, 2), 16);
+                    const g2 = parseInt(hex2.substring(2, 4), 16);
+                    const b2 = parseInt(hex2.substring(4, 6), 16);
+                    const r = Math.round(r1 + (r2 - r1) * factor);
+                    const g = Math.round(g1 + (g2 - g1) * factor);
+                    const b = Math.round(b1 + (b2 - b1) * factor);
+                    return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
+                  };
+
+                  const startColor = "#6B9BD4"; // Blue
+                  const endColor = "#40E0D0"; // Turquoise green
+                  const totalSegments = mapMarkers.length - 1;
+
+                  return mapMarkers.slice(0, -1).map((marker, index) => {
+                    const progress = index / totalSegments; // 0 to 1
+                    const segmentColor = interpolateColor(startColor, endColor, progress);
+                    
+                    return (
+                      <Polyline
+                        key={`segment-${index}`}
+                        coordinates={[
+                          { latitude: marker.latitude, longitude: marker.longitude },
+                          { latitude: mapMarkers[index + 1].latitude, longitude: mapMarkers[index + 1].longitude },
+                        ]}
+                        strokeColor={segmentColor}
+                        strokeWidth={4}
+                      />
+                    );
+                  });
+                })()}
 
                 {/* Markers for each stop - show order numbers instead of pins */}
                 {mapMarkers.map((marker) => {

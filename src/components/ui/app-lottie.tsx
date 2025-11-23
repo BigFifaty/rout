@@ -1,6 +1,6 @@
 import React from "react";
 import { View, StyleSheet, ViewStyle } from "react-native";
-import LottieView from "lottie-react-native";
+import LottieView, { LottieViewProps } from "lottie-react-native";
 
 interface AppLottieProps {
   source: string | { uri: string } | any; // Lottie source (require() or URI)
@@ -9,28 +9,36 @@ interface AppLottieProps {
   autoPlay?: boolean; // Whether to auto-play the animation
   style?: ViewStyle; // Additional style overrides
   colorFilters?: Array<{ keypath: string; color: string }>; // Color filters for Lottie
+  progress?: number; // Initial progress (0-1) to show specific frame
 }
 
-export default function AppLottie({
+const AppLottie = React.forwardRef<LottieView, AppLottieProps>(({
   source,
   size = 200,
   loop = true,
   autoPlay = true,
   style,
   colorFilters,
-}: AppLottieProps) {
+  progress,
+}, ref) => {
   return (
     <View style={[styles.container, { width: size, height: size }, style]}>
       <LottieView
+        ref={ref}
         source={source}
         autoPlay={autoPlay}
         loop={loop}
         style={styles.lottie}
         colorFilters={colorFilters}
+        progress={progress !== undefined ? progress : undefined}
       />
     </View>
   );
-}
+});
+
+AppLottie.displayName = "AppLottie";
+
+export default AppLottie;
 
 const styles = StyleSheet.create({
   container: {
