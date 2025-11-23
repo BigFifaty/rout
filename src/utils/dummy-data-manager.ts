@@ -1,14 +1,35 @@
-import { generateDummyRoutes, generateDummyTips, generateDummyVaultEntries } from "./dummy-data-generator";
+import { generateDummyRoutes, generateDummyTips, generateDummyVaultEntries, generateDummyMileage } from "./dummy-data-generator";
 import { useDeliveryStore } from "../state/delivery-store";
 import { useTipHistoryStore } from "../state/tip-history-store";
 import { useVaultStore } from "../state/vault-store";
+import { useMileageStore } from "../state/mileage-store";
+import { getStartOfDay } from "./stats-analytics";
+
+/**
+ * Get week start timestamp (Monday 3am cutoff)
+ */
+const getWeekStart = (timestamp: number): number => {
+  const date = new Date(timestamp);
+  const monday = new Date(date);
+  const dayOfWeek = date.getDay();
+  const daysToMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1; // Monday is day 1
+  monday.setDate(monday.getDate() - daysToMonday);
+  monday.setHours(3, 0, 0, 0);
+
+  // If current time is before 3am, use previous Monday
+  if (date.getHours() < 3) {
+    monday.setDate(monday.getDate() - 7);
+  }
+
+  return monday.getTime();
+};
 
 /**
  * Add dummy data to all stores
  */
 export const addDummyData = () => {
-  // Add dummy routes
-  const dummyRoutes = generateDummyRoutes(5);
+  // Add dummy routes (at least 10 routes for order screen)
+  const dummyRoutes = generateDummyRoutes(12);
   const deliveryStore = useDeliveryStore.getState();
   const currentHistory = deliveryStore.routeHistory;
   
@@ -20,8 +41,8 @@ export const addDummyData = () => {
     routeHistory: [...dummyRoutes, ...nonDummyRoutes],
   });
 
-  // Add dummy tips
-  const dummyTips = generateDummyTips(30);
+  // Add dummy tips (more tips, with today's tips higher than yesterday's)
+  const dummyTips = generateDummyTips(50);
   const tipStore = useTipHistoryStore.getState();
   const currentTips = tipStore.entries;
   
@@ -44,6 +65,19 @@ export const addDummyData = () => {
   // Add new dummy vault entries
   useVaultStore.setState({
     entries: [...dummyVaultEntries, ...nonDummyVaultEntries],
+  });
+
+  // Add dummy mileage data
+  const dummyMileage = generateDummyMileage();
+  const mileageStore = useMileageStore.getState();
+  const currentDailyTotals = mileageStore.dailyTotals;
+  const currentWeeklyTotals = mileageStore.weeklyTotals;
+  
+  // Merge dummy mileage with existing (dummy data takes precedence for overlapping dates)
+  useMileageStore.setState({
+    dailyTotals: { ...currentDailyTotals, ...dummyMileage.dailyTotals },
+    weeklyTotals: { ...currentWeeklyTotals, ...dummyMileage.weeklyTotals },
+    routeMilesById: { ...mileageStore.routeMilesById, ...dummyMileage.routeMilesById },
   });
 };
 
@@ -76,6 +110,45 @@ export const removeDummyData = () => {
   
   useVaultStore.setState({
     entries: nonDummyVaultEntries,
+  });
+
+  // Remove dummy mileage data
+  // We need to identify dummy mileage by checking if dates match work days pattern
+  // For simplicity, we'll reset mileage entirely when removing dummy data
+  // (This is safer than trying to identify which entries are dummy)
+  const mileageStore = useMileageStore.getState();
+  const today = new Date();
+  const workDays = [1, 2, 3, 4]; // Mon, Tue, Wed, Thu
+  
+  // Filter out daily totals that are likely dummy (work days in last 14 days)
+  const filteredDailyTotals: Record<string, number> = {};
+  for (const [dateStr, miles] of Object.entries(mileageStore.dailyTotals)) {
+    const [year, month, day] = dateStr.split("-").map(Number);
+    const date = new Date(year, month - 1, day);
+    const daysAgo = Math.floor((today.getTime() - date.getTime()) / (24 * 60 * 60 * 1000));
+    
+    // Keep mileage that's either:
+    // 1. Older than 14 days, or
+    // 2. Not on a work day, or
+    // 3. On a work day but more than 14 days old
+    if (daysAgo > 14 || !workDays.includes(date.getDay())) {
+      filteredDailyTotals[dateStr] = miles;
+    }
+  }
+  
+  // Recalculate weekly totals from remaining daily totals
+  const filteredWeeklyTotals: Record<string, number> = {};
+  for (const [dateStr, miles] of Object.entries(filteredDailyTotals)) {
+    const [year, month, day] = dateStr.split("-").map(Number);
+    const date = new Date(year, month - 1, day);
+    const weekStart = getWeekStart(date.getTime());
+    const weekStartStr = String(weekStart);
+    filteredWeeklyTotals[weekStartStr] = (filteredWeeklyTotals[weekStartStr] || 0) + miles;
+  }
+  
+  useMileageStore.setState({
+    dailyTotals: filteredDailyTotals,
+    weeklyTotals: filteredWeeklyTotals,
   });
 };
 

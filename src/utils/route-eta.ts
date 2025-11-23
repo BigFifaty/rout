@@ -7,10 +7,11 @@ import { getStoreAddress, isStoreAddressSet } from "../state/settings-store";
 // Cache key is the store address, so it updates when store address changes
 let storeCoordinatesCache: { address: string; coords: { latitude: number; longitude: number } } | null = null;
 
-// Calibrated constants for ETA calculation (tuned to match Apple Maps)
-const AVERAGE_SPEED_MPH = 31.0; // Average speed in miles per hour (calibrated to match Apple Maps)
+// Calibrated constants for ETA calculation (tuned to match Google Maps)
+const AVERAGE_SPEED_MPH = 28.0; // Average speed in miles per hour (adjusted for city driving)
 const AVERAGE_SPEED_MPS = (AVERAGE_SPEED_MPH * 1609.34) / 3600; // Convert to meters per second
-const PER_STOP_BUFFER_MINUTES = 1.0; // Small buffer per stop for delivery time (calibrated)
+const PER_STOP_BUFFER_MINUTES = 1.5; // Buffer per stop for delivery time (walking, waiting, etc.)
+const ROUTING_MULTIPLIER = 1.25; // Multiplier to account for roads not being straight (Haversine vs actual routing)
 
 /**
  * Geocode the store address and cache the coordinates
@@ -129,7 +130,7 @@ const ensureCoordinates = async (
 
 /**
  * Calculate route ETA in minutes
- * Route: current location → all stops in order → return to store
+ * Route: store → all stops in order → return to store
  * 
  * @param addresses - Array of delivery addresses (stops)
  * @param signal - Optional AbortSignal for cancellation
@@ -149,29 +150,18 @@ export const calculateRouteETAMinutes = async (
       return null;
     }
 
-    // Get current location as starting point
-    const currentLocation = await getCurrentLocation(signal);
-    if (!currentLocation) {
-      console.warn("[RouteETA] Could not get current location, cannot calculate ETA");
+    // Get store address and coordinates (required for ETA calculation)
+    // Route starts from store, not current location
+    if (!isStoreAddressSet()) {
+      console.warn("[RouteETA] Store address not set, cannot calculate ETA");
       return null;
     }
 
-    // Check for cancellation after async operation
-    if (signal?.aborted) {
+    const storeAddress = getStoreAddress().toLowerCase();
+    const storeCoords = await getStoreCoordinates();
+    if (!storeCoords) {
+      console.warn("[RouteETA] Could not get store coordinates, cannot calculate ETA");
       return null;
-    }
-
-    // Get store address for filtering (only if store address is set)
-    let storeAddress: string | null = null;
-    let storeCoords: { latitude: number; longitude: number } | null = null;
-    
-    if (isStoreAddressSet()) {
-      storeAddress = getStoreAddress().toLowerCase();
-      storeCoords = await getStoreCoordinates();
-      if (!storeCoords) {
-        console.warn("[RouteETA] Could not get store coordinates, cannot calculate ETA");
-        return null;
-      }
     }
 
     // Check for cancellation after async operation
@@ -222,10 +212,10 @@ export const calculateRouteETAMinutes = async (
 
     let totalDistanceMeters = 0;
 
-    // Leg 1: Current Location → First stop
+    // Leg 1: Store → First stop
     totalDistanceMeters += haversineDistance(
-      currentLocation.latitude,
-      currentLocation.longitude,
+      storeCoords.latitude,
+      storeCoords.longitude,
       stopCoordinates[0].latitude,
       stopCoordinates[0].longitude
     );
@@ -240,27 +230,29 @@ export const calculateRouteETAMinutes = async (
       );
     }
 
-    // Final leg: Last stop → Store (only if store address is set)
-    if (storeCoords) {
-      totalDistanceMeters += haversineDistance(
-        stopCoordinates[stopCoordinates.length - 1].latitude,
-        stopCoordinates[stopCoordinates.length - 1].longitude,
-        storeCoords.latitude,
-        storeCoords.longitude
-      );
-    }
+    // Final leg: Last stop → Store (always included since store is required)
+    totalDistanceMeters += haversineDistance(
+      stopCoordinates[stopCoordinates.length - 1].latitude,
+      stopCoordinates[stopCoordinates.length - 1].longitude,
+      storeCoords.latitude,
+      storeCoords.longitude
+    );
+
+    // Apply routing multiplier to account for roads not being straight (Haversine vs actual routing)
+    // Google Maps uses actual road routing which is typically 20-30% longer than straight-line distance
+    const adjustedDistanceMeters = totalDistanceMeters * ROUTING_MULTIPLIER;
 
     // Convert distance to time (distance in meters / speed in m/s = time in seconds)
-    const driveTimeSeconds = totalDistanceMeters / AVERAGE_SPEED_MPS;
+    const driveTimeSeconds = adjustedDistanceMeters / AVERAGE_SPEED_MPS;
     const driveTimeMinutes = driveTimeSeconds / 60;
 
-    // Add small per-stop buffer for delivery time
+    // Add per-stop buffer for delivery time (walking to door, waiting, etc.)
     const stopBufferMinutes = customerStops.length * PER_STOP_BUFFER_MINUTES;
 
-    // Add 2-minute offset for walk time and traffic compensation
-    const TRAFFIC_WALK_OFFSET_MINUTES = 2.0;
+    // Add 5-minute offset for driver walk/delivery time and traffic compensation
+    const TRAFFIC_WALK_OFFSET_MINUTES = 5.0;
 
-    // Total time in minutes: drive time + stop buffer + traffic/walk offset
+    // Total time in minutes: drive time (with routing multiplier) + stop buffer + traffic/walk offset
     const totalMinutes = Math.round(driveTimeMinutes + stopBufferMinutes + TRAFFIC_WALK_OFFSET_MINUTES);
 
     return totalMinutes;

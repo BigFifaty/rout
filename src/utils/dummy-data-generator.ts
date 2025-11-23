@@ -6,6 +6,7 @@ import { generateAppleMapsUrl } from "../utils/maps";
 import * as Location from "expo-location";
 import { getStoreAddress } from "../state/settings-store";
 import { geocodeAddress } from "../utils/geocoding-service";
+import { getStartOfDay } from "./stats-analytics";
 
 // McKinney, Texas addresses (realistic addresses near McKinney)
 const MCKINNEY_ADDRESSES = [
@@ -55,6 +56,46 @@ const randomInt = (min: number, max: number): number => Math.floor(Math.random()
 // Helper to get random float in range
 const randomFloat = (min: number, max: number): number => Math.random() * (max - min) + min;
 
+// Helper to generate a dummy phone number (non-existent but valid format)
+const generateDummyPhoneNumber = (): string => {
+  // Use 555-XXXX format (commonly used for fake/non-existent numbers)
+  const areaCode = randomInt(200, 999); // Valid area code range
+  const exchange = 555; // 555 is reserved for fictional numbers
+  const number = randomInt(1000, 9999);
+  return `${areaCode}-${exchange}-${number}`;
+};
+
+// Helper to generate notes for order cards (includes low chance for "call" instructions)
+const generateOrderNotes = (): string => {
+  // 7.5% chance for call instructions (reduced by half from 15%)
+  // Using randomFloat for precise percentage: 0-100, check if <= 7.5
+  if (randomFloat(0, 100) <= 7.5) {
+    return randomElement([
+      "call on arrival",
+      "call customer",
+      "call when here",
+      "call before delivery",
+    ]);
+  }
+  
+  // 92.5% chance for regular instructions
+  return randomElement([
+    "meet at door",
+    "leave at door",
+    "ring bell",
+    "don't ring",
+  ]);
+};
+
+// Helper to check if notes contain call instructions
+const isCallInstruction = (notes: string): boolean => {
+  const notesLower = notes.toLowerCase();
+  return notesLower.includes("call on arrival") ||
+         notesLower.includes("call customer") ||
+         notesLower.includes("call when here") ||
+         notesLower.includes("call before delivery");
+};
+
 // Calculate Haversine distance between two coordinates in miles
 const calculateDistanceMiles = (
   lat1: number,
@@ -102,12 +143,13 @@ const generateNearbyCoordinate = (
 };
 
 // Generate dummy route history entries
-export const generateDummyRoutes = (count: number = 5): RouteHistory[] => {
+export const generateDummyRoutes = (count: number = 12): RouteHistory[] => {
   const routes: RouteHistory[] = [];
   const now = Date.now();
   
   for (let i = 0; i < count; i++) {
-    const daysAgo = i * 2; // Spread routes over time
+    // Spread routes over time, with more recent routes
+    const daysAgo = i < 3 ? Math.floor(i / 2) : i * 2; // First 3 routes are today/yesterday, then spread out
     const createdAt = now - (daysAgo * 24 * 60 * 60 * 1000);
     const completedAt = createdAt + (randomInt(30, 120) * 60 * 1000); // 30-120 minutes later
     
@@ -123,21 +165,21 @@ export const generateDummyRoutes = (count: number = 5): RouteHistory[] => {
       // Generate apt/unit (90% numbers, 10% numbers+letters, 30% chance of no apt)
       const aptUnit = generateAptUnit();
       
+      const isCashOrder = randomInt(1, 100) <= 18; // 18% chance for cash orders (low chance)
+      const orderNotes = generateOrderNotes();
+      const hasCallInstruction = isCallInstruction(orderNotes);
       addresses.push({
         id: `dummy-${i}-${j}`,
         address: addr.street,
         apartmentNumber: aptUnit || undefined,
-        notes: randomElement([
-          "meet at door",
-          "leave at door",
-          "ring bell",
-          "don't ring",
-        ]),
+        notes: orderNotes,
+        phone: hasCallInstruction ? generateDummyPhoneNumber() : undefined, // Add phone number for call orders
         gateCode: randomInt(1, 10) > 7 ? `#${randomInt(1000, 9999)}` : undefined,
         orderNumber: orderNum,
         customerName: randomElement(["John", "Sarah", "Mike", "Emily", "David", "Lisa", "Chris", "Amy"]),
         tipAmount: randomFloat(2, 15),
-        isCash: randomInt(1, 10) > 7,
+        isCash: isCashOrder,
+        total: isCashOrder ? randomFloat(15, 45) : undefined, // Cash orders need total for "DUE" display
         isCompleted: true,
       });
     }
@@ -185,16 +227,21 @@ export const generateDummyRoute = async (): Promise<Route> => {
       orderNumbers.push(orderNum);
       const aptUnit = generateAptUnit();
       
+      const isCashOrder = randomInt(1, 100) <= 18; // 18% chance for cash orders (low chance)
+      const orderNotes = generateOrderNotes();
+      const hasCallInstruction = isCallInstruction(orderNotes);
       addresses.push({
         id: `dummy-ocr-${Date.now()}-${j}`,
         address: addr.street,
         apartmentNumber: aptUnit || undefined,
-        notes: randomElement(["meet at door", "leave at door", "ring bell", "don't ring"]),
+        notes: orderNotes,
+        phone: hasCallInstruction ? generateDummyPhoneNumber() : undefined, // Add phone number for call orders
         gateCode: randomInt(1, 10) > 7 ? `#${randomInt(1000, 9999)}` : undefined,
         orderNumber: orderNum,
         customerName: randomElement(["John", "Sarah", "Mike", "Emily", "David", "Lisa", "Chris", "Amy"]),
         tipAmount: randomFloat(2, 15),
-        isCash: randomInt(1, 10) > 7,
+        isCash: isCashOrder,
+        total: isCashOrder ? randomFloat(15, 45) : undefined, // Cash orders need total for "DUE" display
         isCompleted: false,
       });
     }
@@ -225,7 +272,7 @@ export const generateDummyRoute = async (): Promise<Route> => {
   
   // Generate remaining coordinates within 1-2 miles of each other
   for (let i = 1; i < addressCount; i++) {
-    let coord: { latitude: number; longitude: number };
+    let coord: { latitude: number; longitude: number } = firstCoord; // Initialize with firstCoord as fallback
     let valid = false;
     let attempts = 0;
     
@@ -311,23 +358,23 @@ export const generateDummyRoute = async (): Promise<Route> => {
     // Generate apt/unit (90% numbers, 10% numbers+letters, 30% chance of no apt)
     const aptUnit = generateAptUnit();
     
+    const isCashOrder = randomInt(1, 100) <= 18; // 18% chance for cash orders (low chance)
+    const orderNotes = generateOrderNotes();
+    const hasCallInstruction = isCallInstruction(orderNotes);
     addresses.push({
       id: `dummy-ocr-${Date.now()}-${j}`,
       address,
       latitude: coord.latitude,
       longitude: coord.longitude,
       apartmentNumber: aptUnit || undefined,
-      notes: randomElement([
-        "meet at door",
-        "leave at door",
-        "ring bell",
-        "don't ring",
-      ]),
+      notes: orderNotes,
+      phone: hasCallInstruction ? generateDummyPhoneNumber() : undefined, // Add phone number for call orders
       gateCode: randomInt(1, 10) > 7 ? `#${randomInt(1000, 9999)}` : undefined,
       orderNumber: orderNum,
       customerName: randomElement(["John", "Sarah", "Mike", "Emily", "David", "Lisa", "Chris", "Amy"]),
       tipAmount: randomFloat(2, 15),
-      isCash: randomInt(1, 10) > 7,
+      isCash: isCashOrder,
+      total: isCashOrder ? randomFloat(15, 45) : undefined, // Cash orders need total for "DUE" display
       isCompleted: false, // Not completed yet for new route
     });
   }
@@ -346,32 +393,134 @@ export const generateDummyRoute = async (): Promise<Route> => {
 };
 
 // Generate dummy tip history entries
-export const generateDummyTips = (count: number = 30): TipHistoryEntry[] => {
+// Monday-Tuesday: zero tips
+// Wednesday-Sunday: tips with 30% variation between days
+export const generateDummyTips = (count: number = 50): TipHistoryEntry[] => {
   const tips: TipHistoryEntry[] = [];
   const now = Date.now();
+  const today = new Date();
   
-  for (let i = 0; i < count; i++) {
-    const daysAgo = randomInt(0, 14);
-    const timestamp = now - (daysAgo * 24 * 60 * 60 * 1000);
+  // Monday (1) and Tuesday (2) have zero tips
+  // Wednesday (3), Thursday (4), Friday (5), Saturday (6), Sunday (0) have tips
+  const workDays = [3, 4, 5, 6, 0]; // Wed, Thu, Fri, Sat, Sun
+  
+  // Base tip amount per day (target ~$100-120 total for a day)
+  // With ~10 tips per day at $4-8 each, average is ~$6 per tip
+  const centerBaseTipAmount = 6.0;
+  const dayVariation = 0.30; // 30% variation between days
+  const tipVariation = 0.35; // 35% variation within a day
+  
+  // Generate tips for the last 7 days, but only on Wed-Sun
+  for (let daysAgo = 0; daysAgo < 7; daysAgo++) {
+    const targetDate = new Date(today);
+    targetDate.setDate(targetDate.getDate() - daysAgo);
+    targetDate.setHours(0, 0, 0, 0);
     
-    const addr = randomElement(MCKINNEY_ADDRESSES);
-    const address = addr.street;
-    const addrCore = normalizeAddress(address);
-    // Generate apt/unit for tips too (90% numbers, 10% numbers+letters, 30% chance of no apt)
-    const aptUnit = generateAptUnit();
-    const unitKey = normalizeUnit(aptUnit || null);
-    const orderKey = `dummy-tip-${i}`;
-    const tip = randomFloat(0, 20);
-    const paymentType = randomInt(1, 10) > 7 ? "cash" : "card";
+    const dayOfWeek = targetDate.getDay();
     
-    tips.push({
-      addrCore,
-      unitKey,
-      orderKey,
-      tip: Math.round(tip * 100) / 100,
-      timestamp,
-      paymentType,
-    });
+    // Skip Monday (1) and Tuesday (2) - they have zero tips
+    if (dayOfWeek === 1 || dayOfWeek === 2) {
+      continue;
+    }
+    
+    // Only generate tips for Wed-Sun
+    if (!workDays.includes(dayOfWeek)) {
+      continue;
+    }
+    
+    // Today (daysAgo === 0) always gets the highest base amount (+30% from center)
+    // Other days get lower amounts to ensure today is always highest
+    let dayBaseVariation: number;
+    if (daysAgo === 0) {
+      // Today: use maximum variation (+30%) to ensure it's always highest
+      dayBaseVariation = dayVariation;
+    } else {
+      // Other days: use random variation between -30% and +20% (always less than today's +30%)
+      dayBaseVariation = randomFloat(-dayVariation, dayVariation * 0.67); // Max +20% instead of +30%
+    }
+    const dayBaseTip = centerBaseTipAmount * (1 + dayBaseVariation);
+    
+    // Generate tips for this day (~10 tips per day across 5 days)
+    const tipsPerDay = Math.floor(count / 5); // Distribute tips across 5 work days
+    for (let i = 0; i < tipsPerDay; i++) {
+      // Spread throughout the day
+      const hoursAgo = randomInt(0, 23);
+      const minutesAgo = randomInt(0, 59);
+      const timestamp = targetDate.getTime() + (hoursAgo * 60 * 60 * 1000) + (minutesAgo * 60 * 1000);
+      
+      // Tip amount varies by max 35% from the day's base
+      const tipVariationAmount = randomFloat(-tipVariation, tipVariation);
+      const tip = dayBaseTip * (1 + tipVariationAmount);
+      
+      const addr = randomElement(MCKINNEY_ADDRESSES);
+      const address = addr.street;
+      const addrCore = normalizeAddress(address);
+      const aptUnit = generateAptUnit();
+      const unitKey = normalizeUnit(aptUnit || null);
+      const orderKey = `dummy-tip-${daysAgo}-${i}`;
+      const paymentType = randomInt(1, 10) > 7 ? "cash" : "card";
+      
+      tips.push({
+        addrCore,
+        unitKey,
+        orderKey,
+        tip: Math.round(tip * 100) / 100,
+        timestamp,
+        paymentType,
+      });
+    }
+  }
+  
+  // Generate additional tips for older work days (8-14 days ago) to fill remaining count
+  const remainingCount = count - tips.length;
+  if (remainingCount > 0) {
+    for (let i = 0; i < remainingCount; i++) {
+      const daysAgo = randomInt(8, 14);
+      const targetDate = new Date(today);
+      targetDate.setDate(targetDate.getDate() - daysAgo);
+      targetDate.setHours(0, 0, 0, 0);
+      
+      const dayOfWeek = targetDate.getDay();
+      
+      // Skip Monday and Tuesday
+      if (dayOfWeek === 1 || dayOfWeek === 2) {
+        continue;
+      }
+      
+      // Only generate tips for Wed-Sun
+      if (!workDays.includes(dayOfWeek)) {
+        continue;
+      }
+      
+      // Each day gets a different base amount (varies by ±30% from center)
+      const dayBaseVariation = randomFloat(-dayVariation, dayVariation);
+      const dayBaseTip = centerBaseTipAmount * (1 + dayBaseVariation);
+      
+      // Tip amount varies by max 35% from the day's base
+      const tipVariationAmount = randomFloat(-tipVariation, tipVariation);
+      const tip = dayBaseTip * (1 + tipVariationAmount);
+      
+      const hoursAgo = randomInt(0, 23);
+      const minutesAgo = randomInt(0, 59);
+      const timestamp = targetDate.getTime() + (hoursAgo * 60 * 60 * 1000) + (minutesAgo * 60 * 1000);
+      
+      const addr = randomElement(MCKINNEY_ADDRESSES);
+      const address = addr.street;
+      const addrCore = normalizeAddress(address);
+      const aptUnit = generateAptUnit();
+      const unitKey = normalizeUnit(aptUnit || null);
+      const orderKey = `dummy-tip-older-${i}`;
+      const paymentType = randomInt(1, 10) > 7 ? "cash" : "card";
+      
+      tips.push({
+        addrCore,
+        unitKey,
+        orderKey,
+        tip: Math.round(tip * 100) / 100,
+        timestamp,
+        paymentType,
+      });
+    }
   }
   
   return tips;
@@ -430,5 +579,124 @@ export const generateDummyVaultEntries = (count: number = 8): VaultEntry[] => {
   }
   
   return entries;
+};
+
+/**
+ * Get date string for a given timestamp (using 3am cutoff)
+ */
+const getDateString = (timestamp: number): string => {
+  const date = new Date(timestamp);
+  const startOfDay = getStartOfDay(date);
+  const dateObj = new Date(startOfDay);
+  const year = dateObj.getFullYear();
+  const month = String(dateObj.getMonth() + 1).padStart(2, "0");
+  const day = String(dateObj.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+
+/**
+ * Get week start timestamp (Monday 3am cutoff)
+ */
+const getWeekStart = (timestamp: number): number => {
+  const date = new Date(timestamp);
+  const monday = new Date(date);
+  const dayOfWeek = date.getDay();
+  const daysToMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1; // Monday is day 1
+  monday.setDate(monday.getDate() - daysToMonday);
+  monday.setHours(3, 0, 0, 0);
+
+  // If current time is before 3am, use previous Monday
+  if (date.getHours() < 3) {
+    monday.setDate(monday.getDate() - 7);
+  }
+
+  return monday.getTime();
+};
+
+// Generate dummy mileage data
+// Only 4 days of the week have mileage (work days), with similar amounts (max 35% variation)
+export const generateDummyMileage = (): {
+  dailyTotals: Record<string, number>;
+  weeklyTotals: Record<string, number>;
+  routeMilesById: Record<string, number>;
+} => {
+  const dailyTotals: Record<string, number> = {};
+  const weeklyTotals: Record<string, number> = {};
+  const routeMilesById: Record<string, number> = {};
+  const today = new Date();
+  
+  // Choose 4 work days (Monday=1, Tuesday=2, Wednesday=3, Thursday=4)
+  const workDays = [1, 2, 3, 4]; // Mon, Tue, Wed, Thu
+  
+  // Base mileage per day (realistic delivery mileage: ~40-60 miles per work day)
+  const baseMileage = 50.0;
+  const maxVariation = 0.35; // 35% maximum variation
+  
+  // Generate mileage for the last 7 days, but only on the 4 work days
+  for (let daysAgo = 0; daysAgo < 7; daysAgo++) {
+    const targetDate = new Date(today);
+    targetDate.setDate(targetDate.getDate() - daysAgo);
+    targetDate.setHours(12, 0, 0, 0); // Set to noon for consistent date calculation
+    
+    const dayOfWeek = targetDate.getDay();
+    
+    // Only generate mileage for work days
+    if (!workDays.includes(dayOfWeek)) {
+      continue; // Skip non-work days (Friday, Saturday, Sunday)
+    }
+    
+    // Calculate mileage for this day (base ± 35% max variation)
+    const variation = randomFloat(-maxVariation, maxVariation);
+    const dayMileage = baseMileage * (1 + variation);
+    
+    // Get date string and week start
+    const dateString = getDateString(targetDate.getTime());
+    const weekStart = getWeekStart(targetDate.getTime());
+    const weekStartStr = String(weekStart);
+    
+    // Add to daily totals
+    dailyTotals[dateString] = Math.round(dayMileage * 100) / 100;
+    
+    // Add to weekly totals
+    weeklyTotals[weekStartStr] = (weeklyTotals[weekStartStr] || 0) + Math.round(dayMileage * 100) / 100;
+  }
+  
+  // Generate mileage for older work days (8-14 days ago)
+  for (let daysAgo = 8; daysAgo <= 14; daysAgo++) {
+    const targetDate = new Date(today);
+    targetDate.setDate(targetDate.getDate() - daysAgo);
+    targetDate.setHours(12, 0, 0, 0);
+    
+    const dayOfWeek = targetDate.getDay();
+    
+    // Only generate mileage for work days
+    if (!workDays.includes(dayOfWeek)) {
+      continue; // Skip non-work days
+    }
+    
+    // Use similar mileage amounts (base ± 35%)
+    const variation = randomFloat(-maxVariation, maxVariation);
+    const dayMileage = baseMileage * (1 + variation);
+    
+    // Get date string and week start
+    const dateString = getDateString(targetDate.getTime());
+    const weekStart = getWeekStart(targetDate.getTime());
+    const weekStartStr = String(weekStart);
+    
+    // Add to daily totals
+    dailyTotals[dateString] = Math.round(dayMileage * 100) / 100;
+    
+    // Add to weekly totals
+    weeklyTotals[weekStartStr] = (weeklyTotals[weekStartStr] || 0) + Math.round(dayMileage * 100) / 100;
+  }
+  
+  // Optionally add route-specific mileage for dummy routes
+  // This will be handled separately when routes are added
+  
+  return {
+    dailyTotals,
+    weeklyTotals,
+    routeMilesById,
+  };
 };
 

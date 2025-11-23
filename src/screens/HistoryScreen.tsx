@@ -23,6 +23,7 @@ import { BottomSheetModal, BottomSheetView, BottomSheetBackdrop } from "@gorhom/
 import AnimatedReanimated, { Layout, FadeIn, FadeOut } from "react-native-reanimated";
 import * as FileSystem from "expo-file-system";
 import { getAddressAutocompleteSuggestions } from "../utils/route-helpers";
+import AppLottie from "../components/ui/app-lottie";
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 
@@ -1317,29 +1318,24 @@ export default function HistoryScreen() {
                                     const phoneNumber = addr.phone || addr.instructions?.phone;
                                     const hasPhone = isLatest && phoneNumber;
                                     
-                                    // Check if delivery instructions request a call
+                                    // Check if delivery instructions explicitly request a call
+                                    // Only show call button if customer explicitly requests to be called
                                     const notesLower = (addr.notes || "").toLowerCase();
                                     const specialInstructionsLower = (addr.specialInstructions || "").toLowerCase();
                                     const combinedText = `${notesLower} ${specialInstructionsLower}`;
                                     
                                     const requestsCall = 
                                       instructions.callOnArrival ||
-                                      combinedText.includes("call upon arrival") ||
                                       combinedText.includes("please call") ||
-                                      combinedText.includes("call when outside") ||
                                       combinedText.includes("call on arrival") ||
-                                      (combinedText.includes("call") && (
-                                        combinedText.includes("arrival") ||
-                                        combinedText.includes("outside") ||
-                                        combinedText.includes("when")
-                                      ));
+                                      combinedText.includes("call me");
                                     
-                                    if (!formattedName && !hasPhone) return null;
+                                    if (!formattedName && !(hasPhone && requestsCall)) return null;
                                     
                                     return (
-                                      <View className="flex-row items-center" style={{ marginTop: 2 }}> {/* Reduced from mt-2 (8px) to 2px */}
-                                        {/* Call Button - Only for recent trip */}
-                                        {hasPhone && (
+                                      <View className="flex-row items-center" style={{ marginTop: 2, overflow: "visible" }}> {/* Reduced from mt-2 (8px) to 2px */}
+                                        {/* Call Button - Only for recent trip and only if customer explicitly requests a call */}
+                                        {hasPhone && requestsCall && (
                                           <Pressable
                                             onPress={async (e) => {
                                               e.stopPropagation();
@@ -1358,11 +1354,14 @@ export default function HistoryScreen() {
                                                 Alert.alert("Error", "Failed to make phone call");
                                               }
                                             }}
-                                            className="rounded-full w-7 h-7 items-center justify-center active:opacity-70 mr-2"
+                                            className="rounded-full items-center justify-center active:opacity-70 mr-2"
                                             style={{
+                                              width: 28, // w-7 = 28px, keeping same for spacing
+                                              height: 28, // h-7 = 28px, keeping same for spacing
                                               backgroundColor: "transparent",
                                               borderWidth: 1,
                                               borderColor: "#4A4F58",
+                                              overflow: "visible", // Allow Lottie to overlap
                                               // Add glow effect if call is requested
                                               ...(requestsCall && {
                                                 shadowColor: "#6B9BD4",
@@ -1376,10 +1375,14 @@ export default function HistoryScreen() {
                                             accessibilityLabel="Call customer"
                                             accessibilityRole="button"
                                           >
-                                            <Ionicons 
-                                              name="call" 
-                                              size={14} 
-                                              color={requestsCall ? "#6B9BD4" : "#4A4F58"} 
+                                            <AppLottie
+                                              source={require("../../assets/lotties/call.json")}
+                                              size={26}
+                                              loop={true}
+                                              autoPlay={true}
+                                              style={{
+                                                position: "absolute", // Allow overlap
+                                              }}
                                             />
                                           </Pressable>
                                         )}
@@ -1424,12 +1427,12 @@ export default function HistoryScreen() {
                                           <View 
                                             className="rounded px-1 py-0.5 mr-2"
                                             style={{ 
-                                              backgroundColor: '#FF6B35', // Cyberpunk red-orange
+                                              backgroundColor: '#1F2937', // Dark grey background
                                               opacity: 1 // Full brightness, override parent opacity
                                             }}
                                           >
-                                            <Text style={{ color: '#1A1A1A', fontSize: 11, fontWeight: '700' }}>
-                                              <Text style={{ fontWeight: '900' }}>DUE:</Text> {formatMoney(addr.total)}
+                                            <Text style={{ fontSize: 11, fontWeight: '700' }}>
+                                              <Text style={{ fontWeight: '900', color: '#FFFFFF' }}>DUE:</Text> <Text style={{ color: '#FF6B35' }}>{formatMoney(addr.total)}</Text>
                                             </Text>
                                           </View>
                                           {hasStats && <Text className="text-[#9CA3AF] text-xs mr-1">•</Text>}
