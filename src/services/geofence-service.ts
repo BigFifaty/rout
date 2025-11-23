@@ -11,8 +11,8 @@ import { getStoreAddress } from "../state/settings-store";
 import { updateRouteLiveActivity, endRouteLiveActivity } from "../utils/liveActivity";
 
 const GEOFENCE_TASK_NAME = "ROUT_GEOFENCE_TASK";
-const ARRIVAL_RADIUS_HOUSE = 60; // 60 meters for houses
-const ARRIVAL_RADIUS_APARTMENT = 100; // 100 meters for apartments
+const ARRIVAL_RADIUS_HOUSE = 80; // 80 meters for houses (increased by 20m)
+const ARRIVAL_RADIUS_APARTMENT = 140; // 140 meters for apartments (increased by 40m)
 const MIN_RADIUS = 60;
 const DEBOUNCE_DURATION = 3 * 60 * 1000; // 3 minutes in ms
 
@@ -398,7 +398,7 @@ const startTrackingCurrentStop = async (): Promise<void> => {
             identifier: STORE_GEOFENCE_IDENTIFIER,
             latitude: storeCoords.latitude,
             longitude: storeCoords.longitude,
-            radius: Math.max(ARRIVAL_RADIUS_HOUSE, MIN_RADIUS), // Store uses house radius (60m)
+            radius: Math.max(ARRIVAL_RADIUS_HOUSE, MIN_RADIUS), // Store uses house radius (80m)
             notifyOnEnter: true,
             notifyOnExit: false,
           });

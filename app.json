@@ -8,8 +8,8 @@
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
-      "bundleIdentifier": "com.fifty.rout.dev",
-      "buildNumber": "43",
+      "bundleIdentifier": "com.fifty.rout",
+      "buildNumber": "45",
       "supportsTablet": false,
       "requiresFullScreen": true,
       "icon": "./assets/routappicon.png",

@@ -1002,6 +1002,9 @@ export default function HomeScreen() {
 
       // Check if dummy route mode is enabled
       if (dummyRouteOnOCR) {
+        // Add 3 second delay after loading overlay begins to show loading longer
+        await new Promise(resolve => setTimeout(resolve, 3000));
+        
         // Generate a dummy route instead of using OCR
         const dummyRoute = await generateDummyRoute();
         

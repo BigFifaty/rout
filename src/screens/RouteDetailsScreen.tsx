@@ -1078,7 +1078,7 @@ export default function RouteDetailsScreen() {
                           <Ionicons name="storefront" size={12.6} color="#6B9BD4" />
                         </View>
                       ) : (
-                        <View className="bg-[#6B9BD4] w-8 h-8 rounded-full items-center justify-center border border-[#0F1112]" style={{ shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.3, shadowRadius: 3, elevation: 5 }}>
+                        <View className="bg-[#6B9BD4] w-8 h-8 rounded-full items-center justify-center" style={{ shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.3, shadowRadius: 3, elevation: 5 }}>
                           <Text className="text-white text-xs font-bold">
                             {orderNumber}
                           </Text>

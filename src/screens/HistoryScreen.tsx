@@ -716,7 +716,9 @@ export default function HistoryScreen() {
     
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     
-    // Close the bottom sheet immediately
+    // Delay closing modal by 1 second after success state to allow checkmark animation to play fully
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    
     bottomSheetRef.current?.dismiss();
     setEditingAddress(null);
   };
