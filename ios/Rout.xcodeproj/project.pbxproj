@@ -8,28 +8,28 @@
 
 /* Begin PBXBuildFile section */
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
+		34E3EDFE733E1941747C2491 /* ExpoModulesProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3C42958B00A2E56143CFD8B /* ExpoModulesProvider.swift */; };
 		3E461D99554A48A4959DE609 /* SplashScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = AA286B85B6C04FC6940260E9 /* SplashScreen.storyboard */; };
+		8B9D23D065665DE3E061725B /* libPods-Rout.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 7B4B2ABBC89F49D211F6200C /* libPods-Rout.a */; };
 		BB2F792D24A3F905000567C9 /* Expo.plist in Resources */ = {isa = PBXBuildFile; fileRef = BB2F792C24A3F905000567C9 /* Expo.plist */; };
-		C8E9B2FB953E979B9F831DF4 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 09099861A971BA5348047EAB /* PrivacyInfo.xcprivacy */; };
-		DEB492134B124822768085B0 /* ExpoModulesProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3BE73C9A848C02555838934 /* ExpoModulesProvider.swift */; };
-		E075E0198481DC3D39DDE0C7 /* libPods-Rout.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 9D0F4D6FF02C841DDFCBFC8E /* libPods-Rout.a */; };
+		E1E7BBA813F0E02B197C9A7B /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 6502DAD0CE22CF9EB83888B0 /* PrivacyInfo.xcprivacy */; };
 		F11748422D0307B40044C1D9 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = F11748412D0307B40044C1D9 /* AppDelegate.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		09099861A971BA5348047EAB /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; name = PrivacyInfo.xcprivacy; path = Rout/PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		13B07F961A680F5B00A75B9A /* Rout.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Rout.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		13B07FB51A68108700A75B9A /* Images.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Images.xcassets; path = Rout/Images.xcassets; sourceTree = "<group>"; };
 		13B07FB61A68108700A75B9A /* Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = Info.plist; path = Rout/Info.plist; sourceTree = "<group>"; };
-		9D0F4D6FF02C841DDFCBFC8E /* libPods-Rout.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-Rout.a"; sourceTree = BUILT_PRODUCTS_DIR; };
+		26A9AF35FACC5E88D17548BC /* Pods-Rout.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Rout.debug.xcconfig"; path = "Target Support Files/Pods-Rout/Pods-Rout.debug.xcconfig"; sourceTree = "<group>"; };
+		557BB92CCE2FF6C256C474FF /* Pods-Rout.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Rout.release.xcconfig"; path = "Target Support Files/Pods-Rout/Pods-Rout.release.xcconfig"; sourceTree = "<group>"; };
+		6502DAD0CE22CF9EB83888B0 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; name = PrivacyInfo.xcprivacy; path = Rout/PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		7B4B2ABBC89F49D211F6200C /* libPods-Rout.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-Rout.a"; sourceTree = BUILT_PRODUCTS_DIR; };
+		A3C42958B00A2E56143CFD8B /* ExpoModulesProvider.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ExpoModulesProvider.swift; path = "Pods/Target Support Files/Pods-Rout/ExpoModulesProvider.swift"; sourceTree = "<group>"; };
 		AA286B85B6C04FC6940260E9 /* SplashScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = SplashScreen.storyboard; path = Rout/SplashScreen.storyboard; sourceTree = "<group>"; };
 		BB2F792C24A3F905000567C9 /* Expo.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; path = Expo.plist; sourceTree = "<group>"; };
-		C7EFAD9818EEB5AF283E7E88 /* Pods-Rout.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Rout.release.xcconfig"; path = "Target Support Files/Pods-Rout/Pods-Rout.release.xcconfig"; sourceTree = "<group>"; };
-		DD8F7401DE7324BD3092C415 /* Pods-Rout.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Rout.debug.xcconfig"; path = "Target Support Files/Pods-Rout/Pods-Rout.debug.xcconfig"; sourceTree = "<group>"; };
 		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
 		F11748412D0307B40044C1D9 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppDelegate.swift; path = Rout/AppDelegate.swift; sourceTree = "<group>"; };
 		F11748442D0722820044C1D9 /* Rout-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "Rout-Bridging-Header.h"; path = "Rout/Rout-Bridging-Header.h"; sourceTree = "<group>"; };
-		F3BE73C9A848C02555838934 /* ExpoModulesProvider.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ExpoModulesProvider.swift; path = "Pods/Target Support Files/Pods-Rout/ExpoModulesProvider.swift"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -37,7 +37,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				E075E0198481DC3D39DDE0C7 /* libPods-Rout.a in Frameworks */,
+				8B9D23D065665DE3E061725B /* libPods-Rout.a in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -53,7 +53,7 @@
 				13B07FB51A68108700A75B9A /* Images.xcassets */,
 				13B07FB61A68108700A75B9A /* Info.plist */,
 				AA286B85B6C04FC6940260E9 /* SplashScreen.storyboard */,
-				09099861A971BA5348047EAB /* PrivacyInfo.xcprivacy */,
+				6502DAD0CE22CF9EB83888B0 /* PrivacyInfo.xcprivacy */,
 			);
 			name = Rout;
 			sourceTree = "<group>";
@@ -62,17 +62,27 @@
 			isa = PBXGroup;
 			children = (
 				ED297162215061F000B7C4FE /* JavaScriptCore.framework */,
-				9D0F4D6FF02C841DDFCBFC8E /* libPods-Rout.a */,
+				7B4B2ABBC89F49D211F6200C /* libPods-Rout.a */,
 			);
 			name = Frameworks;
 			sourceTree = "<group>";
 		};
-		701FDB3619B321B5A837CD39 /* ExpoModulesProviders */ = {
+		4E6E56AA411DEF43C946EA5C /* ExpoModulesProviders */ = {
 			isa = PBXGroup;
 			children = (
-				F0E043420AFFB40604DB490E /* Rout */,
+				FB95038E39E521EA78328E55 /* Rout */,
 			);
 			name = ExpoModulesProviders;
+			sourceTree = "<group>";
+		};
+		69623F697143C0FB6CE56491 /* Pods */ = {
+			isa = PBXGroup;
+			children = (
+				26A9AF35FACC5E88D17548BC /* Pods-Rout.debug.xcconfig */,
+				557BB92CCE2FF6C256C474FF /* Pods-Rout.release.xcconfig */,
+			);
+			name = Pods;
+			path = Pods;
 			sourceTree = "<group>";
 		};
 		832341AE1AAA6A7D00B99B32 /* Libraries */ = {
@@ -89,8 +99,8 @@
 				832341AE1AAA6A7D00B99B32 /* Libraries */,
 				83CBBA001A601CBA00E9B192 /* Products */,
 				2D16E6871FA4F8E400B85C8A /* Frameworks */,
-				E00E7237B7FC6D51B21DBB63 /* Pods */,
-				701FDB3619B321B5A837CD39 /* ExpoModulesProviders */,
+				69623F697143C0FB6CE56491 /* Pods */,
+				4E6E56AA411DEF43C946EA5C /* ExpoModulesProviders */,
 			);
 			indentWidth = 2;
 			sourceTree = "<group>";
@@ -114,20 +124,10 @@
 			path = Rout/Supporting;
 			sourceTree = "<group>";
 		};
-		E00E7237B7FC6D51B21DBB63 /* Pods */ = {
+		FB95038E39E521EA78328E55 /* Rout */ = {
 			isa = PBXGroup;
 			children = (
-				DD8F7401DE7324BD3092C415 /* Pods-Rout.debug.xcconfig */,
-				C7EFAD9818EEB5AF283E7E88 /* Pods-Rout.release.xcconfig */,
-			);
-			name = Pods;
-			path = Pods;
-			sourceTree = "<group>";
-		};
-		F0E043420AFFB40604DB490E /* Rout */ = {
-			isa = PBXGroup;
-			children = (
-				F3BE73C9A848C02555838934 /* ExpoModulesProvider.swift */,
+				A3C42958B00A2E56143CFD8B /* ExpoModulesProvider.swift */,
 			);
 			name = Rout;
 			sourceTree = "<group>";
@@ -140,13 +140,13 @@
 			buildConfigurationList = 13B07F931A680F5B00A75B9A /* Build configuration list for PBXNativeTarget "Rout" */;
 			buildPhases = (
 				08A4A3CD28434E44B6B9DE2E /* [CP] Check Pods Manifest.lock */,
-				A8F97FD22039A4B110649934 /* [Expo] Configure project */,
+				5CC40D78B18451859916D45D /* [Expo] Configure project */,
 				13B07F871A680F5B00A75B9A /* Sources */,
 				13B07F8C1A680F5B00A75B9A /* Frameworks */,
 				13B07F8E1A680F5B00A75B9A /* Resources */,
 				00DD1BFF1BD5951E006B06BC /* Bundle React Native code and images */,
 				800E24972A6A228C8D4807E9 /* [CP] Copy Pods Resources */,
-				11E71A827BE734195902D4E9 /* [CP] Embed Pods Frameworks */,
+				FFEA5EB6773AAFA99B0DFB36 /* [CP] Embed Pods Frameworks */,
 			);
 			buildRules = (
 			);
@@ -167,8 +167,6 @@
 				TargetAttributes = {
 					13B07F861A680F5B00A75B9A = {
 						LastSwiftMigration = 1250;
-						DevelopmentTeam = "376Q3D4WTX";
-						ProvisioningStyle = Automatic;
 					};
 				};
 			};
@@ -198,7 +196,7 @@
 				BB2F792D24A3F905000567C9 /* Expo.plist in Resources */,
 				13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */,
 				3E461D99554A48A4959DE609 /* SplashScreen.storyboard in Resources */,
-				C8E9B2FB953E979B9F831DF4 /* PrivacyInfo.xcprivacy in Resources */,
+				E1E7BBA813F0E02B197C9A7B /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -242,23 +240,24 @@
 			shellScript = "diff \"${PODS_PODFILE_DIR_PATH}/Podfile.lock\" \"${PODS_ROOT}/Manifest.lock\" > /dev/null\nif [ $? != 0 ] ; then\n    # print error to STDERR\n    echo \"error: The sandbox is not in sync with the Podfile.lock. Run 'pod install' or update your CocoaPods installation.\" >&2\n    exit 1\nfi\n# This output is used by Xcode 'outputs' to avoid re-running this script phase.\necho \"SUCCESS\" > \"${SCRIPT_OUTPUT_FILE_0}\"\n";
 			showEnvVarsInLog = 0;
 		};
-		11E71A827BE734195902D4E9 /* [CP] Embed Pods Frameworks */ = {
+		5CC40D78B18451859916D45D /* [Expo] Configure project */ = {
 			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
 			files = (
 			);
-			inputPaths = (
-				"${PODS_ROOT}/Target Support Files/Pods-Rout/Pods-Rout-frameworks.sh",
-				"${PODS_XCFRAMEWORKS_BUILD_DIR}/hermes-engine/Pre-built/hermes.framework/hermes",
+			inputFileListPaths = (
 			);
-			name = "[CP] Embed Pods Frameworks";
+			inputPaths = (
+			);
+			name = "[Expo] Configure project";
+			outputFileListPaths = (
+			);
 			outputPaths = (
-				"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/hermes.framework",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "\"${PODS_ROOT}/Target Support Files/Pods-Rout/Pods-Rout-frameworks.sh\"\n";
-			showEnvVarsInLog = 0;
+			shellScript = "# This script configures Expo modules and generates the modules provider file.\nbash -l -c \"./Pods/Target\\ Support\\ Files/Pods-Rout/expo-configure-project.sh\"\n";
 		};
 		800E24972A6A228C8D4807E9 /* [CP] Copy Pods Resources */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -320,24 +319,23 @@
 			shellScript = "\"${PODS_ROOT}/Target Support Files/Pods-Rout/Pods-Rout-resources.sh\"\n";
 			showEnvVarsInLog = 0;
 		};
-		A8F97FD22039A4B110649934 /* [Expo] Configure project */ = {
+		FFEA5EB6773AAFA99B0DFB36 /* [CP] Embed Pods Frameworks */ = {
 			isa = PBXShellScriptBuildPhase;
-			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
 			files = (
 			);
-			inputFileListPaths = (
-			);
 			inputPaths = (
+				"${PODS_ROOT}/Target Support Files/Pods-Rout/Pods-Rout-frameworks.sh",
+				"${PODS_XCFRAMEWORKS_BUILD_DIR}/hermes-engine/Pre-built/hermes.framework/hermes",
 			);
-			name = "[Expo] Configure project";
-			outputFileListPaths = (
-			);
+			name = "[CP] Embed Pods Frameworks";
 			outputPaths = (
+				"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/hermes.framework",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "# This script configures Expo modules and generates the modules provider file.\nbash -l -c \"./Pods/Target\\ Support\\ Files/Pods-Rout/expo-configure-project.sh\"\n";
+			shellScript = "\"${PODS_ROOT}/Target Support Files/Pods-Rout/Pods-Rout-frameworks.sh\"\n";
+			showEnvVarsInLog = 0;
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -347,7 +345,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				F11748422D0307B40044C1D9 /* AppDelegate.swift in Sources */,
-				DEB492134B124822768085B0 /* ExpoModulesProvider.swift in Sources */,
+				34E3EDFE733E1941747C2491 /* ExpoModulesProvider.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -356,7 +354,7 @@
 /* Begin XCBuildConfiguration section */
 		13B07F941A680F5B00A75B9A /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = DD8F7401DE7324BD3092C415 /* Pods-Rout.debug.xcconfig */;
+			baseConfigurationReference = 26A9AF35FACC5E88D17548BC /* Pods-Rout.debug.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
@@ -380,22 +378,19 @@
 					"-lc++",
 				);
 				OTHER_SWIFT_FLAGS = "$(inherited) -D EXPO_CONFIGURATION_DEBUG";
-				PRODUCT_BUNDLE_IDENTIFIER = com.fifty.rout.dev;
+				PRODUCT_BUNDLE_IDENTIFIER = com.fifty.rout;
 				PRODUCT_NAME = Rout;
 				SWIFT_OBJC_BRIDGING_HEADER = "Rout/Rout-Bridging-Header.h";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
 				VERSIONING_SYSTEM = "apple-generic";
-				DEVELOPMENT_TEAM = "376Q3D4WTX";
-				CODE_SIGN_IDENTITY = "Apple Development";
-				CODE_SIGN_STYLE = Automatic;
 			};
 			name = Debug;
 		};
 		13B07F951A680F5B00A75B9A /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = C7EFAD9818EEB5AF283E7E88 /* Pods-Rout.release.xcconfig */;
+			baseConfigurationReference = 557BB92CCE2FF6C256C474FF /* Pods-Rout.release.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
@@ -414,15 +409,12 @@
 					"-lc++",
 				);
 				OTHER_SWIFT_FLAGS = "$(inherited) -D EXPO_CONFIGURATION_RELEASE";
-				PRODUCT_BUNDLE_IDENTIFIER = com.fifty.rout.dev;
+				PRODUCT_BUNDLE_IDENTIFIER = com.fifty.rout;
 				PRODUCT_NAME = Rout;
 				SWIFT_OBJC_BRIDGING_HEADER = "Rout/Rout-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
 				VERSIONING_SYSTEM = "apple-generic";
-				DEVELOPMENT_TEAM = "376Q3D4WTX";
-				CODE_SIGN_IDENTITY = "Apple Development";
-				CODE_SIGN_STYLE = Automatic;
 			};
 			name = Release;
 		};
