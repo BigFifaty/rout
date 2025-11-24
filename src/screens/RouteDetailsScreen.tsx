@@ -19,6 +19,7 @@ import {
   Modal,
   useColorScheme,
   ActivityIndicator,
+  Image,
 } from "react-native";
 import MapView, { Marker, Polyline, PROVIDER_DEFAULT } from "react-native-maps";
 import * as Location from "expo-location";
@@ -1058,7 +1059,7 @@ export default function RouteDetailsScreen() {
                     return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
                   };
 
-                  const startColor = "#6B9BD4"; // Blue
+                  const startColor = "#1460AA"; // Highly saturated blue, 8% brighter (matches progress ring)
                   const endColor = "#40E0D0"; // Turquoise green
                   const totalSegments = mapMarkers.length - 1;
 
@@ -1283,6 +1284,11 @@ export default function RouteDetailsScreen() {
                     borderWidth: 2.75, // Increased by 2px from 0.75
                     borderColor: "#6B9BD4",
                     backgroundColor: "#1A1A1A", // Dark grey background
+                    shadowColor: "#6B9BD4", // Blue glow
+                    shadowOffset: { width: 0, height: 0 },
+                    shadowOpacity: 0.35, // Reduced by 30% (0.5 * 0.7 = 0.35)
+                    shadowRadius: 20,
+                    elevation: 10,
                   }}
                   accessibilityLabel="Long press to start route and complete"
                   accessibilityHint="Hold for 800 milliseconds to start navigation and save route to history"
@@ -1294,7 +1300,7 @@ export default function RouteDetailsScreen() {
                       cx={64}
                       cy={64}
                       r={58}
-                      stroke="#6B9BD4"
+                      stroke="#1460AA" // Highly saturated blue, 8% brighter
                       strokeWidth={4}
                       fill="none"
                       strokeDasharray={2 * Math.PI * 58}
@@ -1303,6 +1309,7 @@ export default function RouteDetailsScreen() {
                         outputRange: [2 * Math.PI * 58, 0],
                       })}
                       strokeLinecap="round"
+                      strokeOpacity={1.0}
                       transform={`rotate(-90 64 64)`}
                     />
                   </Svg>
@@ -1312,11 +1319,18 @@ export default function RouteDetailsScreen() {
                     className="items-center justify-center"
                     style={{ transform: [{ scale: iconScale }] }}
                   >
-                    <Ionicons name="navigate-circle" size={60} color="#6D727B" />
+                    <Image
+                      source={require("../../assets/maps-arrow2.png")}
+                      style={{
+                        width: 45, // Scaled down 25% (60 * 0.75 = 45)
+                        height: 45, // Scaled down 25% (60 * 0.75 = 45)
+                      }}
+                      resizeMode="contain"
+                    />
                   </Animated.View>
                 </Pressable>
                 <Text className="text-[#9CA3AF] text-xs text-center mt-3 px-8">
-                  Hold to start navigation
+                  Hold to start route
                 </Text>
               </View>
             </View>

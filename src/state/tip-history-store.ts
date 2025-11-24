@@ -76,6 +76,7 @@ interface TipHistoryState {
   getTipsByHour: () => { hour: string; avgTip: number; count: number }[];
   getTopRepeatCustomers: (limit: number) => LeaderboardEntry[];
   getTodayTipsTotal: () => number; // Total tips added today (after 3am)
+  getYesterdayTipsTotal: () => number; // Total tips added yesterday (after 3am)
   getThisWeekTipsByDay: () => { day: string; total: number; count: number }[]; // Tips by day for current week (Monday 3am to Sunday)
   getRecentWeeksTips: () => { week: string; total: number; count: number }[]; // Tips total for last 7 weeks
 }
@@ -880,6 +881,39 @@ export const useTipHistoryStore = create<TipHistoryState>()(
           // Group by orderKey to get unique visits
           const groupedByOrderKey = new Map<string, TipHistoryEntry>();
           for (const entry of todayEntries) {
+            const key = entry.orderKey || `legacy-${entry.timestamp}`;
+            const existing = groupedByOrderKey.get(key);
+            if (!existing || entry.timestamp > existing.timestamp) {
+              groupedByOrderKey.set(key, entry);
+            }
+          }
+          
+          const uniqueVisits = Array.from(groupedByOrderKey.values());
+          return uniqueVisits.reduce((acc, entry) => acc + entry.tip, 0);
+        },
+
+        getYesterdayTipsTotal: () => {
+          const entries = migrateEntries(get().entries);
+          const now = new Date();
+          // Get start of today at 3am
+          const startOfToday = new Date(now);
+          startOfToday.setHours(3, 0, 0, 0);
+          // If current time is before 3am, use yesterday's 3am
+          if (now.getHours() < 3) {
+            startOfToday.setDate(startOfToday.getDate() - 1);
+          }
+          
+          // Get start of yesterday (24 hours before start of today)
+          const startOfYesterday = new Date(startOfToday);
+          startOfYesterday.setDate(startOfYesterday.getDate() - 1);
+          
+          const yesterdayEntries = entries.filter(
+            (entry) => entry.timestamp >= startOfYesterday.getTime() && entry.timestamp < startOfToday.getTime()
+          );
+          
+          // Group by orderKey to get unique visits
+          const groupedByOrderKey = new Map<string, TipHistoryEntry>();
+          for (const entry of yesterdayEntries) {
             const key = entry.orderKey || `legacy-${entry.timestamp}`;
             const existing = groupedByOrderKey.get(key);
             if (!existing || entry.timestamp > existing.timestamp) {

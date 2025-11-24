@@ -195,6 +195,25 @@ export default function HistoryScreen() {
   const bottomSheetRef = useRef<BottomSheetModal>(null);
   const scrollViewRef = useRef<ScrollView>(null);
   const [tipAmount, setTipAmount] = useState("");
+
+  // Handle tip input with 2 decimal place limit
+  const handleTipAmountChange = (text: string) => {
+    // Remove any non-numeric characters except decimal point
+    let cleaned = text.replace(/[^0-9.]/g, '');
+    
+    // Only allow one decimal point
+    const parts = cleaned.split('.');
+    if (parts.length > 2) {
+      cleaned = parts[0] + '.' + parts.slice(1).join('');
+    }
+    
+    // Limit to 2 decimal places
+    if (parts.length === 2 && parts[1].length > 2) {
+      cleaned = parts[0] + '.' + parts[1].substring(0, 2);
+    }
+    
+    setTipAmount(cleaned);
+  };
   const [customerName, setCustomerName] = useState("");
   const [apartmentNumber, setApartmentNumber] = useState("");
   const [gateCode, setGateCode] = useState("");
@@ -1420,19 +1439,18 @@ export default function HistoryScreen() {
                                   const avgTip = stats?.avgTip !== null && stats?.avgTip !== undefined ? stats.avgTip : null;
                                   
                                   return (
-                                    <View className="flex-row items-center mt-2" style={{ opacity: 0.7 }}>
+                                    <View className="flex-row items-center mt-2">
                                       {/* DUE chip for cash orders - appears first, before Avg tip */}
                                       {hasTotal && addr.isCash && (
                                         <>
                                           <View 
                                             className="rounded px-1 py-0.5 mr-2"
                                             style={{ 
-                                              backgroundColor: '#1F2937', // Dark grey background
-                                              opacity: 1 // Full brightness, override parent opacity
+                                              backgroundColor: '#FF6B35', // Orange background
                                             }}
                                           >
                                             <Text style={{ fontSize: 11, fontWeight: '700' }}>
-                                              <Text style={{ fontWeight: '900', color: '#FFFFFF' }}>DUE:</Text> <Text style={{ color: '#FF6B35' }}>{formatMoney(addr.total)}</Text>
+                                              <Text style={{ fontWeight: '900', color: '#FFFFFF' }}>DUE:</Text> <Text style={{ color: '#FFFFFF' }}>{formatMoney(addr.total)}</Text>
                                             </Text>
                                           </View>
                                           {hasStats && <Text className="text-[#9CA3AF] text-xs mr-1">•</Text>}
@@ -1472,7 +1490,7 @@ export default function HistoryScreen() {
                                       </Text>
                                       {hasGateCode && (
                                         // Show gate code chip inline after the text (from vault OR address instructions)
-                                        <View style={{ backgroundColor: '#90B4DF', borderRadius: 4, paddingHorizontal: 4, paddingVertical: 2, marginLeft: 4, opacity: 1 }}>
+                                        <View style={{ backgroundColor: '#90B4DF', borderRadius: 4, paddingHorizontal: 4, paddingVertical: 2, marginLeft: 4 }}>
                                           <Text style={{ color: '#0F1112', fontSize: 11, fontWeight: '900' }}>
                                             {gateCodeToShow}
                                           </Text>
@@ -1770,7 +1788,7 @@ export default function HistoryScreen() {
                         <AnimatedTextInput
                           ref={tipInputRef}
                           value={tipAmount}
-                          onChangeText={setTipAmount}
+                          onChangeText={handleTipAmountChange}
                           placeholder="0.00"
                           placeholderTextColor="#7A7F8A"
                           keyboardAppearance={colorScheme === "dark" ? "dark" : "light"}

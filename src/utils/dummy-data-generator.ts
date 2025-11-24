@@ -56,6 +56,9 @@ const randomInt = (min: number, max: number): number => Math.floor(Math.random()
 // Helper to get random float in range
 const randomFloat = (min: number, max: number): number => Math.random() * (max - min) + min;
 
+// Helper to round to exactly 2 decimal places (for tip amounts)
+const roundToTwoDecimals = (value: number): number => Math.round(value * 100) / 100;
+
 // Helper to generate a dummy phone number (non-existent but valid format)
 const generateDummyPhoneNumber = (): string => {
   // Use 555-XXXX format (commonly used for fake/non-existent numbers)
@@ -177,9 +180,9 @@ export const generateDummyRoutes = (count: number = 12): RouteHistory[] => {
         gateCode: randomInt(1, 10) > 7 ? `#${randomInt(1000, 9999)}` : undefined,
         orderNumber: orderNum,
         customerName: randomElement(["John", "Sarah", "Mike", "Emily", "David", "Lisa", "Chris", "Amy"]),
-        tipAmount: randomFloat(2, 15),
+        tipAmount: roundToTwoDecimals(randomFloat(2, 15)),
         isCash: isCashOrder,
-        total: isCashOrder ? randomFloat(15, 45) : undefined, // Cash orders need total for "DUE" display
+        total: isCashOrder ? roundToTwoDecimals(randomFloat(15, 45)) : undefined, // Cash orders need total for "DUE" display
         isCompleted: true,
       });
     }
@@ -239,9 +242,9 @@ export const generateDummyRoute = async (): Promise<Route> => {
         gateCode: randomInt(1, 10) > 7 ? `#${randomInt(1000, 9999)}` : undefined,
         orderNumber: orderNum,
         customerName: randomElement(["John", "Sarah", "Mike", "Emily", "David", "Lisa", "Chris", "Amy"]),
-        tipAmount: randomFloat(2, 15),
+        tipAmount: roundToTwoDecimals(randomFloat(2, 15)),
         isCash: isCashOrder,
-        total: isCashOrder ? randomFloat(15, 45) : undefined, // Cash orders need total for "DUE" display
+        total: isCashOrder ? roundToTwoDecimals(randomFloat(15, 45)) : undefined, // Cash orders need total for "DUE" display
         isCompleted: false,
       });
     }
