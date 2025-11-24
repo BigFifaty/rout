@@ -747,18 +747,15 @@ export default function VaultScreen() {
                     {/* Gate Codes Section */}
                     {hasCodes && (
                       <View className="mb-2">
-                        <Text className="text-[#9CA3AF] text-xs font-medium mb-1.5">
-                          Gate code{entry.gateCodes.length > 1 ? "s" : ""}:
-                        </Text>
                         <View className="flex-row flex-wrap items-center">
                           {entry.gateCodes.map((code, idx) => (
                             <Pressable
                               key={idx}
                               onPress={(e) => handleCopyCode(code, e)}
                               className="mr-2 mb-1 active:opacity-80"
-                              style={{ backgroundColor: '#6B9BD4', borderRadius: 4, paddingHorizontal: 3.5, paddingVertical: 4 }}
+                              style={{ backgroundColor: '#90B4DF', borderRadius: 4, paddingHorizontal: 4, paddingVertical: 2 }}
                             >
-                              <Text className="text-sm" style={{ fontWeight: '900', color: '#1A1A1A' }}>
+                              <Text style={{ fontSize: 11, fontWeight: '900', color: '#0F1112' }}>
                                 {code}
                               </Text>
                             </Pressable>
@@ -770,7 +767,7 @@ export default function VaultScreen() {
                     {/* Notes Preview */}
                     {hasNotes && (
                       <View className="flex-1 mr-2">
-                        <Text className="text-[#9CA3AF] text-xs font-medium mb-1">
+                        <Text className="text-[#9CA3AF] text-xs font-medium" style={{ marginBottom: 2.8 }}>
                           Notes:
                         </Text>
                         <Text

@@ -90,8 +90,6 @@ export default function HomeScreen() {
   // Background gradient animation for upload button (separate from border)
   const bgGradientAnim = useRef(new Animated.Value(0)).current;
 
-  // Upload icon glow pulse animation
-  const iconGlowPulse = useRef(new Animated.Value(0)).current;
 
   // Hero button press scale animation
   const heroButtonScale = useRef(new Animated.Value(1.0)).current;
@@ -198,29 +196,7 @@ export default function HomeScreen() {
     return () => bgGradientAnimation.stop();
   }, [reduceMotionEnabled]);
 
-  // Start upload icon glow pulse animation
-  useEffect(() => {
-    if (reduceMotionEnabled) {
-      return; // Don't animate if Reduce Motion is enabled
-    }
-
-    const pulseAnimation = Animated.loop(
-      Animated.sequence([
-        Animated.timing(iconGlowPulse, {
-          toValue: 1,
-          duration: 2000, // 2 seconds to pulse up
-          useNativeDriver: true,
-        }),
-        Animated.timing(iconGlowPulse, {
-          toValue: 0,
-          duration: 2000, // 2 seconds to pulse down
-          useNativeDriver: true,
-        }),
-      ])
-    );
-    pulseAnimation.start();
-    return () => pulseAnimation.stop();
-  }, [reduceMotionEnabled]);
+  // Pulse animation removed - keeping static glow only
 
   // Check for Reduce Motion accessibility setting
   useEffect(() => {
@@ -2016,25 +1992,13 @@ export default function HomeScreen() {
                             opacity: iconOpacity, // Fade-in animation
                             transform: [
                               {
-                                scale: iconGlowPulse.interpolate({
-                                  inputRange: [0, 1],
-                                  outputRange: reduceMotionEnabled ? [1, 1] : [1, 1.025], // Subtle scale pulse (50% reduced)
-                                }),
-                              },
-                              {
                                 translateY: iconTranslateY, // Slide up from bottom
                               },
                             ],
                             shadowColor: "#6B9BD4",
                             shadowOffset: { width: 0, height: 0 },
-                            shadowOpacity: iconGlowPulse.interpolate({
-                              inputRange: [0, 1],
-                              outputRange: reduceMotionEnabled ? [0.39, 0.39] : [0.325, 0.455], // Pulse opacity increased by 30%
-                            }),
-                            shadowRadius: iconGlowPulse.interpolate({
-                              inputRange: [0, 1],
-                              outputRange: reduceMotionEnabled ? [20, 20] : [17.5, 22.5], // Pulse radius from 17.5 to 22.5 (50% reduced)
-                            }),
+                            shadowOpacity: 0.39, // Static glow opacity
+                            shadowRadius: 20, // Static glow radius
                             elevation: 10,
                           }}
                         >
