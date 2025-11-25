@@ -965,10 +965,11 @@ export default function SettingsScreen() {
         )}
 
         {/* Developer Options Section */}
-        <View className="mb-6">
-          <Text className="text-[#9CA3AF] font-bold mb-3 uppercase tracking-wide" style={{ fontSize: 15 }}>
-            Developer Options
-          </Text>
+        {__DEV__ && (
+          <View className="mb-6">
+            <Text className="text-[#9CA3AF] font-bold mb-3 uppercase tracking-wide" style={{ fontSize: 15 }}>
+              Developer Options
+            </Text>
 
             <View className="bg-white/5 rounded-md p-4 mb-3">
               <View className="flex-row items-center justify-between mb-4">
@@ -1036,6 +1037,7 @@ export default function SettingsScreen() {
               </Pressable>
             </View>
           </View>
+        )}
 
         {/* App Info */}
         <View className="items-center py-8">
