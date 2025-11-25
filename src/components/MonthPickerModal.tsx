@@ -14,6 +14,9 @@ import { BlurView } from "expo-blur";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useDeliveryStore } from "../state/delivery-store";
+import { useSettingsStore } from "../state/settings-store";
+import { canExportMonth } from "../utils/pro-gating";
+import ProPaywallModal from "./ProPaywallModal";
 
 const { height: SCREEN_HEIGHT } = Dimensions.get("window");
 
@@ -37,6 +40,8 @@ export default function MonthPickerModal({
   const insets = useSafeAreaInsets();
   const [availableMonths, setAvailableMonths] = useState<MonthOption[]>([]);
   const [showCustomPicker, setShowCustomPicker] = useState(false);
+  const [showPaywall, setShowPaywall] = useState(false);
+  const { isProUser, forceProDevMode } = useSettingsStore();
   
   // Animation values
   const backdropOpacity = useRef(new Animated.Value(0)).current;
@@ -170,6 +175,16 @@ export default function MonthPickerModal({
   };
 
   const handleSelectMonth = (year: number, month: number) => {
+    // Check if user can export this month
+    const { canExport, reason } = canExportMonth(year, month);
+    
+    if (!canExport) {
+      // Show paywall instead
+      setShowPaywall(true);
+      return;
+    }
+
+    // Allow export
     onSelectMonth(year, month);
     onClose();
   };
@@ -311,6 +326,12 @@ export default function MonthPickerModal({
               </>
             )}
         </Animated.View>
+
+        {/* Paywall Modal */}
+        <ProPaywallModal
+          visible={showPaywall}
+          onClose={() => setShowPaywall(false)}
+        />
       </View>
     </Modal>
   );

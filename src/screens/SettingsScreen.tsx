@@ -1,6 +1,6 @@
 import { requestLocationPermissions } from "../utils/permissions-helper";
 import React, { useState, useRef, useEffect } from "react";
-import { View, Text, Pressable, ScrollView, Switch, Alert, ActivityIndicator, Animated, LayoutAnimation, UIManager, Platform, PanResponder, Dimensions, Linking, TextInput, useColorScheme } from "react-native";
+import { View, Text, Pressable, ScrollView, Switch, Alert, ActivityIndicator, Animated, LayoutAnimation, UIManager, Platform, PanResponder, Dimensions, Linking, TextInput, useColorScheme, Image } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSettingsStore } from "../state/settings-store";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -22,6 +22,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { checkAllPermissions, openDeviceSettings } from "../utils/permissions-helper";
 import AlwaysLocationPrompt from "../components/AlwaysLocationPrompt";
 import MonthPickerModal from "../components/MonthPickerModal";
+import ProPaywallModal from "../components/ProPaywallModal";
 import * as Notifications from "expo-notifications";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
@@ -58,6 +59,11 @@ export default function SettingsScreen() {
     setDummyRouteOnOCR,
     setShowTips,
     setTrackMileage,
+    isProUser,
+    forceProDevMode,
+    setProUser,
+    setForceProDevMode,
+    resetFreeDailyUsage,
   } = useSettingsStore();
 
   const { debugEnabled, setDebugEnabled, setLastError, lastError } =
@@ -68,6 +74,9 @@ export default function SettingsScreen() {
   const chevronRotation = useRef(new Animated.Value(0)).current;
   const [showAlwaysLocationPrompt, setShowAlwaysLocationPrompt] = useState(false);
   const [showMonthPicker, setShowMonthPicker] = useState(false);
+  const [showPaywall, setShowPaywall] = useState(false);
+  const [showDevOptions, setShowDevOptions] = useState(false);
+  const [versionTapCount, setVersionTapCount] = useState(0);
   const [permissionStatus, setPermissionStatus] = useState({
     location: { granted: false, hasAlways: false },
     notifications: { granted: false },
@@ -708,6 +717,42 @@ export default function SettingsScreen() {
           </Pressable>
         </View>
 
+        {/* ROUT Pro Section */}
+        <View className="mb-6">
+          <Text className="text-[#9CA3AF] font-bold mb-3 uppercase tracking-wide" style={{ fontSize: 15 }}>
+            ROUT Pro
+          </Text>
+
+          <Pressable
+            onPress={async () => {
+              await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              setShowPaywall(true);
+            }}
+            className="bg-white/5 rounded-md p-4 mb-3 active:opacity-70"
+          >
+            <View className="flex-row items-center">
+              <View className="bg-[#6B9BD4]/20 w-10 h-10 rounded-full items-center justify-center mr-3">
+                <Ionicons name="star" size={20} color="#6B9BD4" />
+              </View>
+              <View className="flex-1">
+                <View className="flex-row items-center mb-1">
+                  <Text className="text-white text-base font-bold">
+                    ROUT Pro
+                  </Text>
+                  {isProUser && (
+                    <View className="ml-2 bg-[#6B9BD4] px-2 py-0.5 rounded-full">
+                      <Text className="text-[#0F1112] text-xs font-bold">ACTIVE</Text>
+                    </View>
+                  )}
+                </View>
+                <Text className="text-[#9CA3AF] text-sm leading-relaxed">
+                  Unlimited routes + all features
+                </Text>
+              </View>
+            </View>
+          </Pressable>
+        </View>
+
         {/* Mileage Export Section */}
         <View className="mb-6">
           <Text className="text-[#9CA3AF] font-bold mb-3 uppercase tracking-wide" style={{ fontSize: 15 }}>
@@ -919,16 +964,105 @@ export default function SettingsScreen() {
           </View>
         )}
 
+        {/* Developer Options Section */}
+        <View className="mb-6">
+          <Text className="text-[#9CA3AF] font-bold mb-3 uppercase tracking-wide" style={{ fontSize: 15 }}>
+            Developer Options
+          </Text>
+
+            <View className="bg-white/5 rounded-md p-4 mb-3">
+              <View className="flex-row items-center justify-between mb-4">
+                <View className="flex-1">
+                  <Text className="text-white text-base font-bold mb-1">
+                    Force Pro Mode
+                  </Text>
+                  <Text className="text-[#9CA3AF] text-sm">
+                    Treat user as Pro (updates isProUser)
+                  </Text>
+                </View>
+                <Switch
+                  value={isProUser}
+                  onValueChange={(value) => {
+                    setProUser(value);
+                  }}
+                  trackColor={{ false: "#374151", true: "#6B9BD4" }}
+                  thumbColor={isProUser ? "#FFFFFF" : "#9CA3AF"}
+                />
+              </View>
+
+              <View className="flex-row items-center justify-between mb-4">
+                <View className="flex-1">
+                  <Text className="text-white text-base font-bold mb-1">
+                    Enable Pro Mode (Dev Only)
+                  </Text>
+                  <Text className="text-[#9CA3AF] text-sm">
+                    Override Pro restrictions for testing
+                  </Text>
+                </View>
+                <Switch
+                  value={forceProDevMode}
+                  onValueChange={(value) => {
+                    setForceProDevMode(value);
+                    setProUser(value); // Also set isProUser when dev mode is toggled
+                  }}
+                  trackColor={{ false: "#374151", true: "#6B9BD4" }}
+                  thumbColor={forceProDevMode ? "#FFFFFF" : "#9CA3AF"}
+                />
+              </View>
+
+              <Pressable
+                onPress={async () => {
+                  await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  resetFreeDailyUsage();
+                  Alert.alert("Success", "Free usage counter reset.");
+                }}
+                className="bg-white/5 rounded-md p-3 mb-3 active:opacity-70"
+              >
+                <Text className="text-white text-base font-bold text-center">
+                  Reset Free Usage Counter
+                </Text>
+              </Pressable>
+
+              <Pressable
+                onPress={async () => {
+                  await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  setShowPaywall(true);
+                }}
+                className="bg-white/5 rounded-md p-3 active:opacity-70"
+              >
+                <Text className="text-white text-base font-bold text-center">
+                  Show Paywall
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+
         {/* App Info */}
         <View className="items-center py-8">
           <View className="bg-[#6B9BD4] w-16 h-16 rounded-xl items-center justify-center mb-3">
-            <Ionicons name="map" size={32} color="#0F1112" />
+            <Image
+              source={require("../../assets/rout-logo-blue-png.png")}
+              style={{ width: 40, height: 40, tintColor: "#0F1112" }}
+              resizeMode="contain"
+            />
           </View>
           <Text className="text-white text-lg font-bold mb-1">Rout</Text>
           <Text className="text-[#9CA3AF] text-sm mb-1">
             Your route, remembered
           </Text>
-          <Text className="text-[#9CA3AF]/60 text-xs">Version 2.2.0</Text>
+          <Pressable
+            onPress={() => {
+              const newCount = versionTapCount + 1;
+              setVersionTapCount(newCount);
+              if (newCount >= 5) {
+                setShowDevOptions(true);
+                setVersionTapCount(0);
+                Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+              }
+            }}
+          >
+            <Text className="text-[#9CA3AF]/60 text-xs">Version 2.2.0</Text>
+          </Pressable>
         </View>
 
         <View className="h-6" />
@@ -953,6 +1087,11 @@ export default function SettingsScreen() {
               Alert.alert("Error", "Failed to export mileage. Please try again.");
             }
           }}
+        />
+
+        <ProPaywallModal
+          visible={showPaywall}
+          onClose={() => setShowPaywall(false)}
         />
       </Animated.View>
     </SafeAreaView>

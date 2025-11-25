@@ -26,6 +26,9 @@ import * as Clipboard from "expo-clipboard";
 import { Swipeable, GestureHandlerRootView } from "react-native-gesture-handler";
 import * as Haptics from "expo-haptics";
 import { useNavigation, useRoute, useFocusEffect } from "@react-navigation/native";
+import { canAddVaultEntry } from "../utils/pro-gating";
+import ProPaywallModal from "../components/ProPaywallModal";
+import { useSettingsStore } from "../state/settings-store";
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 
@@ -37,12 +40,15 @@ export default function VaultScreen() {
   const { entries, addEntry, updateEntry, deleteEntry, searchEntries, filterEntries } =
     useVaultStore();
   const { getTipStats } = useTipHistoryStore();
+  const { isProUser, forceProDevMode } = useSettingsStore();
+  const isPro = isProUser || forceProDevMode;
   const [searchQuery, setSearchQuery] = useState("");
   const [activeFilter, setActiveFilter] = useState<VaultFilter>("all");
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingEntry, setEditingEntry] = useState<VaultEntry | null>(null);
   const [viewingPhoto, setViewingPhoto] = useState<string | null>(null);
   const [showStatsModal, setShowStatsModal] = useState(false);
+  const [showPaywall, setShowPaywall] = useState(false);
 
   // Toast state for delete confirmation
   const [toastVisible, setToastVisible] = useState(false);
@@ -166,8 +172,21 @@ export default function VaultScreen() {
     return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
   });
 
+  // For free users, limit to first 3 entries (only when not searching/filtering)
+  const visibleEntries = isPro || searchQuery || activeFilter !== "all" 
+    ? sortedEntries 
+    : sortedEntries.slice(0, 3);
+  const hasMoreEntries = !isPro && !searchQuery && activeFilter === "all" && sortedEntries.length >= 3;
+
   const handleOpenAddModal = async () => {
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    
+    // Check if free user has reached limit
+    if (!isPro && entries.length >= 3) {
+      setShowPaywall(true);
+      return;
+    }
+    
     resetForm();
     setEditingEntry(null);
     setShowAddModal(true);
@@ -252,6 +271,7 @@ export default function VaultScreen() {
     const gateCodes = formGateCode.trim() ? [formGateCode.trim()] : [];
 
     if (editingEntry) {
+      // Editing existing entry - no gating needed
       updateEntry(editingEntry.id, {
         name: formName.trim(),
         address: formAddress.trim(),
@@ -261,6 +281,13 @@ export default function VaultScreen() {
         category: formCategory,
       });
     } else {
+      // Adding new entry - check vault limit
+      const canAdd = canAddVaultEntry(entries.length);
+      if (!canAdd.canAdd) {
+        setShowPaywall(true);
+        return;
+      }
+
       addEntry({
         name: formName.trim(),
         address: formAddress.trim(),
@@ -641,7 +668,7 @@ export default function VaultScreen() {
           ...(Platform.OS === "android" ? { flexGrow: 1 } : {}),
         }}
       >
-        {sortedEntries.length === 0 ? (
+        {visibleEntries.length === 0 && !hasMoreEntries ? (
           <View className="items-center justify-center py-20">
             <Ionicons name="folder-open-outline" size={64} color="#9CA3AF" />
             <Text className="text-[#9CA3AF] text-base mt-4 text-center">
@@ -660,7 +687,8 @@ export default function VaultScreen() {
             </Text>
           </View>
         ) : (
-          sortedEntries.map((entry) => {
+          <>
+            {visibleEntries.map((entry) => {
             const hasPhoto = !!entry.photoUri;
             const hasCodes = entry.gateCodes.length > 0;
             const hasNotes = !!entry.notes && entry.notes.trim().length > 0;
@@ -803,7 +831,39 @@ export default function VaultScreen() {
                 </Pressable>
             </Swipeable>
             );
-          })
+          })}
+          
+          {/* Locked card for free users with 3+ entries */}
+          {hasMoreEntries && (
+            <Pressable
+              onPress={() => setShowPaywall(true)}
+              className="rounded-md p-2 mb-0 active:opacity-70"
+            >
+              <View 
+                style={{ 
+                  backgroundColor: "#1A1B1D",
+                  borderRadius: 6,
+                  padding: 16,
+                  borderWidth: 1,
+                  borderColor: "#6B9BD4",
+                  borderStyle: "dashed",
+                }}
+              >
+                <View className="flex-row items-center justify-center">
+                  <Ionicons name="lock-closed" size={24} color="#6B9BD4" />
+                  <View className="ml-3 flex-1">
+                    <Text className="text-white text-lg font-bold mb-1">
+                      Upgrade to Pro
+                    </Text>
+                    <Text className="text-[#9CA3AF] text-sm">
+                      Free users can save up to 3 locations. Upgrade to Pro for unlimited vault entries.
+                    </Text>
+                  </View>
+                </View>
+              </View>
+            </Pressable>
+          )}
+          </>
         )}
         <View className="h-3" />
       </ScrollView>
@@ -1244,6 +1304,10 @@ export default function VaultScreen() {
           // Reset button scale when modal closes
           statsButtonScale.setValue(1.104);
         }} 
+      />
+      <ProPaywallModal
+        visible={showPaywall}
+        onClose={() => setShowPaywall(false)}
       />
     </GestureHandlerRootView>
   );

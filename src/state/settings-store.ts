@@ -18,6 +18,9 @@ interface SettingsState {
   dummyRouteOnOCR: boolean; // Developer tool: generate dummy route when tapping OCR button
   showTips: boolean; // Show/hide tips on OrdersScreen
   trackMileage: boolean; // Track mileage for routes and stops
+  isProUser: boolean; // Pro subscription status
+  lastFreeRouteDate: string | null; // ISO date of last free route used (YYYY-MM-DD)
+  forceProDevMode: boolean; // Developer override for Pro mode
 
   // Actions
   setProximityAlerts: (enabled: boolean) => void;
@@ -35,6 +38,10 @@ interface SettingsState {
   setDummyRouteOnOCR: (enabled: boolean) => void;
   setShowTips: (enabled: boolean) => void;
   setTrackMileage: (enabled: boolean) => void;
+  setProUser: (value: boolean) => void;
+  setForceProDevMode: (value: boolean) => void;
+  setLastFreeRouteDate: (dateString: string | null) => void;
+  resetFreeDailyUsage: () => void; // Sets lastFreeRouteDate = null
 }
 
 // Default store address (fallback if user hasn't set one)
@@ -58,6 +65,9 @@ export const useSettingsStore = create<SettingsState>()(
       dummyRouteOnOCR: false, // Dummy route on OCR disabled by default
       showTips: true, // Show tips by default
       trackMileage: true, // Track mileage by default
+      isProUser: false, // Free by default
+      lastFreeRouteDate: null, // No free route used yet
+      forceProDevMode: false, // Dev mode disabled by default
 
       setProximityAlerts: (enabled) => set({ proximityAlertsEnabled: enabled }),
       setBackgroundGeofencing: (enabled) => set({ backgroundGeofencingEnabled: enabled }),
@@ -74,6 +84,10 @@ export const useSettingsStore = create<SettingsState>()(
       setDummyRouteOnOCR: (enabled) => set({ dummyRouteOnOCR: enabled }),
       setShowTips: (enabled) => set({ showTips: enabled }),
       setTrackMileage: (enabled) => set({ trackMileage: enabled }),
+      setProUser: (value) => set({ isProUser: value }),
+      setForceProDevMode: (value) => set({ forceProDevMode: value }),
+      setLastFreeRouteDate: (dateString) => set({ lastFreeRouteDate: dateString }),
+      resetFreeDailyUsage: () => set({ lastFreeRouteDate: null }),
     }),
     {
       name: "rout-settings-storage",

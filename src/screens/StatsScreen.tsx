@@ -12,6 +12,7 @@ import { useNavigation } from "@react-navigation/native";
 import * as Haptics from "expo-haptics";
 import Svg, { Circle } from "react-native-svg";
 import { openSingleAddressInMaps } from "../utils/maps";
+import ProPaywallModal from "../components/ProPaywallModal";
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 
@@ -422,8 +423,10 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
   const backdropOpacity = React.useRef(new Animated.Value(0)).current;
   const { entries: vaultEntries } = useVaultStore();
   const { routeHistory } = useDeliveryStore();
-  const { trackMileage } = useSettingsStore();
+  const { trackMileage, isProUser, forceProDevMode } = useSettingsStore();
   const mileageDailyTotals = useMileageStore((state) => state.dailyTotals);
+  const [showPaywall, setShowPaywall] = React.useState(false);
+  const isPro = isProUser || forceProDevMode;
   const mileageWeeklyTotals = useMileageStore((state) => state.weeklyTotals);
   const {
     getTodayStats,
@@ -1003,62 +1006,92 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
         </View>
 
         {/* All-Time Stats */}
-        <View className="bg-white/5 rounded-md p-4 mb-6">
-          <Text className="text-[#6B9BD4] text-sm font-bold mb-3">All-Time Stats</Text>
-          <View className="flex-row justify-between mb-2">
-            <Text className="text-[#9CA3AF] text-sm">Median Tip</Text>
-            <Text className="text-white text-sm font-bold">
-              {medianTip !== null ? formatMoney(medianTip) : "N/A"}
-            </Text>
+        {isPro ? (
+          <View className="bg-white/5 rounded-md p-4 mb-6">
+            <Text className="text-[#6B9BD4] text-sm font-bold mb-3">All-Time Stats</Text>
+            <View className="flex-row justify-between mb-2">
+              <Text className="text-[#9CA3AF] text-sm">Median Tip</Text>
+              <Text className="text-white text-sm font-bold">
+                {medianTip !== null ? formatMoney(medianTip) : "N/A"}
+              </Text>
+            </View>
+            {cashCardStats && (
+              <>
+                <View className="flex-row justify-between mb-2">
+                  <Text className="text-[#9CA3AF] text-sm">Cash Avg</Text>
+                  <Text className="text-white text-sm font-bold">{formatMoney(cashCardStats.cash.avgTip)}</Text>
+                </View>
+                <View className="flex-row justify-between">
+                  <Text className="text-[#9CA3AF] text-sm">Card Avg</Text>
+                  <Text className="text-white text-sm font-bold">{formatMoney(cashCardStats.card.avgTip)}</Text>
+                </View>
+              </>
+            )}
           </View>
-          {cashCardStats && (
-            <>
-              <View className="flex-row justify-between mb-2">
-                <Text className="text-[#9CA3AF] text-sm">Cash Avg</Text>
-                <Text className="text-white text-sm font-bold">{formatMoney(cashCardStats.cash.avgTip)}</Text>
+        ) : (
+          <Pressable
+            onPress={() => setShowPaywall(true)}
+            className="bg-white/5 rounded-md p-4 mb-6 active:opacity-70"
+          >
+            <View className="flex-row items-center justify-between">
+              <View className="flex-1">
+                <Text className="text-[#6B9BD4] text-sm font-bold mb-1">All-Time Stats</Text>
+                <Text className="text-[#9CA3AF] text-xs">ROUT Pro Required</Text>
               </View>
-              <View className="flex-row justify-between">
-                <Text className="text-[#9CA3AF] text-sm">Card Avg</Text>
-                <Text className="text-white text-sm font-bold">{formatMoney(cashCardStats.card.avgTip)}</Text>
-              </View>
-            </>
-          )}
-        </View>
+              <Ionicons name="lock-closed" size={20} color="#6B9BD4" />
+            </View>
+          </Pressable>
+        )}
 
         {/* Building Leaderboard */}
-        {buildingLeaderboard.length > 0 && (
-          <View className="mb-6">
-            <Text className="text-[#6B9BD4] text-lg font-bold mb-2">Building Leaderboard</Text>
-            <Text className="text-[#9CA3AF] text-xs mb-3">Top buildings by average tip</Text>
-            <View className="bg-white/5 rounded-md overflow-hidden">
-              {buildingLeaderboard.map((entry, index) => {
-                const isTopThree = index < 3;
-                return (
-                  <Pressable
-                    key={entry.addrCore}
-                    onPress={() => handleLeaderboardPress(entry)}
-                    className="flex-row items-center justify-between p-4 border-b border-[#6B9BD4]/10 active:opacity-70"
-                    style={{ borderBottomWidth: index < buildingLeaderboard.length - 1 ? 1 : 0 }}
-                  >
-                    <View className="flex-1">
-                      <View className="flex-row items-center mb-1">
-                        <Text className="text-base font-semibold mr-2" style={{ 
-                          color: index === 0 ? "#FFD700" : index === 1 ? "#C0C0C0" : index === 2 ? "#CD7F32" : "#9CA3AF" 
-                        }}>
-                          {index + 1}
-                        </Text>
-                        <Text className="text-base font-medium flex-1" style={{ color: isTopThree ? "#FFFFFF" : "#9CA3AF" }} numberOfLines={1}>
-                          {getFilteredBuildingDisplayName(entry)}
-                        </Text>
+        {isPro ? (
+          buildingLeaderboard.length > 0 && (
+            <View className="mb-6">
+              <Text className="text-[#6B9BD4] text-lg font-bold mb-2">Building Leaderboard</Text>
+              <Text className="text-[#9CA3AF] text-xs mb-3">Top buildings by average tip</Text>
+              <View className="bg-white/5 rounded-md overflow-hidden">
+                {buildingLeaderboard.map((entry, index) => {
+                  const isTopThree = index < 3;
+                  return (
+                    <Pressable
+                      key={entry.addrCore}
+                      onPress={() => handleLeaderboardPress(entry)}
+                      className="flex-row items-center justify-between p-4 border-b border-[#6B9BD4]/10 active:opacity-70"
+                      style={{ borderBottomWidth: index < buildingLeaderboard.length - 1 ? 1 : 0 }}
+                    >
+                      <View className="flex-1">
+                        <View className="flex-row items-center mb-1">
+                          <Text className="text-base font-semibold mr-2" style={{ 
+                            color: index === 0 ? "#FFD700" : index === 1 ? "#C0C0C0" : index === 2 ? "#CD7F32" : "#9CA3AF" 
+                          }}>
+                            {index + 1}
+                          </Text>
+                          <Text className="text-base font-medium flex-1" style={{ color: isTopThree ? "#FFFFFF" : "#9CA3AF" }} numberOfLines={1}>
+                            {getFilteredBuildingDisplayName(entry)}
+                          </Text>
+                        </View>
+                        <Text className="text-[#9CA3AF] text-xs">Bldg Avg • {entry.visits} visits</Text>
                       </View>
-                      <Text className="text-[#9CA3AF] text-xs">Bldg Avg • {entry.visits} visits</Text>
-                    </View>
-                    <Text className="font-bold" style={{ color: isTopThree ? "#6B9BD4" : "#9CA3AF", fontSize: 13.5 }}>{formatMoney(entry.avgTip)}</Text>
-                  </Pressable>
-                );
-              })}
+                      <Text className="font-bold" style={{ color: isTopThree ? "#6B9BD4" : "#9CA3AF", fontSize: 13.5 }}>{formatMoney(entry.avgTip)}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
             </View>
-          </View>
+          )
+        ) : (
+          <Pressable
+            onPress={() => setShowPaywall(true)}
+            className="bg-white/5 rounded-md p-4 mb-6 active:opacity-70"
+          >
+            <View className="flex-row items-center justify-between">
+              <View className="flex-1">
+                <Text className="text-[#6B9BD4] text-lg font-bold mb-1">Building Leaderboard</Text>
+                <Text className="text-[#9CA3AF] text-xs">ROUT Pro Required</Text>
+              </View>
+              <Ionicons name="lock-closed" size={20} color="#6B9BD4" />
+            </View>
+          </Pressable>
         )}
 
         {/* Top Repeat Customers */}
@@ -1119,6 +1152,10 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
       </ScrollView>
         </Animated.View>
       </Animated.View>
+      <ProPaywallModal
+        visible={showPaywall}
+        onClose={() => setShowPaywall(false)}
+      />
     </Modal>
   );
 }

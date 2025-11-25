@@ -44,6 +44,8 @@ import { format } from "date-fns";
 import { generateAppleMapsUrl } from "../utils/maps";
 import { calculateRouteETAMinutes } from "../utils/route-eta";
 import LoadingOverlay from "../components/LoadingOverlay";
+import ProPaywallModal from "../components/ProPaywallModal";
+import { canCreateRoute, markFreeRouteUsed } from "../utils/pro-gating";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
@@ -90,6 +92,7 @@ export default function ManualAddStopScreen() {
     Array<{ address: string; source: "vault" | "recent"; apartmentNumber?: string; gateCode?: string }>
   >([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [showPaywall, setShowPaywall] = useState(false);
   const [geocodingErrors, setGeocodingErrors] = useState<Set<number>>(new Set());
 
   // Animation values for Route button checkmark effect
@@ -308,6 +311,26 @@ export default function ManualAddStopScreen() {
   const handleSubmit = async () => {
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     
+    // Check PRO gating BEFORE processing (only for new routes, not extending)
+    if (!currentRoute) {
+      const { canCreate, reason } = canCreateRoute();
+      if (!canCreate) {
+        Alert.alert("Route Limit Reached", reason || "Upgrade to Pro for unlimited routes.", [
+          { text: "Cancel", style: "cancel" },
+          {
+            text: "Upgrade",
+            onPress: () => setShowPaywall(true),
+          },
+        ]);
+        // Reset button animation
+        routeButtonScale.setValue(1.104);
+        routeButtonTextOpacity.setValue(1);
+        routeButtonCheckOpacity.setValue(0);
+        routeButtonCheckScale.setValue(1.3);
+        return;
+      }
+    }
+    
     // Validate all stops have addresses
     const invalidStops = stops.filter((stop) => !stop.address.trim());
     if (invalidStops.length > 0) {
@@ -386,7 +409,7 @@ export default function ManualAddStopScreen() {
 
       // Create or extend route
       if (currentRoute) {
-        // Extend existing route
+        // Extend existing route (no gating for extending)
         const updatedRoute = await appendStopsToRoute(currentRoute, deliveryAddresses);
         setCurrentRoute(updatedRoute);
 
@@ -438,6 +461,9 @@ export default function ManualAddStopScreen() {
         // Create new route
         const newRoute = await createRouteWithManualStops(deliveryAddresses);
         setCurrentRoute(newRoute);
+        
+        // Mark free route as used (if applicable)
+        markFreeRouteUsed();
 
         // Initialize route distances (geocode addresses and calculate distances)
         await initializeRouteDistances(newRoute);
@@ -1250,6 +1276,11 @@ export default function ManualAddStopScreen() {
         </View>
       </KeyboardAvoidingView>
     </Modal>
+
+    <ProPaywallModal
+      visible={showPaywall}
+      onClose={() => setShowPaywall(false)}
+    />
     </View>
   );
 }

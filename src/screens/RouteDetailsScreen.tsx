@@ -40,6 +40,8 @@ import { DeliveryAddress } from "../types/delivery";
 import { useSettingsStore, getStoreAddress, isStoreAddressSet } from "../state/settings-store";
 import * as Haptics from "expo-haptics";
 import { startRouteLiveActivity, updateRouteLiveActivity, endRouteLiveActivity } from "../utils/liveActivity";
+import { canAddVaultEntry } from "../utils/pro-gating";
+import ProPaywallModal from "../components/ProPaywallModal";
 import Svg, { Circle } from "react-native-svg";
 import { stripDominosBoilerplate } from "../utils/notes-cleaner";
 import { calculateRouteETA, formatEstimatedDuration } from "../utils/eta-calculator";
@@ -113,6 +115,7 @@ export default function RouteDetailsScreen() {
   // Toast state for Log-to-Vault
   const [toastVisible, setToastVisible] = useState(false);
   const toastOpacity = useRef(new Animated.Value(0)).current;
+  const [showPaywall, setShowPaywall] = useState(false);
 
   // Long-press state
   const [isLongPressing, setIsLongPressing] = useState(false);
@@ -706,6 +709,20 @@ export default function RouteDetailsScreen() {
       .map((s) => s.trim().replace(/\s+/g, " ")) // Normalize whitespace
       .filter((s) => s.length > 0)
       .join(" • ");
+
+    // Check if this is a new entry (not updating existing)
+    const existingEntry = vaultEntries.find(
+      (entry) => entry.address.toLowerCase().trim() === address.address.toLowerCase().trim()
+    );
+
+    // If it's a new entry, check gating
+    if (!existingEntry) {
+      const canAdd = canAddVaultEntry(vaultEntries.length);
+      if (!canAdd.canAdd) {
+        setShowPaywall(true);
+        return;
+      }
+    }
 
     // Log to vault with category
     logLocationToVault(address.address, gateCodes, allNotes, category);
@@ -1357,6 +1374,10 @@ export default function RouteDetailsScreen() {
           </Text>
         </Animated.View>
       )}
+      <ProPaywallModal
+        visible={showPaywall}
+        onClose={() => setShowPaywall(false)}
+      />
     </KeyboardAvoidingView>
     </SafeAreaView>
   );
