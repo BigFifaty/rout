@@ -400,7 +400,7 @@ export const generateDummyRoute = async (): Promise<Route> => {
 // Wednesday-Sunday: tips with 30% variation between days
 export const generateDummyTips = (count: number = 50): TipHistoryEntry[] => {
   const tips: TipHistoryEntry[] = [];
-  const now = Date.now();
+  const now = new Date();
   const today = new Date();
   
   // Monday (1) and Tuesday (2) have zero tips
@@ -413,21 +413,31 @@ export const generateDummyTips = (count: number = 50): TipHistoryEntry[] => {
   const dayVariation = 0.30; // 30% variation between days
   const tipVariation = 0.35; // 35% variation within a day
   
+  // Get start of "today" using 3am cutoff (same logic as getTodayTipsTotal)
+  const startOfToday = new Date(now);
+  startOfToday.setHours(3, 0, 0, 0);
+  // If current time is before 3am, use yesterday's 3am
+  if (now.getHours() < 3) {
+    startOfToday.setDate(startOfToday.getDate() - 1);
+  }
+  const startOfTodayTime = startOfToday.getTime();
+  
   // Generate tips for the last 7 days, but only on Wed-Sun
+  // Exception: Always generate tips for today (daysAgo === 0) regardless of day of week
   for (let daysAgo = 0; daysAgo < 7; daysAgo++) {
     const targetDate = new Date(today);
     targetDate.setDate(targetDate.getDate() - daysAgo);
-    targetDate.setHours(0, 0, 0, 0);
     
     const dayOfWeek = targetDate.getDay();
     
     // Skip Monday (1) and Tuesday (2) - they have zero tips
-    if (dayOfWeek === 1 || dayOfWeek === 2) {
+    // BUT: Always generate tips for today (daysAgo === 0) so "Today's Tips" shows up
+    if (daysAgo > 0 && (dayOfWeek === 1 || dayOfWeek === 2)) {
       continue;
     }
     
-    // Only generate tips for Wed-Sun
-    if (!workDays.includes(dayOfWeek)) {
+    // Only generate tips for Wed-Sun (or today if it's Mon/Tue)
+    if (daysAgo > 0 && !workDays.includes(dayOfWeek)) {
       continue;
     }
     
@@ -443,13 +453,29 @@ export const generateDummyTips = (count: number = 50): TipHistoryEntry[] => {
     }
     const dayBaseTip = centerBaseTipAmount * (1 + dayBaseVariation);
     
-    // Generate tips for this day (~10 tips per day across 5 days)
-    const tipsPerDay = Math.floor(count / 5); // Distribute tips across 5 work days
+    // Generate tips for this day (~10 tips per day across 5 days, or 10 for today if Mon/Tue)
+    const tipsPerDay = daysAgo === 0 && (dayOfWeek === 1 || dayOfWeek === 2)
+      ? 10 // Generate 10 tips for today if it's Mon/Tue
+      : Math.floor(count / 5); // Distribute tips across 5 work days
     for (let i = 0; i < tipsPerDay; i++) {
-      // Spread throughout the day
-      const hoursAgo = randomInt(0, 23);
-      const minutesAgo = randomInt(0, 59);
-      const timestamp = targetDate.getTime() + (hoursAgo * 60 * 60 * 1000) + (minutesAgo * 60 * 1000);
+      let timestamp: number;
+      
+      if (daysAgo === 0) {
+        // For today, ensure timestamp is within "today" window (after startOfToday)
+        // Generate random time between startOfToday and now
+        const timeRange = Math.max(1000, now.getTime() - startOfTodayTime); // Ensure at least 1 second range
+        const randomOffset = Math.random() * timeRange;
+        timestamp = startOfTodayTime + randomOffset;
+      } else {
+        // For other days, spread throughout the day (3am to 3am next day)
+        const dayStart = new Date(targetDate);
+        dayStart.setHours(3, 0, 0, 0);
+        const dayEnd = new Date(dayStart);
+        dayEnd.setDate(dayEnd.getDate() + 1);
+        const dayRange = dayEnd.getTime() - dayStart.getTime();
+        const randomOffset = Math.random() * dayRange;
+        timestamp = dayStart.getTime() + randomOffset;
+      }
       
       // Tip amount varies by max 35% from the day's base
       const tipVariationAmount = randomFloat(-tipVariation, tipVariation);
@@ -463,11 +489,14 @@ export const generateDummyTips = (count: number = 50): TipHistoryEntry[] => {
       const orderKey = `dummy-tip-${daysAgo}-${i}`;
       const paymentType = randomInt(1, 10) > 7 ? "cash" : "card";
       
+      // Ensure tip is a valid positive number
+      const validTip = Math.max(0, Math.round(tip * 100) / 100);
+      
       tips.push({
         addrCore,
         unitKey,
         orderKey,
-        tip: Math.round(tip * 100) / 100,
+        tip: validTip,
         timestamp,
         paymentType,
       });
@@ -515,11 +544,14 @@ export const generateDummyTips = (count: number = 50): TipHistoryEntry[] => {
       const orderKey = `dummy-tip-older-${i}`;
       const paymentType = randomInt(1, 10) > 7 ? "cash" : "card";
       
+      // Ensure tip is a valid positive number
+      const validTip = Math.max(0, Math.round(tip * 100) / 100);
+      
       tips.push({
         addrCore,
         unitKey,
         orderKey,
-        tip: Math.round(tip * 100) / 100,
+        tip: validTip,
         timestamp,
         paymentType,
       });

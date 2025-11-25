@@ -15,6 +15,7 @@ import { DeliveryAddress, Route } from "../types/delivery";
 import { generateAppleMapsUrl, startNavigation } from "../utils/maps";
 import { calculateRouteETAMinutes } from "../utils/route-eta";
 import { initializeRouteDistances } from "../utils/route-distances";
+import { autoAssignOrderNumbers } from "../utils/order-number-assignment";
 import { useNavigation, useFocusEffect } from "@react-navigation/native";
 import LoadingOverlay from "../components/LoadingOverlay";
 import DebugStrip from "../components/DebugStrip";
@@ -1239,6 +1240,9 @@ export default function HomeScreen() {
           isCompleted: false,
         };
       });
+
+      // Auto-assign order numbers for addresses that don't have one
+      autoAssignOrderNumbers(addresses);
 
       // Generate route name from order numbers or use date
       const routeName = ocrResult.orderNumbers.length > 0

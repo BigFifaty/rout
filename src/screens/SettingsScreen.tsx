@@ -16,10 +16,12 @@ import { useMileageStore } from "../state/mileage-store";
 import { resetUsageData } from "../utils/data-reset";
 import { clearGeocodingCache } from "../utils/geocoding-service";
 import { addDummyData, removeDummyData } from "../utils/dummy-data-manager";
+import { exportMileageCSV } from "../utils/mileage-export";
 import * as Haptics from "expo-haptics";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { checkAllPermissions, openDeviceSettings } from "../utils/permissions-helper";
 import AlwaysLocationPrompt from "../components/AlwaysLocationPrompt";
+import MonthPickerModal from "../components/MonthPickerModal";
 import * as Notifications from "expo-notifications";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
@@ -43,6 +45,8 @@ export default function SettingsScreen() {
     storeAddress,
     dummyDataEnabled,
     dummyRouteOnOCR,
+    showTips,
+    trackMileage,
     setProximityAlerts,
     setBackgroundGeofencing,
     setNotifications,
@@ -52,6 +56,8 @@ export default function SettingsScreen() {
     setStoreAddress,
     setDummyDataEnabled,
     setDummyRouteOnOCR,
+    setShowTips,
+    setTrackMileage,
   } = useSettingsStore();
 
   const { debugEnabled, setDebugEnabled, setLastError, lastError } =
@@ -61,6 +67,7 @@ export default function SettingsScreen() {
   const [devToolsOpen, setDevToolsOpen] = useState(false);
   const chevronRotation = useRef(new Animated.Value(0)).current;
   const [showAlwaysLocationPrompt, setShowAlwaysLocationPrompt] = useState(false);
+  const [showMonthPicker, setShowMonthPicker] = useState(false);
   const [permissionStatus, setPermissionStatus] = useState({
     location: { granted: false, hasAlways: false },
     notifications: { granted: false },
@@ -322,6 +329,8 @@ export default function SettingsScreen() {
                 nightlyGoal: null,
                 hasBeenAskedAboutStoreAddress: false,
                 hasBeenAskedAboutNotifications: false,
+                showTips: true,
+                trackMileage: true,
               });
               
               await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -577,6 +586,22 @@ export default function SettingsScreen() {
             value={autoStartRoute}
             onValueChange={setAutoStartRoute}
           />
+
+          <SettingRow
+            icon="cash"
+            title="Show Tips"
+            description="Display tip amounts on order cards and the Today's Tips header"
+            value={showTips}
+            onValueChange={setShowTips}
+          />
+
+          <SettingRow
+            icon="car"
+            title="Track Mileage"
+            description="Record mileage for routes and stops automatically"
+            value={trackMileage}
+            onValueChange={setTrackMileage}
+          />
         </View>
 
         {/* Alerts & Notifications Section */}
@@ -677,6 +702,35 @@ export default function SettingsScreen() {
                 </Text>
                 <Text className="text-[#9CA3AF] text-sm leading-relaxed">
                   Clear all route history, visit counts, and statistics
+                </Text>
+              </View>
+            </View>
+          </Pressable>
+        </View>
+
+        {/* Mileage Export Section */}
+        <View className="mb-6">
+          <Text className="text-[#9CA3AF] font-bold mb-3 uppercase tracking-wide" style={{ fontSize: 15 }}>
+            Mileage Export
+          </Text>
+
+          <Pressable
+            onPress={async () => {
+              await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              setShowMonthPicker(true);
+            }}
+            className="bg-white/5 rounded-md p-4 mb-3 active:opacity-70"
+          >
+            <View className="flex-row items-center">
+              <View className="bg-[#6B9BD4]/20 w-10 h-10 rounded-full items-center justify-center mr-3">
+                <Ionicons name="document-text-outline" size={20} color="#6B9BD4" />
+              </View>
+              <View className="flex-1">
+                <Text className="text-white text-base font-bold mb-1">
+                  Export Mileage (CSV)
+                </Text>
+                <Text className="text-[#9CA3AF] text-sm leading-relaxed">
+                  Export mileage data as a CSV file
                 </Text>
               </View>
             </View>
@@ -884,6 +938,21 @@ export default function SettingsScreen() {
         <AlwaysLocationPrompt
           visible={showAlwaysLocationPrompt}
           onDismiss={() => setShowAlwaysLocationPrompt(false)}
+        />
+
+        <MonthPickerModal
+          visible={showMonthPicker}
+          onClose={() => setShowMonthPicker(false)}
+          onSelectMonth={async (year, month) => {
+            try {
+              await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              await exportMileageCSV(year, month);
+              await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+            } catch (error) {
+              console.error("[Settings] Failed to export mileage CSV:", error);
+              Alert.alert("Error", "Failed to export mileage. Please try again.");
+            }
+          }}
         />
       </Animated.View>
     </SafeAreaView>

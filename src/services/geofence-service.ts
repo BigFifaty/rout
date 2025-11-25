@@ -7,7 +7,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { DeliveryAddress } from "../types/delivery";
 import { geocodeAddress as geocodeAddressService } from "../utils/geocoding-service";
 import { useMileageStore } from "../state/mileage-store";
-import { getStoreAddress } from "../state/settings-store";
+import { getStoreAddress, useSettingsStore } from "../state/settings-store";
 import { updateRouteLiveActivity, endRouteLiveActivity } from "../utils/liveActivity";
 
 const GEOFENCE_TASK_NAME = "ROUT_GEOFENCE_TASK";
@@ -436,9 +436,14 @@ const handleGeofenceEnter = async (stopId: string): Promise<void> => {
 
     // Handle store geofence separately (for mileage tracking only)
     if (stopId === STORE_GEOFENCE_IDENTIFIER) {
-      // Track mileage for store return
+      // Track mileage for store return (only if trackMileage is enabled)
       if (geofenceState.currentRouteId) {
         try {
+          const { trackMileage } = useSettingsStore.getState();
+          if (!trackMileage) {
+            return; // Don't track mileage if setting is disabled
+          }
+
           const mileageStore = useMileageStore.getState();
           const lastPoint = mileageStore.getLastMileagePoint();
           
@@ -491,39 +496,42 @@ const handleGeofenceEnter = async (stopId: string): Promise<void> => {
       return;
     }
 
-    // Track mileage for stop (if route is active)
+    // Track mileage for stop (if route is active and trackMileage is enabled)
     if (geofenceState.currentRouteId) {
       try {
-        const mileageStore = useMileageStore.getState();
-        const lastPoint = mileageStore.getLastMileagePoint();
-        
-        if (lastPoint) {
-          // Calculate distance from last point to current stop
-          const distanceMeters = calculateHaversineDistance(
-            lastPoint.latitude,
-            lastPoint.longitude,
-            stop.latitude,
-            stop.longitude
-          );
+        const { trackMileage } = useSettingsStore.getState();
+        if (trackMileage) {
+          const mileageStore = useMileageStore.getState();
+          const lastPoint = mileageStore.getLastMileagePoint();
           
-          // Convert meters to miles (1 meter = 0.000621371 miles)
-          const distanceMiles = distanceMeters * 0.000621371;
-          
-          // Add to mileage totals (daily/weekly)
-          mileageStore.addMileage(distanceMiles);
-          
-          // Add to route-specific mileage
-          if (geofenceState.currentRouteId) {
-            mileageStore.addRouteMiles(geofenceState.currentRouteId, distanceMiles);
+          if (lastPoint) {
+            // Calculate distance from last point to current stop
+            const distanceMeters = calculateHaversineDistance(
+              lastPoint.latitude,
+              lastPoint.longitude,
+              stop.latitude,
+              stop.longitude
+            );
+            
+            // Convert meters to miles (1 meter = 0.000621371 miles)
+            const distanceMiles = distanceMeters * 0.000621371;
+            
+            // Add to mileage totals (daily/weekly)
+            mileageStore.addMileage(distanceMiles);
+            
+            // Add to route-specific mileage
+            if (geofenceState.currentRouteId) {
+              mileageStore.addRouteMiles(geofenceState.currentRouteId, distanceMiles);
+            }
+            
+            // Update last point to current stop
+            mileageStore.setLastMileagePoint({
+              latitude: stop.latitude,
+              longitude: stop.longitude,
+            });
+            
+            console.log(`[Mileage] Tracked ${distanceMiles.toFixed(2)} miles to stop: ${stop.address.split(",")[0]}`);
           }
-          
-          // Update last point to current stop
-          mileageStore.setLastMileagePoint({
-            latitude: stop.latitude,
-            longitude: stop.longitude,
-          });
-          
-          console.log(`[Mileage] Tracked ${distanceMiles.toFixed(2)} miles to stop: ${stop.address.split(",")[0]}`);
         }
       } catch (error) {
         console.error("[Mileage] Error tracking mileage for stop:", error);

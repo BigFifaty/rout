@@ -73,11 +73,54 @@ export const addDummyData = () => {
   const currentDailyTotals = mileageStore.dailyTotals;
   const currentWeeklyTotals = mileageStore.weeklyTotals;
   
+  // Generate route-specific mileage for dummy routes
+  // Each stop gets 0.2-8.0 miles (one decimal place)
+  const routeMilesById: Record<string, number> = { ...dummyMileage.routeMilesById };
+  const updatedDailyTotals: Record<string, number> = { ...currentDailyTotals, ...dummyMileage.dailyTotals };
+  const updatedWeeklyTotals: Record<string, number> = { ...currentWeeklyTotals, ...dummyMileage.weeklyTotals };
+  
+  // Helper to generate random mileage (0.2-8.0, one decimal place)
+  const generateRandomMileage = (): number => {
+    return Math.round((Math.random() * 7.8 + 0.2) * 10) / 10; // 0.2 to 8.0, one decimal
+  };
+  
+  // Helper to get date string
+  const getDateString = (timestamp: number): string => {
+    const date = new Date(timestamp);
+    const startOfDay = getStartOfDay(date);
+    const dateObj = new Date(startOfDay);
+    const year = dateObj.getFullYear();
+    const month = String(dateObj.getMonth() + 1).padStart(2, "0");
+    const day = String(dateObj.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+  };
+  
+  // Add mileage for each dummy route
+  dummyRoutes.forEach((route) => {
+    const routeId = route.id;
+    const routeMiles = route.addresses.reduce((total, addr) => {
+      return total + generateRandomMileage();
+    }, 0);
+    
+    // Round to one decimal place
+    const roundedRouteMiles = Math.round(routeMiles * 10) / 10;
+    routeMilesById[routeId] = roundedRouteMiles;
+    
+    // Update daily totals
+    const dateStr = getDateString(route.completedAt || route.createdAt);
+    updatedDailyTotals[dateStr] = (updatedDailyTotals[dateStr] || 0) + roundedRouteMiles;
+    
+    // Update weekly totals
+    const weekStart = getWeekStart(route.completedAt || route.createdAt);
+    const weekStartStr = String(weekStart);
+    updatedWeeklyTotals[weekStartStr] = (updatedWeeklyTotals[weekStartStr] || 0) + roundedRouteMiles;
+  });
+  
   // Merge dummy mileage with existing (dummy data takes precedence for overlapping dates)
   useMileageStore.setState({
-    dailyTotals: { ...currentDailyTotals, ...dummyMileage.dailyTotals },
-    weeklyTotals: { ...currentWeeklyTotals, ...dummyMileage.weeklyTotals },
-    routeMilesById: { ...mileageStore.routeMilesById, ...dummyMileage.routeMilesById },
+    dailyTotals: updatedDailyTotals,
+    weeklyTotals: updatedWeeklyTotals,
+    routeMilesById: { ...mileageStore.routeMilesById, ...routeMilesById },
   });
 };
 
