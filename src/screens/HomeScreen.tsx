@@ -22,6 +22,8 @@ import DebugStrip from "../components/DebugStrip";
 import ReturnToStoreWidget from "../components/ReturnToStoreWidget";
 import PermissionBanner from "../components/PermissionBanner";
 import AlwaysLocationPrompt from "../components/AlwaysLocationPrompt";
+import ProPaywallModal from "../components/ProPaywallModal";
+import { canCreateRoute, markFreeRouteUsed } from "../utils/pro-gating";
 import { useDebugStore, showDebugUI } from "../state/debug-store";
 import { checkAllPermissions, PermissionStatus, requestNotificationPermissions, openDeviceSettings } from "../utils/permissions-helper";
 import { useSettingsStore, isStoreAddressSet } from "../state/settings-store";
@@ -69,6 +71,7 @@ export default function HomeScreen() {
   const [showLocationBanner, setShowLocationBanner] = useState(false);
   const [showNotificationBanner, setShowNotificationBanner] = useState(false);
   const [showAlwaysLocationPrompt, setShowAlwaysLocationPrompt] = useState(false);
+  const [showPaywall, setShowPaywall] = useState(false);
   const [notificationPromptPermissionStatus, setNotificationPromptPermissionStatus] = useState({
     location: { granted: false, hasAlways: false },
     notifications: { granted: false },
@@ -979,6 +982,19 @@ export default function HomeScreen() {
 
   const processImage = async (asset: ImagePicker.ImagePickerAsset) => {
     try {
+      // Check PRO gating BEFORE processing
+      const { canCreate, reason } = canCreateRoute();
+      if (!canCreate) {
+        Alert.alert("Route Limit Reached", reason || "Upgrade to Pro for unlimited routes.", [
+          { text: "Cancel", style: "cancel" },
+          {
+            text: "Upgrade",
+            onPress: () => setShowPaywall(true),
+          },
+        ]);
+        return;
+      }
+
       // Check if store address is set before processing route
       // Do this BEFORE showing loading overlay so the prompt isn't covered
       if (!isStoreAddressSet()) {
@@ -999,6 +1015,9 @@ export default function HomeScreen() {
         
         // Set the route in the store
         setCurrentRoute(dummyRoute);
+        
+        // Mark free route as used (if applicable)
+        markFreeRouteUsed();
         
         // Initialize route distances (geocode addresses and calculate distances)
         await initializeRouteDistances(dummyRoute);
@@ -1266,6 +1285,9 @@ export default function HomeScreen() {
 
       // Set the route in the store - this must happen before completeRoute
       setCurrentRoute(newRoute);
+      
+      // Mark free route as used (if applicable)
+      markFreeRouteUsed();
       
       // Initialize route distances (geocode addresses and calculate distances)
       await initializeRouteDistances(newRoute);
@@ -2428,6 +2450,11 @@ export default function HomeScreen() {
       <AlwaysLocationPrompt
         visible={showAlwaysLocationPrompt}
         onDismiss={() => setShowAlwaysLocationPrompt(false)}
+      />
+
+      <ProPaywallModal
+        visible={showPaywall}
+        onClose={() => setShowPaywall(false)}
       />
     </View>
   );
