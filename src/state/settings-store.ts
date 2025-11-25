@@ -16,6 +16,8 @@ interface SettingsState {
   hasBeenAskedAboutNotifications: boolean; // Track if user has been asked about notifications
   dummyDataEnabled: boolean; // Developer tool: enable dummy/placeholder data
   dummyRouteOnOCR: boolean; // Developer tool: generate dummy route when tapping OCR button
+  showTips: boolean; // Show/hide tips on OrdersScreen
+  trackMileage: boolean; // Track mileage for routes and stops
 
   // Actions
   setProximityAlerts: (enabled: boolean) => void;
@@ -31,6 +33,8 @@ interface SettingsState {
   setHasBeenAskedAboutNotifications: (asked: boolean) => void;
   setDummyDataEnabled: (enabled: boolean) => void;
   setDummyRouteOnOCR: (enabled: boolean) => void;
+  setShowTips: (enabled: boolean) => void;
+  setTrackMileage: (enabled: boolean) => void;
 }
 
 // Default store address (fallback if user hasn't set one)
@@ -52,6 +56,8 @@ export const useSettingsStore = create<SettingsState>()(
       hasBeenAskedAboutNotifications: false, // Hasn't been asked yet
       dummyDataEnabled: false, // Dummy data disabled by default
       dummyRouteOnOCR: false, // Dummy route on OCR disabled by default
+      showTips: true, // Show tips by default
+      trackMileage: true, // Track mileage by default
 
       setProximityAlerts: (enabled) => set({ proximityAlertsEnabled: enabled }),
       setBackgroundGeofencing: (enabled) => set({ backgroundGeofencingEnabled: enabled }),
@@ -66,6 +72,8 @@ export const useSettingsStore = create<SettingsState>()(
       setHasBeenAskedAboutNotifications: (asked) => set({ hasBeenAskedAboutNotifications: asked }),
       setDummyDataEnabled: (enabled) => set({ dummyDataEnabled: enabled }),
       setDummyRouteOnOCR: (enabled) => set({ dummyRouteOnOCR: enabled }),
+      setShowTips: (enabled) => set({ showTips: enabled }),
+      setTrackMileage: (enabled) => set({ trackMileage: enabled }),
     }),
     {
       name: "rout-settings-storage",

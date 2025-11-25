@@ -147,16 +147,24 @@ export const createDeliveryAddressFromManualInput = async (
   };
 };
 
+import { autoAssignOrderNumbers } from "./order-number-assignment";
+
 /**
  * Create a new route with manual stops
  */
 export const createRouteWithManualStops = async (
   addresses: DeliveryAddress[]
 ): Promise<Route> => {
+  // Auto-assign order numbers for addresses that don't have one
+  autoAssignOrderNumbers(addresses);
+
   const routeId = `route-${Date.now()}`;
   const routeName = `Manual Route - ${format(new Date(), "MMM d, yyyy")}`;
   // Only include order numbers that are actually set (not undefined)
-  const orderNumbers = addresses.map((addr) => addr.orderNumber).filter((n) => n !== undefined && n > 0) as number[];
+  // Filter out auto-assigned numbers (negative) for the orderNumbers array
+  const orderNumbers = addresses
+    .map((addr) => addr.orderNumber)
+    .filter((n) => n !== undefined && n !== null && n > 0) as number[];
 
   // Generate map URL (buildAppleMapsUrl automatically adds return-to-store)
   const mapUrl = generateAppleMapsUrl(addresses);

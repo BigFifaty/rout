@@ -6,6 +6,7 @@ import { useTipHistoryStore, LeaderboardEntry } from "../state/tip-history-store
 import { useVaultStore } from "../state/vault-store";
 import { useDeliveryStore } from "../state/delivery-store";
 import { useMileageStore } from "../state/mileage-store";
+import { useSettingsStore } from "../state/settings-store";
 import { getTodayMiles, getWeeklyMiles } from "../utils/stats-analytics";
 import { useNavigation } from "@react-navigation/native";
 import * as Haptics from "expo-haptics";
@@ -421,6 +422,7 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
   const backdropOpacity = React.useRef(new Animated.Value(0)).current;
   const { entries: vaultEntries } = useVaultStore();
   const { routeHistory } = useDeliveryStore();
+  const { trackMileage } = useSettingsStore();
   const mileageDailyTotals = useMileageStore((state) => state.dailyTotals);
   const mileageWeeklyTotals = useMileageStore((state) => state.weeklyTotals);
   const {
@@ -967,22 +969,24 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
           </View>
         )}
 
-        {/* Mileage Section */}
-        <View className="bg-white/5 rounded-md p-4 mb-6">
-          <Text className="text-[#6B9BD4] text-sm font-bold mb-3">Mileage</Text>
-          <View className="flex-row justify-between mb-2">
-            <Text className="text-[#9CA3AF] text-sm">Today</Text>
-            <Text className="text-white text-sm font-bold">
-              {getTodayMiles().toFixed(1)} mi
-            </Text>
+        {/* Mileage Section - Only show if trackMileage is enabled */}
+        {trackMileage && (
+          <View className="bg-white/5 rounded-md p-4 mb-6">
+            <Text className="text-[#6B9BD4] text-sm font-bold mb-3">Mileage</Text>
+            <View className="flex-row justify-between mb-2">
+              <Text className="text-[#9CA3AF] text-sm">Today</Text>
+              <Text className="text-white text-sm font-bold">
+                {getTodayMiles().toFixed(1)} mi
+              </Text>
+            </View>
+            <View className="flex-row justify-between">
+              <Text className="text-[#9CA3AF] text-sm">This Week</Text>
+              <Text className="text-white text-sm font-bold">
+                {getWeeklyMiles().toFixed(1)} mi
+              </Text>
+            </View>
           </View>
-          <View className="flex-row justify-between">
-            <Text className="text-[#9CA3AF] text-sm">This Week</Text>
-            <Text className="text-white text-sm font-bold">
-              {getWeeklyMiles().toFixed(1)} mi
-            </Text>
-          </View>
-        </View>
+        )}
 
         {/* Last 7 Days */}
         <View className="bg-white/5 rounded-md p-4 mb-6">

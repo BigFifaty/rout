@@ -39,6 +39,7 @@ import {
 import { startProximityTracking } from "../services/geofence-service";
 import { startNavigation } from "../utils/maps";
 import { initializeRouteDistances } from "../utils/route-distances";
+import { autoAssignOrderNumbers } from "../utils/order-number-assignment";
 import { format } from "date-fns";
 import { generateAppleMapsUrl } from "../utils/maps";
 import { calculateRouteETAMinutes } from "../utils/route-eta";
@@ -712,6 +713,9 @@ export default function ManualAddStopScreen() {
           isCompleted: false,
         };
       });
+
+      // Auto-assign order numbers for addresses that don't have one
+      autoAssignOrderNumbers(addresses);
 
       // Generate route name from order numbers or use date
       const routeName = ocrResult.orderNumbers.length > 0

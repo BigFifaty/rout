@@ -6,6 +6,7 @@ import { BlurView } from "expo-blur";
 import { useDeliveryStore } from "../state/delivery-store";
 import { useVaultStore } from "../state/vault-store";
 import { useTipHistoryStore } from "../state/tip-history-store";
+import { useSettingsStore } from "../state/settings-store";
 import StatsScreen from "./StatsScreen";
 import { RouteHistory, DeliveryAddress } from "../types/delivery";
 import { format, isThisWeek, differenceInDays, startOfWeek, isToday } from "date-fns";
@@ -18,6 +19,7 @@ import { cancelPendingGeocoding } from "../utils/geocoding-service";
 import { resetUsageData } from "../utils/data-reset";
 import { parseDeliveryInstructions, getInstructionEmojis, formatInstructionSubtitle } from "../utils/instruction-parser";
 import { useMileageStore } from "../state/mileage-store";
+import { formatOrderNumber } from "../utils/order-number-assignment";
 import { useFocusEffect } from "@react-navigation/native";
 import { BottomSheetModal, BottomSheetView, BottomSheetBackdrop } from "@gorhom/bottom-sheet";
 import AnimatedReanimated, { Layout, FadeIn, FadeOut } from "react-native-reanimated";
@@ -88,6 +90,7 @@ export default function HistoryScreen() {
   const { routeHistory, clearHistory, deleteRouteFromHistory, updateHistoryAddress, resetUsageData: resetStoreData, getStopDistance } = useDeliveryStore();
   const { addEntry, entries: vaultEntries } = useVaultStore();
   const { upsertTip, getTipStats, clearTipsForAddress, clearTipsForRoute, getTodayTipsTotal, entries: tipHistoryEntries } = useTipHistoryStore();
+  const { showTips, trackMileage } = useSettingsStore();
   const insets = useSafeAreaInsets();
 
   // Helper function to get Vault name for an address, or return the original address
@@ -901,33 +904,35 @@ export default function HistoryScreen() {
 
         {/* Header */}
       <View className="bg-[#0F1112] px-6" style={{ position: "relative", zIndex: 10, paddingTop: 19.2, paddingBottom: 14 }}> {/* Reduced pt-8 (32px) by 40% = 19.2px, reduced pb-5 (20px) by 30% = 14px */}
-        {/* Today's Tips - Moved to top */}
-        <View className="items-center" style={{ marginBottom: 0 }}> {/* Reduced by 0.15 inches (~24px) from 6px */}
-          <View
-            style={{
-              backgroundColor: "rgba(107, 155, 212, 0.05)",
-              borderRadius: 4,
-              paddingHorizontal: 12,
-              paddingVertical: 6,
-              marginBottom: 8,
-            }}
-          >
-            <Text className="text-[#9CA3AF] text-base font-bold">Today&apos;s Tips</Text>
+        {/* Today's Tips - Moved to top - Only show if showTips is enabled */}
+        {showTips && (
+          <View className="items-center" style={{ marginBottom: 0 }}> {/* Reduced by 0.15 inches (~24px) from 6px */}
+            <View
+              style={{
+                backgroundColor: "rgba(107, 155, 212, 0.05)",
+                borderRadius: 4,
+                paddingHorizontal: 12,
+                paddingVertical: 6,
+                marginBottom: 8,
+              }}
+            >
+              <Text className="text-[#9CA3AF] text-base font-bold">Today&apos;s Tips</Text>
+            </View>
+            <Text 
+              className="text-[#6B9BD4] text-5xl font-bold"
+              style={{
+                fontSize: 55.2, // 15% larger: 48 * 1.15 = 55.2
+                shadowColor: "#6B9BD4",
+                shadowOffset: { width: 0, height: 0 },
+                shadowOpacity: 0.3, // 40% lower (0.5 * 0.6 = 0.3)
+                shadowRadius: 20,
+                elevation: 10,
+              }}
+            >
+              ${getTodayTipsTotal().toFixed(2)}
+            </Text>
           </View>
-          <Text 
-            className="text-[#6B9BD4] text-5xl font-bold"
-            style={{
-              fontSize: 55.2, // 15% larger: 48 * 1.15 = 55.2
-              shadowColor: "#6B9BD4",
-              shadowOffset: { width: 0, height: 0 },
-              shadowOpacity: 0.3, // 40% lower (0.5 * 0.6 = 0.3)
-              shadowRadius: 20,
-              elevation: 10,
-            }}
-          >
-            ${getTodayTipsTotal().toFixed(2)}
-          </Text>
-        </View>
+        )}
       </View>
 
       {/* History List */}
@@ -1039,8 +1044,8 @@ export default function HistoryScreen() {
                     </View>
                   </View>
                   <View className="flex-row items-center">
-                    {/* Tip Total - shown when collapsed */}
-                    {(() => {
+                    {/* Tip Total - shown when collapsed - Only show if showTips is enabled */}
+                    {showTips && (() => {
                       const routeTotalTip = calculateRouteTotalTip(route);
                       const tipOpacityAnimated = tipTotalOpacityAnimations.has(route.id)
                         ? tipTotalOpacityAnimations.get(route.id)!
@@ -1128,8 +1133,8 @@ export default function HistoryScreen() {
                   </View>
                 </View>
 
-                {/* Miles Chips Row - Always visible for most recent route, even when collapsed */}
-                {isLatest && !isExpanded && route.addresses && route.addresses.length > 0 && (() => {
+                {/* Miles Chips Row - Always visible for most recent route, even when collapsed - Only show if trackMileage is enabled */}
+                {trackMileage && isLatest && !isExpanded && route.addresses && route.addresses.length > 0 && (() => {
                   const chips = route.addresses
                     .filter((addr) => {
                       // Filter out completed stops
@@ -1196,8 +1201,8 @@ export default function HistoryScreen() {
                           const combinedText = `${addr.notes || ''} ${addr.specialInstructions || ''}`.trim();
                           const emojis = combinedText ? getInstructionEmojisFromString(combinedText) : [];
 
-                          // Show "-" if no order number, otherwise use order number
-                          const orderNumber = addr.orderNumber !== undefined ? addr.orderNumber : "-";
+                          // Format order number (handles auto-assigned negative numbers)
+                          const orderNumber = formatOrderNumber(addr.orderNumber);
 
                           // Auto-scale font size based on digit count (or "-" character)
                           const orderNumberStr = String(orderNumber);
@@ -1318,8 +1323,8 @@ export default function HistoryScreen() {
                                       {getDisplayNameForAddress(addr.address)}
                                     </Text>
                                   </View>
-                                  {/* Visual indicators - outside animation, aligned to right */}
-                                  {addr.tipAmount !== undefined && addr.tipAmount !== null && (
+                                  {/* Visual indicators - outside animation, aligned to right - Only show if showTips is enabled */}
+                                  {showTips && addr.tipAmount !== undefined && addr.tipAmount !== null && (
                                     <View className="flex-row items-center ml-2">
                                       <Text 
                                         className={`font-semibold ${addr.tipAmount === 0 ? "text-[#9CA3AF]" : "text-[#6B9BD4]"}`} 
@@ -1704,29 +1709,33 @@ export default function HistoryScreen() {
           <View className="flex-1">
             {/* Header */}
             <View className="flex-row items-center justify-between px-6 pt-4 pb-3" style={{ backgroundColor: 'transparent', zIndex: 1, position: 'relative' }}>
-              <Pressable
-                onPress={() => setIsCash(!isCash)}
-                className="flex-row items-center active:opacity-70"
-                style={{ marginTop: 6 }}
-              >
-                <View
-                  className="border rounded"
-                  style={{
-                    width: 25, // 25% larger: 20 * 1.25 = 25
-                    height: 25, // 25% larger: 20 * 1.25 = 25
-                    borderColor: isCash ? "#6B9BD4" : "#9CA3AF",
-                    borderWidth: 1,
-                    backgroundColor: isCash ? "#6B9BD4" : "transparent",
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
+              {showTips ? (
+                <Pressable
+                  onPress={() => setIsCash(!isCash)}
+                  className="flex-row items-center active:opacity-70"
+                  style={{ marginTop: 6 }}
                 >
-                  {isCash && (
-                    <Text style={{ color: "#0F1112", fontSize: 18, fontWeight: "900" }}>$</Text>
-                  )}
-                </View>
-                <Text className="text-[#9CA3AF] ml-2" style={{ fontSize: 17.5 }}>Cash Tip</Text>
-              </Pressable>
+                  <View
+                    className="border rounded"
+                    style={{
+                      width: 25, // 25% larger: 20 * 1.25 = 25
+                      height: 25, // 25% larger: 20 * 1.25 = 25
+                      borderColor: isCash ? "#6B9BD4" : "#9CA3AF",
+                      borderWidth: 1,
+                      backgroundColor: isCash ? "#6B9BD4" : "transparent",
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    {isCash && (
+                      <Text style={{ color: "#0F1112", fontSize: 18, fontWeight: "900" }}>$</Text>
+                    )}
+                  </View>
+                  <Text className="text-[#9CA3AF] ml-2" style={{ fontSize: 17.5 }}>Cash Tip</Text>
+                </Pressable>
+              ) : (
+                <View style={{ marginTop: 6 }} />
+              )}
               <Pressable
                 onPress={handleCloseSheet}
                 className="items-center justify-center active:opacity-70"
@@ -1778,67 +1787,69 @@ export default function HistoryScreen() {
                 keyboardDismissMode="interactive"
                 nestedScrollEnabled={true}
               >
-                {/* Hero Tip Section */}
-                <View className="mb-6 items-center" style={{ position: 'relative', zIndex: 10 }}>
-                  <Text className="text-[#6B9BD4] text-3xl font-bold mb-3" style={{ position: 'relative', zIndex: 10 }}>Tip</Text>
-                  <View className="bg-white/5 rounded-xl p-5 mb-4" style={{ width: "44.625%" }}>
-                    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", width: "100%" }}>
-                      <View style={{ flexDirection: "row", alignItems: "center" }}>
-                        <Text className="text-white text-5xl font-bold" style={{ color: "#6B7280", fontSize: 45, fontWeight: "700" }}>$</Text>
-                        <AnimatedTextInput
-                          ref={tipInputRef}
-                          value={tipAmount}
-                          onChangeText={handleTipAmountChange}
-                          placeholder="0.00"
-                          placeholderTextColor="#7A7F8A"
-                          keyboardAppearance={colorScheme === "dark" ? "dark" : "light"}
-                          keyboardType="decimal-pad"
-                          className="text-white text-5xl font-bold"
-                          style={{ 
-                            color: "#FFFFFF", 
-                            fontSize: 45, 
-                            fontWeight: "700", 
-                            textAlign: "left", 
-                            marginLeft: 0, 
-                            minWidth: 60, 
-                            maxWidth: 120,
-                            paddingLeft: tipPaddingAnim
-                          }}
-                        />
+                {/* Hero Tip Section - Only show if showTips is enabled */}
+                {showTips && (
+                  <View className="mb-6 items-center" style={{ position: 'relative', zIndex: 10 }}>
+                    <Text className="text-[#6B9BD4] text-3xl font-bold mb-3" style={{ position: 'relative', zIndex: 10 }}>Tip</Text>
+                    <View className="bg-white/5 rounded-xl p-5 mb-4" style={{ width: "44.625%" }}>
+                      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", width: "100%" }}>
+                        <View style={{ flexDirection: "row", alignItems: "center" }}>
+                          <Text className="text-white text-5xl font-bold" style={{ color: "#6B7280", fontSize: 45, fontWeight: "700" }}>$</Text>
+                          <AnimatedTextInput
+                            ref={tipInputRef}
+                            value={tipAmount}
+                            onChangeText={handleTipAmountChange}
+                            placeholder="0.00"
+                            placeholderTextColor="#7A7F8A"
+                            keyboardAppearance={colorScheme === "dark" ? "dark" : "light"}
+                            keyboardType="decimal-pad"
+                            className="text-white text-5xl font-bold"
+                            style={{ 
+                              color: "#FFFFFF", 
+                              fontSize: 45, 
+                              fontWeight: "700", 
+                              textAlign: "left", 
+                              marginLeft: 0, 
+                              minWidth: 60, 
+                              maxWidth: 120,
+                              paddingLeft: tipPaddingAnim
+                            }}
+                          />
+                        </View>
                       </View>
                     </View>
+                    
+                    {/* Quick Tip Chips */}
+                    <View className="flex-row" style={{ gap: 8 }}>
+                      {[0, 3, 4, 5, 6].map((amount) => {
+                        const isSelected = tipAmount === amount.toString();
+                        return (
+                          <Pressable
+                            key={amount}
+                            onPress={() => handleTipChipPress(amount)}
+                            className="flex-1 active:opacity-70"
+                            style={{ 
+                              paddingVertical: 12,
+                              borderRadius: 9999,
+                              aspectRatio: 1,
+                              justifyContent: "center",
+                              alignItems: "center",
+                              backgroundColor: isSelected ? "#6B9BD4" : "#3A3A3A"
+                            }}
+                          >
+                            <Text style={{ 
+                              fontSize: 20,
+                              fontWeight: "700",
+                              color: isSelected ? "#0F1112" : "#FFFFFF"
+                            }}>
+                              ${amount}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
                   </View>
-                  
-                  {/* Quick Tip Chips */}
-                  <View className="flex-row" style={{ gap: 8 }}>
-                    {[0, 3, 4, 5, 6].map((amount) => {
-                      const isSelected = tipAmount === amount.toString();
-                      return (
-                        <Pressable
-                          key={amount}
-                          onPress={() => handleTipChipPress(amount)}
-                          className="flex-1 active:opacity-70"
-                          style={{ 
-                            paddingVertical: 12,
-                            borderRadius: 9999,
-                            aspectRatio: 1,
-                            justifyContent: "center",
-                            alignItems: "center",
-                            backgroundColor: isSelected ? "#6B9BD4" : "#3A3A3A"
-                          }}
-                        >
-                          <Text style={{ 
-                            fontSize: 20,
-                            fontWeight: "700",
-                            color: isSelected ? "#0F1112" : "#FFFFFF"
-                          }}>
-                            ${amount}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                </View>
+                )}
 
                 {/* Address Field */}
                 <View className="mb-4" style={{ position: "relative", zIndex: 10 }}>
