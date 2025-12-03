@@ -193,13 +193,13 @@ export const parseDeliveryInstructions = (
 
 /**
  * Get single emoji for a stop (one emoji per stop)
- * Priority: 🤫 > 📦 > 🔔 > 📞/📲 > 👋
+ * Priority: 🔇 > 📦 > 🔔 > 📲/📱 > 🗣️
  * Returns exactly one emoji representing the primary instruction
  */
 export const getInstructionEmoji = (instructions: DeliveryInstructions): string => {
   // Priority 1: Don't knock or ring
   if (instructions.dontKnockOrRing) {
-    return "🤫";
+    return "🔇";
   }
 
   // Priority 2: Leave at door (mutually exclusive with Meet)
@@ -214,25 +214,25 @@ export const getInstructionEmoji = (instructions: DeliveryInstructions): string 
 
   // Priority 4: Call/Text on arrival
   if (instructions.callOnArrival || instructions.phone) {
-    // If call means meet (hand to customer), show hand waving emoji
+    // If call means meet (hand to customer), show talking head emoji
     if (instructions.meetAtDoor && !instructions.isText) {
-      return "👋";
+      return "🗣️";
     }
     // If text, show text emoji
     if (instructions.isText) {
-      return "📲";
+      return "📱";
     }
-    // Otherwise show phone emoji
-    return "📞";
+    // Otherwise show phone emoji for call
+    return "📲";
   }
 
   // Priority 5: Meet at door (if not already handled by call)
   if (instructions.meetAtDoor) {
-    return "👋";
+    return "🗣️";
   }
 
   // Default: Meet at door
-  return "👋";
+  return "🗣️";
 };
 
 /**

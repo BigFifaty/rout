@@ -43,22 +43,22 @@ const getInstructionEmojisFromString = (str: string): string[] => {
   if (!str) return [];
   
   const emojis: string[] = [];
-  const emojiOrder = ['🤫', '🔔', '📞', '📱', '👋', '📦'];
+  const emojiOrder = ['🔇', '🔔', '📲', '📱', '🗣️', '📦'];
   
   // Negation first
   if (/\bdon'?t\s*(knock|ring)(\s*the)?\s*bell?\b/i.test(str)) {
-    emojis.push('🤫');
+    emojis.push('🔇');
   }
   
-  // Positives (only if 🤫 not matched)
-  if (!emojis.includes('🤫')) {
+  // Positives (only if 🔇 not matched)
+  if (!emojis.includes('🔇')) {
     if (/\b(ring|please ring)(\s*the)?\s*bell\b/i.test(str)) {
       emojis.push('🔔');
     }
   }
   
   if (/\bcall( me| on arrival)?\b|\bphone\b/i.test(str)) {
-    emojis.push('📞');
+    emojis.push('📲');
   }
   
   if (/\btext( me| please)?\b/i.test(str)) {
@@ -66,7 +66,7 @@ const getInstructionEmojisFromString = (str: string): string[] => {
   }
   
   if (/\bmeet at door\b|\bhand (to|at) (door|customer)\b/i.test(str)) {
-    emojis.push('👋');
+    emojis.push('🗣️');
   }
   
   if (/\bleave at door\b/i.test(str)) {
@@ -210,9 +210,12 @@ export default function HistoryScreen() {
       cleaned = parts[0] + '.' + parts.slice(1).join('');
     }
     
+    // Re-split after potential modification above
+    const finalParts = cleaned.split('.');
+    
     // Limit to 2 decimal places
-    if (parts.length === 2 && parts[1].length > 2) {
-      cleaned = parts[0] + '.' + parts[1].substring(0, 2);
+    if (finalParts.length === 2 && finalParts[1].length > 2) {
+      cleaned = finalParts[0] + '.' + finalParts[1].substring(0, 2);
     }
     
     setTipAmount(cleaned);
@@ -906,7 +909,7 @@ export default function HistoryScreen() {
       <View className="bg-[#0F1112] px-6" style={{ position: "relative", zIndex: 10, paddingTop: 19.2, paddingBottom: 14 }}> {/* Reduced pt-8 (32px) by 40% = 19.2px, reduced pb-5 (20px) by 30% = 14px */}
         {/* Today's Tips - Moved to top - Only show if showTips is enabled */}
         {showTips && (
-          <View className="items-center" style={{ marginBottom: 0 }}> {/* Reduced by 0.15 inches (~24px) from 6px */}
+          <View style={{ marginBottom: 0 }}> {/* Reduced by 0.15 inches (~24px) from 6px */}
             <View
               style={{
                 backgroundColor: "rgba(107, 155, 212, 0.05)",
@@ -914,22 +917,27 @@ export default function HistoryScreen() {
                 paddingHorizontal: 12,
                 paddingVertical: 6,
                 marginBottom: 8,
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 6,
+                alignSelf: "flex-start",
               }}
             >
+              <Text style={{ fontSize: 16 }}>💰</Text>
               <Text className="text-[#9CA3AF] text-base font-bold">Today&apos;s Tips</Text>
             </View>
             <Text 
-              className="text-[#6B9BD4] text-5xl font-bold"
+              className="text-5xl font-bold"
               style={{
                 fontSize: 55.2, // 15% larger: 48 * 1.15 = 55.2
-                shadowColor: "#6B9BD4",
-                shadowOffset: { width: 0, height: 0 },
-                shadowOpacity: 0.3, // 40% lower (0.5 * 0.6 = 0.3)
-                shadowRadius: 20,
-                elevation: 10,
+                color: "#FFFFFF",
+                textAlign: "left",
               }}
             >
               ${getTodayTipsTotal().toFixed(2)}
+            </Text>
+            <Text className="text-[#9CA3AF] text-sm mt-2" style={{ textAlign: "left" }}>
+              {todayTrips} Trips • {todayDeliveries} Stops
             </Text>
           </View>
         )}
