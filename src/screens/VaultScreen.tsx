@@ -608,7 +608,7 @@ export default function VaultScreen() {
                   marginRight: 8,
                 }}>
                   <View style={{ position: "relative" }}>
-                    {/* Icon color: light grey for all filters (unselected) */}
+                    {/* Icon color: darker grey when unselected (matches text) */}
                     <Animated.View
                       style={{
                         position: "absolute",
@@ -621,10 +621,10 @@ export default function VaultScreen() {
                       <Ionicons
                         name={filter.icon}
                         size={18}
-                        color="#9CA3AF"
+                        color="#374151"
                       />
                     </Animated.View>
-                    {/* Icon color: light grey for all filters (selected) */}
+                    {/* Icon color: white when selected (matches text) */}
                     <Animated.View
                       style={{
                         opacity: animValue.interpolate({
@@ -636,7 +636,7 @@ export default function VaultScreen() {
                       <Ionicons
                         name={filter.icon}
                         size={18}
-                        color="#9CA3AF"
+                        color="#FFFFFF"
                       />
                     </Animated.View>
                   </View>
@@ -645,7 +645,7 @@ export default function VaultScreen() {
                 <Animated.Text style={{
                   color: animValue.interpolate({
                     inputRange: [0, 1],
-                    outputRange: ["#FFFFFF", "#6B9BD4"], // White when unselected, blue when selected
+                    outputRange: ["#374151", "#FFFFFF"], // Darker grey when unselected, white when selected
                   }),
                   fontSize: 14,
                   fontWeight: "600",
@@ -739,7 +739,7 @@ export default function VaultScreen() {
                     borderRadius: 16,
                     overflow: "hidden",
                     borderWidth: 1,
-                    borderColor: "#1A1A1A",
+                    borderColor: "#2A2A2A",
                     transform: [{ scale: getCardScale(entry.id) }],
                     shadowColor: "#000",
                     shadowOffset: { width: 0, height: 4 },
@@ -780,8 +780,7 @@ export default function VaultScreen() {
                       <Ionicons
                         name={getCategoryIcon(entry.category)}
                         size={48}
-                        color="#FFFFFF"
-                        style={{ opacity: 0.25 }}
+                        color="#30343A"
                       />
                     </View>
                   )}
@@ -870,8 +869,8 @@ export default function VaultScreen() {
                             <Text
                               style={{
                                 fontSize: 9.49,
-                                fontWeight: "700",
-                                color: hasCodes ? "#0F1112" : "#9CA3AF",
+                                fontWeight: hasCodes ? "900" : "400",
+                                color: hasCodes ? "#0F1112" : "#6B7280",
                               }}
                             >
                               {hasCodes ? entry.gateCodes[0] : "No code"}
@@ -938,8 +937,8 @@ export default function VaultScreen() {
                             <Text
                               style={{
                                 fontSize: 9.49,
-                                fontWeight: "700",
-                                color: hasCodes ? "#0F1112" : "#9CA3AF",
+                                fontWeight: hasCodes ? "900" : "400",
+                                color: hasCodes ? "#0F1112" : "#6B7280",
                               }}
                             >
                               {hasCodes ? entry.gateCodes[0] : "No code"}

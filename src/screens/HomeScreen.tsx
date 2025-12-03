@@ -1798,7 +1798,7 @@ export default function HomeScreen() {
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             className="active:opacity-60"
           >
-            <Ionicons name="settings-outline" size={28.8} color="#FFFFFF" /> {/* 20% larger: 24 * 1.2 = 28.8 */}
+            <Ionicons name="settings-outline" size={28.8} color="#7A7F8A" /> {/* 20% larger: 24 * 1.2 = 28.8 */}
           </Pressable>
         </View>
       </View>
