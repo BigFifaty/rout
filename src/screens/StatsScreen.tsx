@@ -10,9 +10,10 @@ import { useSettingsStore } from "../state/settings-store";
 import { getTodayMiles, getWeeklyMiles } from "../utils/stats-analytics";
 import { useNavigation } from "@react-navigation/native";
 import * as Haptics from "expo-haptics";
-import Svg, { Circle } from "react-native-svg";
+import Svg, { Circle, Path, Polyline } from "react-native-svg";
 import { openSingleAddressInMaps } from "../utils/maps";
 import ProPaywallModal from "../components/ProPaywallModal";
+import { isToday } from "date-fns";
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 
@@ -20,6 +21,12 @@ const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 const formatMoney = (n: number | null | undefined): string => {
   if (n === null || n === undefined) return "N/A";
   return `$${Number(n).toFixed(2)}`;
+};
+
+// Format money without cents helper
+const formatMoneyNoCents = (n: number | null | undefined): string => {
+  if (n === null || n === undefined) return "N/A";
+  return `$${Math.round(Number(n))}`;
 };
 
 // Circular Progress Component
@@ -158,7 +165,7 @@ const TotalBar: React.FC<{ item: { day: string; total: number; count: number } |
       {item.count > 0 ? (
         <View style={{ alignItems: "center", width: "100%" }}>
           <Text className="text-xs font-bold mb-1" style={{ fontSize: 10, color: barColor }}>
-            {formatMoney(item.total)}
+            {formatMoneyNoCents(item.total)}
           </Text>
           <Animated.View
             style={{
@@ -178,6 +185,102 @@ const TotalBar: React.FC<{ item: { day: string; total: number; count: number } |
           <View style={{ width: barWidth - 4, height: 0 }} />
         </View>
       )}
+    </View>
+  );
+};
+
+// Line Chart Component (for earnings over time)
+interface LineChartProps {
+  data: { day: string; total: number; count: number }[];
+}
+
+const LineChart: React.FC<LineChartProps> = ({ data }) => {
+  if (!data || data.length === 0) {
+    return null;
+  }
+  
+  const maxValue = Math.max(...data.map((d) => d.total), 1);
+  const chartHeight = 120;
+  const chartWidth = SCREEN_WIDTH - 48; // Screen width - container padding (px-6 = 24px each side)
+  const padding = 20;
+  const usableWidth = chartWidth - (padding * 2);
+  const usableHeight = chartHeight - (padding * 2);
+  
+  // Calculate x and y positions for each point
+  const points = data.map((item, index) => {
+    const divisor = data.length > 1 ? data.length - 1 : 1;
+    const x = padding + (index / divisor) * usableWidth;
+    const y = padding + usableHeight - (item.total / maxValue) * usableHeight;
+    return { x, y, ...item };
+  });
+  
+  // Create path for the line (only if we have at least 2 points)
+  const pathData = points.length > 1
+    ? points.map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x} ${point.y}`).join(' ')
+    : '';
+  
+  return (
+    <View style={{ height: chartHeight + 40, marginTop: 12 }}>
+      <View style={{ position: 'relative', width: chartWidth, height: chartHeight }}>
+        <Svg width={chartWidth} height={chartHeight}>
+          {/* Line - only render if we have at least 2 points */}
+          {pathData && (
+            <Path
+              d={pathData}
+              fill="none"
+              stroke="#6B9BD4"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          )}
+          {/* Data points */}
+          {points.map((point) => {
+            if (point.count > 0) {
+              return (
+                <Circle
+                  key={point.day}
+                  cx={point.x}
+                  cy={point.y}
+                  r={4}
+                  fill="#6B9BD4"
+                />
+              );
+            }
+            return null;
+          })}
+        </Svg>
+        {/* Value labels above points */}
+        {points.map((point) => {
+          if (point.count > 0) {
+            return (
+              <View
+                key={`label-${point.day}`}
+                style={{
+                  position: 'absolute',
+                  left: point.x - 25,
+                  top: point.y - 20,
+                  width: 50,
+                  alignItems: 'center',
+                }}
+              >
+                <Text className="text-xs font-bold" style={{ fontSize: 10, color: "#6B9BD4" }}>
+                  {formatMoneyNoCents(point.total)}
+                </Text>
+              </View>
+            );
+          }
+          return null;
+        })}
+      </View>
+      {/* Day labels */}
+      <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 8 }}>
+        {data.map((item) => (
+          <Text key={item.day} className="text-[#9CA3AF] text-xs" style={{ fontSize: 10, flex: 1, textAlign: "center" }}>
+            {item.day}
+          </Text>
+        ))}
+      </View>
     </View>
   );
 };
@@ -749,6 +852,88 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
     return uniqueVisits.reduce((sum, entry) => sum + entry.tip, 0);
   }, [entriesHash]);
 
+  // Calculate today's deliveries and average tip
+  const todayDeliveryStats = useMemo(() => {
+    const todayRoutes = routeHistory.filter((route) =>
+      route.completedAt ? isToday(route.completedAt) : false
+    );
+    const todayDeliveries = todayRoutes.reduce((sum, route) => sum + route.addressCount, 0);
+    const todayTipsTotal = getTodayTipsTotal();
+    
+    // Calculate average tip per delivery
+    const todayAvgTip = todayDeliveries > 0 ? todayTipsTotal / todayDeliveries : 0;
+    
+    return {
+      deliveries: todayDeliveries,
+      avgTip: todayAvgTip,
+      total: todayTipsTotal,
+    };
+  }, [routeHistory, entriesHash]);
+
+  // Calculate all-time stats
+  const allTimeStats = useMemo(() => {
+    const now = Date.now();
+    const yearStart = new Date(new Date().getFullYear(), 0, 1);
+    yearStart.setHours(3, 0, 0, 0);
+    const yearStartTs = yearStart.getTime();
+    
+    // Group by orderKey to get unique visits
+    const groupedByOrderKey = new Map<string, typeof entries[0]>();
+    for (const entry of entries) {
+      const key = entry.orderKey || `legacy-${entry.timestamp}`;
+      const existing = groupedByOrderKey.get(key);
+      if (!existing || entry.timestamp > existing.timestamp) {
+        groupedByOrderKey.set(key, entry);
+      }
+    }
+    const uniqueVisits = Array.from(groupedByOrderKey.values());
+    
+    // All-time tips
+    const allTimeTips = uniqueVisits.reduce((sum, entry) => sum + entry.tip, 0);
+    
+    // Year tips
+    const yearTips = uniqueVisits
+      .filter((entry) => entry.timestamp >= yearStartTs)
+      .reduce((sum, entry) => sum + entry.tip, 0);
+    
+    // All-time deliveries
+    const allTimeDeliveries = routeHistory.reduce((sum, route) => sum + route.addressCount, 0);
+    
+    // Year deliveries
+    const yearDeliveries = routeHistory
+      .filter((route) => route.completedAt && route.completedAt >= yearStartTs)
+      .reduce((sum, route) => sum + route.addressCount, 0);
+    
+    // All-time miles
+    const allTimeMiles = Object.values(mileageDailyTotals).reduce((sum, miles) => sum + miles, 0);
+    
+    // Year miles
+    const yearMiles = Object.entries(mileageDailyTotals)
+      .filter(([dateStr]) => {
+        const date = new Date(dateStr);
+        return date.getTime() >= yearStartTs;
+      })
+      .reduce((sum, [, miles]) => sum + miles, 0);
+    
+    // No tips count (entries with tip === 0)
+    const noTipsCount = uniqueVisits.filter((entry) => entry.tip === 0).length;
+    
+    // Average tip (all-time)
+    const avgTip = uniqueVisits.length > 0 
+      ? uniqueVisits.reduce((sum, entry) => sum + entry.tip, 0) / uniqueVisits.length 
+      : 0;
+    
+    return {
+      tipsYear: yearTips,
+      tipsAllTime: allTimeTips,
+      milesYear: yearMiles,
+      milesAllTime: allTimeMiles,
+      deliveries: allTimeDeliveries,
+      noTips: noTipsCount,
+      avgTip: avgTip,
+    };
+  }, [entriesHash, routeHistory, mileageDailyTotals]);
+
   // Handle close with animation
   const handleClose = () => {
     if (isAnimatingOut.current) return; // Prevent multiple calls
@@ -869,133 +1054,69 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
         style={Platform.OS === "android" ? { flex: 1, width: "100%" } : undefined}
         contentContainerStyle={Platform.OS === "android" ? { flexGrow: 1 } : undefined}
       >
-        {/* 4 Compact Cards */}
-        <View className="flex-row flex-wrap mb-6" style={{ gap: 12 }}>
-          {/* Today Avg Card */}
-          <View className="bg-white/5 rounded-md p-4" style={{ flex: 1, minWidth: "45%" }}>
-            <Text className="text-[#9CA3AF] text-xs font-bold mb-2">Today Avg</Text>
-            <Text className="text-white text-2xl font-bold">
-              {todayStats ? formatMoney(todayStats.avgTip) : "N/A"}
+        {/* Cards */}
+        <View className="mb-6">
+          {/* Today's Total Card */}
+          <View className="bg-white/5 rounded-md p-4 mb-3">
+            <Text className="text-[#9CA3AF] text-xs font-bold mb-2">Today&apos;s Total</Text>
+            <Text className="text-white text-5xl font-bold">
+              {formatMoney(todayDeliveryStats.total)}
             </Text>
-            <Text className="text-[#9CA3AF] text-xs mt-1">{todayStats?.count || 0} visits</Text>
+            <Text className="text-[#9CA3AF] text-sm mt-2">
+              {todayDeliveryStats.deliveries} deliveries • Avg {formatMoney(todayDeliveryStats.avgTip)}
+            </Text>
           </View>
 
-          {/* Non-zero % Card */}
-          <View className="bg-white/5 rounded-md p-4" style={{ flex: 1, minWidth: "45%" }}>
-            <Text className="text-[#9CA3AF] text-xs font-bold mb-2">Non-zero %</Text>
-            <View className="flex-row items-center">
-              <CircularProgress percentage={nonZeroRate} size={50} strokeWidth={4} />
-              <View className="ml-3">
-                <Text className="text-white text-2xl font-bold">{nonZeroRate}%</Text>
-                <Text className="text-[#9CA3AF] text-xs mt-1">of visits</Text>
-              </View>
+          {/* 2 Cards Row */}
+          <View className="flex-row flex-wrap" style={{ gap: 12 }}>
+            {/* Last 7 Days Card (swapped position) */}
+            <View className="bg-white/5 rounded-md p-4" style={{ flex: 1, minWidth: "45%" }}>
+              <Text className="text-[#9CA3AF] text-xs font-bold mb-2">Last 7 Days</Text>
+              <Text className="text-2xl font-bold" style={{ color: "#6B9BD4" }}>
+                {formatMoney(last7DaysTotal)}
+              </Text>
+              <Text className="text-[#9CA3AF] text-xs mt-1">total tips</Text>
+            </View>
+
+            {/* Last 30 Days Card (swapped position) */}
+            <View className="bg-white/5 rounded-md p-4" style={{ flex: 1, minWidth: "45%" }}>
+              <Text className="text-[#9CA3AF] text-xs font-bold mb-2">Last 30 Days</Text>
+              <Text className="text-white text-2xl font-bold">
+                {formatMoney(last30DaysTotal)}
+              </Text>
+              <Text className="text-[#9CA3AF] text-xs mt-1">total tips</Text>
             </View>
           </View>
 
-          {/* Last 30 Days Card */}
-          <View className="bg-white/5 rounded-md p-4" style={{ flex: 1, minWidth: "45%" }}>
-            <Text className="text-[#9CA3AF] text-xs font-bold mb-2">Last 30 Days</Text>
-            <Text className="text-[#6B9BD4] text-2xl font-bold">
-              {formatMoney(last30DaysTotal)}
-            </Text>
-            <Text className="text-[#9CA3AF] text-xs mt-1">total tips</Text>
-          </View>
+          {/* Today's Miles and Miles this week Cards */}
+          {trackMileage && (
+            <View className="flex-row flex-wrap mt-3" style={{ gap: 12 }}>
+              {/* Today's Miles Card */}
+              <View className="bg-white/5 rounded-md p-4" style={{ flex: 1, minWidth: "45%" }}>
+                <Text className="text-[#9CA3AF] text-xs font-bold mb-2">Today&apos;s Miles</Text>
+                <Text className="text-white text-2xl font-bold">
+                  {getTodayMiles().toFixed(1)} mi
+                </Text>
+              </View>
 
-          {/* Last 7 Days Card */}
-          <View className="bg-white/5 rounded-md p-4" style={{ flex: 1, minWidth: "45%" }}>
-            <Text className="text-[#9CA3AF] text-xs font-bold mb-2">Last 7 Days</Text>
-            <Text className="text-2xl font-bold" style={{ color: "#B8B8B8" }}>
-              {formatMoney(last7DaysTotal)}
-            </Text>
-            <Text className="text-[#9CA3AF] text-xs mt-1">total tips</Text>
-          </View>
+              {/* Miles this week Card */}
+              <View className="bg-white/5 rounded-md p-4" style={{ flex: 1, minWidth: "45%" }}>
+                <Text className="text-[#9CA3AF] text-xs font-bold mb-2">Miles this week</Text>
+                <Text className="text-white text-2xl font-bold">
+                  {getWeeklyMiles().toFixed(1)} mi
+                </Text>
+              </View>
+            </View>
+          )}
         </View>
 
-        {/* Trends Row */}
-        {trendDeltas && (
-          <View className="bg-white/5 rounded-md p-4 mb-6">
-            <Text className="text-[#6B9BD4] text-sm font-bold mb-3">Trends</Text>
-            <View className="flex-row items-center justify-between">
-              {/* 7-Day Avg */}
-              <View>
-                <Text className="text-[#9CA3AF] text-xs">7-day Avg</Text>
-                <Text className="text-white text-lg font-bold">{formatMoney(trendDeltas.sevenDayAvg)}</Text>
-              </View>
-              {/* Today with % change */}
-              <View className="items-center">
-                <Text className="text-[#9CA3AF] text-xs">Today</Text>
-                <Text className="text-white text-lg font-bold">{formatMoney(thisWeekStats.todayTotal)}</Text>
-                {thisWeekStats.yesterdayTotal > 0 ? (
-                  <View className="flex-row items-center mt-1">
-                    <Ionicons
-                      name={thisWeekStats.todayDeltaPercent >= 0 ? "arrow-up" : "arrow-down"}
-                      size={12}
-                      color={thisWeekStats.todayDeltaPercent >= 0 ? "#6B9BD4" : "#FF6B6B"}
-                    />
-                    <Text
-                      className="text-xs font-bold ml-0.5"
-                      style={{ color: thisWeekStats.todayDeltaPercent >= 0 ? "#6B9BD4" : "#FF6B6B" }}
-                    >
-                      {Math.abs(thisWeekStats.todayDeltaPercent).toFixed(1)}%
-                    </Text>
-                  </View>
-                ) : (
-                  <View className="flex-row items-center mt-1">
-                    <Text
-                      className="text-xs font-bold"
-                      style={{ color: "#9CA3AF" }}
-                    >
-                      0.0%
-                    </Text>
-                  </View>
-                )}
-              </View>
-              {/* This week with % change */}
-              <View className="items-end">
-                <Text className="text-[#9CA3AF] text-xs">This week</Text>
-                <Text className="text-white text-lg font-bold">{formatMoney(thisWeekStats.thisWeekTotal)}</Text>
-                <View className="flex-row items-center mt-1">
-                  <Ionicons
-                    name={thisWeekStats.thisWeekDeltaPercent >= 0 ? "arrow-up" : "arrow-down"}
-                    size={12}
-                    color={thisWeekStats.thisWeekDeltaPercent >= 0 ? "#6B9BD4" : "#FF6B6B"}
-                  />
-                  <Text
-                    className="text-xs font-bold ml-0.5"
-                    style={{ color: thisWeekStats.thisWeekDeltaPercent >= 0 ? "#6B9BD4" : "#FF6B6B" }}
-                  >
-                    {Math.abs(thisWeekStats.thisWeekDeltaPercent).toFixed(1)}%
-                  </Text>
-                </View>
-              </View>
-            </View>
-          </View>
-        )}
 
-        {/* Mileage Section - Only show if trackMileage is enabled */}
-        {trackMileage && (
-          <View className="bg-white/5 rounded-md p-4 mb-6">
-            <Text className="text-[#6B9BD4] text-sm font-bold mb-3">Mileage</Text>
-            <View className="flex-row justify-between mb-2">
-              <Text className="text-[#9CA3AF] text-sm">Today</Text>
-              <Text className="text-white text-sm font-bold">
-                {getTodayMiles().toFixed(1)} mi
-              </Text>
-            </View>
-            <View className="flex-row justify-between">
-              <Text className="text-[#9CA3AF] text-sm">This Week</Text>
-              <Text className="text-white text-sm font-bold">
-                {getWeeklyMiles().toFixed(1)} mi
-              </Text>
-            </View>
-          </View>
-        )}
 
-        {/* Last 7 Days */}
+        {/* Earnings this week */}
         <View className="bg-white/5 rounded-md p-4 mb-6">
-          <Text className="text-[#6B9BD4] text-sm font-bold mb-2">Last 7 Days</Text>
-          <Text className="text-[#9CA3AF] text-xs mb-3">Total tips by day</Text>
-          <TotalBarChart data={last7DaysTipsByDay} labelKey="day" />
+          <Text className="text-[#6B9BD4] text-sm font-bold mb-2">Earnings this week</Text>
+          <Text className="text-[#9CA3AF] text-xs mb-3">Last 7 days</Text>
+          <LineChart data={last7DaysTipsByDay} />
         </View>
 
         {/* Recent Weeks Tips */}
@@ -1010,23 +1131,51 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
           <View className="bg-white/5 rounded-md p-4 mb-6">
             <Text className="text-[#6B9BD4] text-sm font-bold mb-3">All-Time Stats</Text>
             <View className="flex-row justify-between mb-2">
-              <Text className="text-[#9CA3AF] text-sm">Median Tip</Text>
+              <Text className="text-[#9CA3AF] text-sm">Avg Tip</Text>
               <Text className="text-white text-sm font-bold">
-                {medianTip !== null ? formatMoney(medianTip) : "N/A"}
+                {formatMoney(allTimeStats.avgTip)}
               </Text>
             </View>
-            {cashCardStats && (
+            <View className="flex-row justify-between mb-2">
+              <Text className="text-[#9CA3AF] text-sm">Tips (year)</Text>
+              <Text className="text-white text-sm font-bold">
+                {formatMoney(allTimeStats.tipsYear)}
+              </Text>
+            </View>
+            <View className="flex-row justify-between mb-2">
+              <Text className="text-[#9CA3AF] text-sm">Tips (all-time)</Text>
+              <Text className="text-white text-sm font-bold">
+                {formatMoney(allTimeStats.tipsAllTime)}
+              </Text>
+            </View>
+            {trackMileage && (
               <>
                 <View className="flex-row justify-between mb-2">
-                  <Text className="text-[#9CA3AF] text-sm">Cash Avg</Text>
-                  <Text className="text-white text-sm font-bold">{formatMoney(cashCardStats.cash.avgTip)}</Text>
+                  <Text className="text-[#9CA3AF] text-sm">Miles (year)</Text>
+                  <Text className="text-white text-sm font-bold">
+                    {allTimeStats.milesYear.toFixed(1)} mi
+                  </Text>
                 </View>
-                <View className="flex-row justify-between">
-                  <Text className="text-[#9CA3AF] text-sm">Card Avg</Text>
-                  <Text className="text-white text-sm font-bold">{formatMoney(cashCardStats.card.avgTip)}</Text>
+                <View className="flex-row justify-between mb-2">
+                  <Text className="text-[#9CA3AF] text-sm">Miles (all-time)</Text>
+                  <Text className="text-white text-sm font-bold">
+                    {allTimeStats.milesAllTime.toFixed(1)} mi
+                  </Text>
                 </View>
               </>
             )}
+            <View className="flex-row justify-between mb-2">
+              <Text className="text-[#9CA3AF] text-sm">Deliveries</Text>
+              <Text className="text-white text-sm font-bold">
+                {allTimeStats.deliveries}
+              </Text>
+            </View>
+            <View className="flex-row justify-between">
+              <Text className="text-[#9CA3AF] text-sm">No tips</Text>
+              <Text className="text-white text-sm font-bold">
+                {allTimeStats.noTips}
+              </Text>
+            </View>
           </View>
         ) : (
           <Pressable

@@ -1868,8 +1868,17 @@ export default function HomeScreen() {
             >
               {/* Container for hero circle and action buttons */}
               <View style={{ position: 'relative', width: 252, height: 252 }}>
-                {/* Dashed circular border - outside blue border */}
-                <View style={{ position: 'absolute', width: 252, height: 252, top: 0, left: 0 }}>
+                {/* Dashed circular border - outside blue border, linked to hero button animation */}
+                <Animated.View 
+                  style={{ 
+                    position: 'absolute', 
+                    width: 252, 
+                    height: 252, 
+                    top: 0, 
+                    left: 0,
+                    transform: [{ scale: heroButtonScale }],
+                  }}
+                >
                   <Svg width={252} height={252} style={{ position: 'absolute' }}>
                     <Circle
                       cx={126}
@@ -1882,7 +1891,7 @@ export default function HomeScreen() {
                       strokeLinecap="round"
                     />
                   </Svg>
-                </View>
+                </Animated.View>
 
                 {/* Main hero button with gradient border */}
                 <View style={{ position: 'absolute', top: 10, left: 10 }}>
