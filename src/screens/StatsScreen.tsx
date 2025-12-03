@@ -7,7 +7,7 @@ import { useVaultStore } from "../state/vault-store";
 import { useDeliveryStore } from "../state/delivery-store";
 import { useMileageStore } from "../state/mileage-store";
 import { useSettingsStore } from "../state/settings-store";
-import { getTodayMiles, getWeeklyMiles } from "../utils/stats-analytics";
+import { getTodayMiles, getWeeklyMiles, getStartOfDay } from "../utils/stats-analytics";
 import { useNavigation } from "@react-navigation/native";
 import * as Haptics from "expo-haptics";
 import Svg, { Circle, Path, Polyline } from "react-native-svg";
@@ -199,18 +199,31 @@ const LineChart: React.FC<LineChartProps> = ({ data }) => {
     return null;
   }
   
+  // Ensure we have exactly 7 data points
+  if (data.length !== 7) {
+    console.warn(`LineChart expected 7 data points but got ${data.length}`);
+  }
+  
   const maxValue = Math.max(...data.map((d) => d.total), 1);
   const chartHeight = 120;
   const chartWidth = SCREEN_WIDTH - 48; // Screen width - container padding (px-6 = 24px each side)
   const padding = 20;
-  const usableWidth = chartWidth - (padding * 2);
   const usableHeight = chartHeight - (padding * 2);
   
   // Calculate x and y positions for each point
+  // Points must align perfectly with the center of each day label
+  // Labels use flex: 1 with no spacing, so each label column is exactly chartWidth / data.length wide
+  // The center of label i is at (i + 0.5) * (chartWidth / data.length)
   const points = data.map((item, index) => {
-    const divisor = data.length > 1 ? data.length - 1 : 1;
-    const x = padding + (index / divisor) * usableWidth;
-    const y = padding + usableHeight - (item.total / maxValue) * usableHeight;
+    // Calculate x position at the exact center of each label column
+    const labelColumnWidth = chartWidth / data.length;
+    const x = (index * labelColumnWidth) + (labelColumnWidth / 2);
+    
+    // Ensure zero values are positioned at the bottom edge (within padding bounds)
+    // When total is 0, y should be at the bottom: padding + usableHeight
+    const y = item.total === 0 
+      ? padding + usableHeight 
+      : padding + usableHeight - (item.total / maxValue) * usableHeight;
     return { x, y, ...item };
   });
   
@@ -222,7 +235,7 @@ const LineChart: React.FC<LineChartProps> = ({ data }) => {
   return (
     <View style={{ height: chartHeight + 40, marginTop: 12 }}>
       <View style={{ position: 'relative', width: chartWidth, height: chartHeight }}>
-        <Svg width={chartWidth} height={chartHeight}>
+        <Svg width={chartWidth} height={chartHeight} style={{ overflow: 'visible' }}>
           {/* Line - only render if we have at least 2 points */}
           {pathData && (
             <Path
@@ -234,25 +247,25 @@ const LineChart: React.FC<LineChartProps> = ({ data }) => {
               strokeLinejoin="round"
             />
           )}
-          {/* Data points */}
-          {points.map((point) => {
-            if (point.count > 0) {
-              return (
-                <Circle
-                  key={point.day}
-                  cx={point.x}
-                  cy={point.y}
-                  r={4}
-                  fill="#6B9BD4"
-                />
-              );
-            }
-            return null;
+          {/* Data points - render ALL points, including zero values */}
+          {points.map((point, index) => {
+            // Always show dot, even for zero values
+            const isZero = point.total === 0;
+            return (
+              <Circle
+                key={`${point.day}-${index}`}
+                cx={point.x}
+                cy={point.y}
+                r={4}
+                fill="#6B9BD4"
+                opacity={isZero ? 0.5 : 1}
+              />
+            );
           })}
         </Svg>
-        {/* Value labels above points */}
+        {/* Value labels above points - only show for non-zero values */}
         {points.map((point) => {
-          if (point.count > 0) {
+          if (point.total > 0) {
             return (
               <View
                 key={`label-${point.day}`}
@@ -273,13 +286,25 @@ const LineChart: React.FC<LineChartProps> = ({ data }) => {
           return null;
         })}
       </View>
-      {/* Day labels */}
-      <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 8 }}>
-        {data.map((item) => (
-          <Text key={item.day} className="text-[#9CA3AF] text-xs" style={{ fontSize: 10, flex: 1, textAlign: "center" }}>
-            {item.day}
-          </Text>
-        ))}
+      {/* Day labels - must align 1:1 with data points */}
+      <View style={{ flexDirection: "row", marginTop: 8, width: chartWidth }}>
+        {data.map((item, index) => {
+          const labelColumnWidth = chartWidth / data.length;
+          return (
+            <Text 
+              key={`${item.day}-${index}`}
+              className="text-[#9CA3AF] text-xs" 
+              style={{ 
+                fontSize: 10, 
+                width: labelColumnWidth,
+                textAlign: "center",
+                paddingHorizontal: 0,
+              }}
+            >
+              {item.day}
+            </Text>
+          );
+        })}
       </View>
     </View>
   );
@@ -684,7 +709,7 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
   
   const todayStats = useMemo(() => getTodayStats(), [entriesHash]);
   const cashCardStats = useMemo(() => getCashCardStats(), [entriesHash]);
-  const buildingLeaderboard = useMemo(() => getBuildingLeaderboard(5), [entriesHash]);
+  const buildingLeaderboard = useMemo(() => getBuildingLeaderboard(3), [entriesHash]);
   const trendDeltas = useMemo(() => getTrendDeltas(), [entriesHash]);
   const lastFiveAvg = useMemo(() => getLastFiveAvg(), [entriesHash]);
   const medianTip = useMemo(() => getMedianTip(), [entriesHash]);
@@ -766,26 +791,27 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
     };
   }, [entries, entriesHash]);
 
-  // Calculate last 7 days tips by day (chronological, not grouped by day name)
+  // Calculate last 7 days tips by day (chronological, using 3am cutoff)
+  // Returns exactly 7 days in order: oldest to newest
   const last7DaysTipsByDay = useMemo(() => {
-    const now = Date.now();
+    const now = new Date();
     const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
     
     // Get last 7 days in chronological order (oldest to newest)
+    // Always return exactly 7 days, ensuring 1:1 alignment with labels
     const result: { day: string; total: number; count: number }[] = [];
     
     for (let i = 6; i >= 0; i--) {
-      const dayStart = new Date(now - (i * 24 * 60 * 60 * 1000));
-      dayStart.setHours(0, 0, 0, 0);
-      const dayEnd = new Date(dayStart);
-      dayEnd.setHours(23, 59, 59, 999);
+      const targetDate = new Date(now);
+      targetDate.setDate(targetDate.getDate() - i);
       
-      const dayStartTs = dayStart.getTime();
-      const dayEndTs = dayEnd.getTime();
+      // Use 3am cutoff for each day
+      const dayStartTs = getStartOfDay(targetDate);
+      const dayEndTs = dayStartTs + 24 * 60 * 60 * 1000;
       
-      // Filter entries for this specific day
+      // Filter entries for this specific day (using 3am cutoff)
       const dayEntries = entries.filter((entry) => 
-        entry.timestamp >= dayStartTs && entry.timestamp <= dayEndTs
+        entry.timestamp >= dayStartTs && entry.timestamp < dayEndTs
       );
       
       // Group by orderKey to get unique visits for this day
@@ -800,13 +826,21 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
       const uniqueVisits = Array.from(groupedByOrderKey.values());
       
       const total = uniqueVisits.reduce((acc, e) => acc + e.tip, 0);
-      const dayName = dayNames[dayStart.getDay()];
       
+      // Get the day name from the target date
+      const dayName = dayNames[targetDate.getDay()];
+      
+      // Always add entry, even if total is 0
       result.push({
         day: dayName,
         total: Math.round(total * 100) / 100,
         count: uniqueVisits.length,
       });
+    }
+    
+    // Ensure exactly 7 days are returned
+    if (result.length !== 7) {
+      console.warn(`Expected 7 days but got ${result.length}`);
     }
     
     return result;
@@ -860,15 +894,28 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
     const todayDeliveries = todayRoutes.reduce((sum, route) => sum + route.addressCount, 0);
     const todayTipsTotal = getTodayTipsTotal();
     
-    // Calculate average tip per delivery
-    const todayAvgTip = todayDeliveries > 0 ? todayTipsTotal / todayDeliveries : 0;
+    // Count actual tip entries (stops/customers) for today, not grouped by orderKey
+    // Each tip entry represents one stop/customer
+    const now = new Date();
+    const startOfToday = new Date(now);
+    startOfToday.setHours(3, 0, 0, 0);
+    // If current time is before 3am, use yesterday's 3am
+    if (now.getHours() < 3) {
+      startOfToday.setDate(startOfToday.getDate() - 1);
+    }
+    
+    const todayTipEntries = entries.filter((entry) => entry.timestamp >= startOfToday.getTime());
+    const todayStopsCount = todayTipEntries.length;
+    
+    // Calculate average tip per stop/customer (not per order)
+    const todayAvgTip = todayStopsCount > 0 ? todayTipsTotal / todayStopsCount : 0;
     
     return {
       deliveries: todayDeliveries,
       avgTip: todayAvgTip,
       total: todayTipsTotal,
     };
-  }, [routeHistory, entriesHash]);
+  }, [routeHistory, entriesHash, entries]);
 
   // Calculate all-time stats
   const allTimeStats = useMemo(() => {
@@ -1139,13 +1186,13 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
             <View className="flex-row justify-between mb-2">
               <Text className="text-[#9CA3AF] text-sm">Tips (year)</Text>
               <Text className="text-white text-sm font-bold">
-                {formatMoney(allTimeStats.tipsYear)}
+                {formatMoneyNoCents(allTimeStats.tipsYear)}
               </Text>
             </View>
             <View className="flex-row justify-between mb-2">
               <Text className="text-[#9CA3AF] text-sm">Tips (all-time)</Text>
               <Text className="text-white text-sm font-bold">
-                {formatMoney(allTimeStats.tipsAllTime)}
+                {formatMoneyNoCents(allTimeStats.tipsAllTime)}
               </Text>
             </View>
             {trackMileage && (
@@ -1153,13 +1200,13 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
                 <View className="flex-row justify-between mb-2">
                   <Text className="text-[#9CA3AF] text-sm">Miles (year)</Text>
                   <Text className="text-white text-sm font-bold">
-                    {allTimeStats.milesYear.toFixed(1)} mi
+                    {Math.round(allTimeStats.milesYear)} mi
                   </Text>
                 </View>
                 <View className="flex-row justify-between mb-2">
                   <Text className="text-[#9CA3AF] text-sm">Miles (all-time)</Text>
                   <Text className="text-white text-sm font-bold">
-                    {allTimeStats.milesAllTime.toFixed(1)} mi
+                    {Math.round(allTimeStats.milesAllTime)} mi
                   </Text>
                 </View>
               </>
@@ -1200,7 +1247,6 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
               <Text className="text-[#9CA3AF] text-xs mb-3">Top buildings by average tip</Text>
               <View className="bg-white/5 rounded-md overflow-hidden">
                 {buildingLeaderboard.map((entry, index) => {
-                  const isTopThree = index < 3;
                   return (
                     <Pressable
                       key={entry.addrCore}
@@ -1215,13 +1261,13 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
                           }}>
                             {index + 1}
                           </Text>
-                          <Text className="text-base font-medium flex-1" style={{ color: isTopThree ? "#FFFFFF" : "#9CA3AF" }} numberOfLines={1}>
+                          <Text className="text-base font-medium flex-1" style={{ color: "#FFFFFF" }} numberOfLines={1}>
                             {getFilteredBuildingDisplayName(entry)}
                           </Text>
                         </View>
                         <Text className="text-[#9CA3AF] text-xs">Bldg Avg • {entry.visits} visits</Text>
                       </View>
-                      <Text className="font-bold" style={{ color: isTopThree ? "#6B9BD4" : "#9CA3AF", fontSize: 13.5 }}>{formatMoney(entry.avgTip)}</Text>
+                      <Text className="font-bold" style={{ color: "#6B9BD4", fontSize: 13.5 }}>{formatMoney(entry.avgTip)}</Text>
                     </Pressable>
                   );
                 })}
