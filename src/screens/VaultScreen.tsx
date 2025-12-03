@@ -658,13 +658,13 @@ export default function VaultScreen() {
         </View>
       </View>
 
-      {/* Entries List */}
+      {/* Entries List - 2×2 Bento Grid */}
       <ScrollView 
         className="flex-1 pt-1.25" 
         showsVerticalScrollIndicator={false}
         style={Platform.OS === "android" ? { flex: 1, width: "100%" } : undefined}
         contentContainerStyle={{
-          paddingHorizontal: 6, // Reduced from 12px to 6px to make cards even wider
+          paddingHorizontal: 12,
           ...(Platform.OS === "android" ? { flexGrow: 1 } : {}),
         }}
       >
@@ -688,10 +688,24 @@ export default function VaultScreen() {
           </View>
         ) : (
           <>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
             {visibleEntries.map((entry) => {
             const hasPhoto = !!entry.photoUri;
             const hasCodes = entry.gateCodes.length > 0;
-            const hasNotes = !!entry.notes && entry.notes.trim().length > 0;
+            // Calculate card dimensions for 2-column grid
+            const cardWidth = (SCREEN_WIDTH - 24 - 12) / 2; // Screen width - padding (12*2) - gap (12) / 2 columns
+            const cardHeight = 186; // Fixed height cards (196px reduced by 5%)
+
+            // Get icon name based on category
+            const getCategoryIcon = (category: string): keyof typeof Ionicons.glyphMap => {
+              if (category === "hotel") return "bed";
+              return "business"; // apartment, business, other all use business icon
+            };
+
+            // Get category display text
+            const getCategoryText = (category: string): string => {
+              return category.charAt(0).toUpperCase() + category.slice(1).toLowerCase();
+            };
 
             return (
               <Swipeable
@@ -716,117 +730,223 @@ export default function VaultScreen() {
                       friction: 10,
                     }).start();
                   }}
-                  className="rounded-md p-2 mb-0"
-                  style={{ marginBottom: 0 }}
+                  style={{ width: cardWidth, height: cardHeight, marginBottom: 0 }}
                 >
                 <Animated.View 
                   style={{ 
-                    backgroundColor: "#1A1B1D",
-                    borderRadius: 6,
-                    padding: 16,
+                    width: "100%",
+                    height: "100%",
+                    borderRadius: 16,
+                    overflow: "hidden",
                     transform: [{ scale: getCardScale(entry.id) }],
+                    shadowColor: "#000",
+                    shadowOffset: { width: 0, height: 4 },
+                    shadowOpacity: 0.3,
+                    shadowRadius: 8,
+                    elevation: 8,
                   }}
                 >
-                  <View className="flex-row">
-                  <View className="flex-1">
-                    {/* Name */}
-                    <Text className="text-white text-lg font-bold mb-1">
-                      {entry.name}
-                    </Text>
-
-                    {/* Address - single line */}
-                    <Text
-                      className="text-[#9CA3AF] mb-2"
-                      style={{ fontSize: 18.2 }}
-                      numberOfLines={1}
-                      ellipsizeMode="tail"
+                  {/* Background Image or Placeholder */}
+                  {hasPhoto ? (
+                    <Image
+                      source={{ uri: entry.photoUri }}
+                      style={{
+                        position: "absolute",
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        width: "100%",
+                        height: "100%",
+                      }}
+                      resizeMode="cover"
+                    />
+                  ) : (
+                    <View
+                      style={{
+                        position: "absolute",
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        backgroundColor: "rgba(255, 255, 255, 0.05)",
+                        justifyContent: "center",
+                        alignItems: "center",
+                        paddingBottom: 20,
+                      }}
                     >
-                      {entry.address}
-                    </Text>
-
-                    {/* Category Chip */}
-                    <View className="rounded py-1 mb-2 self-start" style={{ backgroundColor: '#2A2A2A', paddingHorizontal: 6 }}>
-                      <Text className="text-[#9CA3AF] text-xs font-bold capitalize">
-                        {entry.category}
-                      </Text>
+                      <Ionicons
+                        name={getCategoryIcon(entry.category)}
+                        size={48}
+                        color="#FFFFFF"
+                        style={{ opacity: 0.25 }}
+                      />
                     </View>
+                  )}
 
-                    {/* Tip Statistics */}
-                    {(() => {
-                      const stats = getTipStats(entry.address);
-                      if (stats && stats.visits > 0) {
-                        return (
-                          <View className="flex-row items-center mb-2">
-                            <Text className="text-[#9CA3AF] text-sm font-semibold mr-1">
-                              Avg Tip:
-                            </Text>
-                            <Text className="text-[#6B9BD4] text-sm font-semibold mr-3">
-                              {stats.avgTip !== null && stats.avgTip !== undefined ? `$${stats.avgTip.toFixed(2)}` : "N/A"}
-                            </Text>
-                            <Text className="text-[#9CA3AF] text-sm">
-                              {stats.visits} visit{stats.visits !== 1 ? "s" : ""}
-                            </Text>
-                          </View>
-                        );
-                      }
-                      return null;
-                    })()}
+                  {/* Location Type Chip - Top Left */}
+                  <View
+                    style={{
+                      position: "absolute",
+                      top: 12,
+                      left: 12,
+                      backgroundColor: "rgba(42, 42, 42, 0.9)",
+                      borderRadius: 2,
+                      paddingHorizontal: 4,
+                      paddingVertical: 3,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 8.25,
+                        fontWeight: "700",
+                        color: "#9CA3AF",
+                      }}
+                    >
+                      {getCategoryText(entry.category)}
+                    </Text>
+                  </View>
 
-                    {/* Gate Codes Section */}
-                    {hasCodes && (
-                      <View className="mb-2">
-                        <View className="flex-row flex-wrap items-center">
-                          {entry.gateCodes.map((code, idx) => (
-                            <Pressable
-                              key={idx}
-                              onPress={(e) => handleCopyCode(code, e)}
-                              className="mr-2 mb-1 active:opacity-80"
-                              style={{ backgroundColor: '#90B4DF', borderRadius: 4, paddingHorizontal: 4, paddingVertical: 2 }}
-                            >
-                              <Text style={{ fontSize: 11, fontWeight: '900', color: '#0F1112' }}>
-                                {code}
-                              </Text>
-                            </Pressable>
-                          ))}
-                        </View>
-                      </View>
-                    )}
-
-                    {/* Notes Preview */}
-                    {hasNotes && (
-                      <View className="flex-1 mr-2">
-                        <Text className="text-[#9CA3AF] text-xs font-medium" style={{ marginBottom: 2.8 }}>
-                          Notes:
-                        </Text>
+                  {/* Footer Overlay - Bottom */}
+                  {Platform.OS === "ios" ? (
+                    <BlurView
+                      intensity={15}
+                      tint="dark"
+                      style={{
+                        position: "absolute",
+                        bottom: 0,
+                        left: 0,
+                        right: 0,
+                        backgroundColor: "rgba(0, 0, 0, 0.5)",
+                        paddingHorizontal: 8.4,
+                        paddingTop: 16,
+                        paddingBottom: 12,
+                      }}
+                    >
+                      <View>
+                        {/* Name */}
                         <Text
-                          className="text-[#9CA3AF] leading-relaxed"
-                          style={{ fontSize: 15.6 }}
+                          style={{
+                            fontSize: 12.88,
+                            fontWeight: "700",
+                            color: "#FFFFFF",
+                            marginBottom: 4,
+                          }}
                           numberOfLines={1}
                           ellipsizeMode="tail"
                         >
-                          {entry.notes}
+                          {entry.name}
                         </Text>
+                        {/* Address and Gate Code Chip on same line */}
+                        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                          <Text
+                            style={{
+                              fontSize: 9.1,
+                              color: "#9CA3AF",
+                              flex: 1,
+                              marginRight: 8,
+                            }}
+                            numberOfLines={1}
+                            ellipsizeMode="tail"
+                          >
+                            {entry.address}
+                          </Text>
+                          {/* Gate Code Chip */}
+                          <View
+                            style={{
+                              backgroundColor: hasCodes ? "#6B9BD4" : "#2A2A2A",
+                              borderRadius: 2,
+                              paddingHorizontal: 4.83,
+                              paddingVertical: 3.45,
+                              shadowColor: "#000",
+                              shadowOffset: { width: 0, height: 2 },
+                              shadowOpacity: 0.2,
+                              shadowRadius: 4,
+                              elevation: 4,
+                            }}
+                          >
+                            <Text
+                              style={{
+                                fontSize: 9.49,
+                                fontWeight: "700",
+                                color: hasCodes ? "#0F1112" : "#9CA3AF",
+                              }}
+                            >
+                              {hasCodes ? entry.gateCodes[0] : "No code"}
+                            </Text>
+                          </View>
+                        </View>
                       </View>
-                    )}
-                  </View>
-
-                  {/* Photo Thumbnail */}
-                  {hasPhoto && (
-                    <Pressable
-                      onPress={(e) => handleViewPhoto(entry.photoUri!, e)}
-                      className="ml-3 active:opacity-80"
-                      accessibilityLabel="View full-size photo"
-                      accessibilityRole="button"
+                    </BlurView>
+                  ) : (
+                    <View
+                      style={{
+                        position: "absolute",
+                        bottom: 0,
+                        left: 0,
+                        right: 0,
+                        backgroundColor: "rgba(0, 0, 0, 0.5)",
+                        paddingHorizontal: 8.4,
+                        paddingTop: 16,
+                        paddingBottom: 12,
+                      }}
                     >
-                      <Image
-                        source={{ uri: entry.photoUri }}
-                        className="w-28 h-28 rounded-md"
-                        resizeMode="cover"
-                      />
-                    </Pressable>
+                      <View>
+                        {/* Name */}
+                        <Text
+                          style={{
+                            fontSize: 12.88,
+                            fontWeight: "700",
+                            color: "#FFFFFF",
+                            marginBottom: 4,
+                          }}
+                          numberOfLines={1}
+                          ellipsizeMode="tail"
+                        >
+                          {entry.name}
+                        </Text>
+                        {/* Address and Gate Code Chip on same line */}
+                        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                          <Text
+                            style={{
+                              fontSize: 9.1,
+                              color: "#9CA3AF",
+                              flex: 1,
+                              marginRight: 8,
+                            }}
+                            numberOfLines={1}
+                            ellipsizeMode="tail"
+                          >
+                            {entry.address}
+                          </Text>
+                          {/* Gate Code Chip */}
+                          <View
+                            style={{
+                              backgroundColor: hasCodes ? "#6B9BD4" : "#2A2A2A",
+                              borderRadius: 2,
+                              paddingHorizontal: 4.83,
+                              paddingVertical: 3.45,
+                              shadowColor: "#000",
+                              shadowOffset: { width: 0, height: 2 },
+                              shadowOpacity: 0.2,
+                              shadowRadius: 4,
+                              elevation: 4,
+                            }}
+                          >
+                            <Text
+                              style={{
+                                fontSize: 9.49,
+                                fontWeight: "700",
+                                color: hasCodes ? "#0F1112" : "#9CA3AF",
+                              }}
+                            >
+                              {hasCodes ? entry.gateCodes[0] : "No code"}
+                            </Text>
+                          </View>
+                        </View>
+                      </View>
+                    </View>
                   )}
-                </View>
-
                 </Animated.View>
                 </Pressable>
             </Swipeable>
@@ -837,32 +957,43 @@ export default function VaultScreen() {
           {hasMoreEntries && (
             <Pressable
               onPress={() => setShowPaywall(true)}
-              className="rounded-md p-2 mb-0 active:opacity-70"
+              style={{ 
+                width: (SCREEN_WIDTH - 24 - 12) / 2,
+                height: 186,
+                marginBottom: 0,
+              }}
+              className="active:opacity-70"
             >
               <View 
                 style={{ 
+                  width: "100%",
+                  height: "100%",
                   backgroundColor: "#1A1B1D",
-                  borderRadius: 6,
+                  borderRadius: 16,
                   padding: 16,
                   borderWidth: 1,
                   borderColor: "#6B9BD4",
                   borderStyle: "dashed",
+                  justifyContent: "center",
+                  alignItems: "center",
+                  shadowColor: "#000",
+                  shadowOffset: { width: 0, height: 4 },
+                  shadowOpacity: 0.3,
+                  shadowRadius: 8,
+                  elevation: 8,
                 }}
               >
-                <View className="flex-row items-center justify-center">
-                  <Ionicons name="lock-closed" size={24} color="#6B9BD4" />
-                  <View className="ml-3 flex-1">
-                    <Text className="text-white text-lg font-bold mb-1">
-                      Upgrade to Pro
-                    </Text>
-                    <Text className="text-[#9CA3AF] text-sm">
-                      Free users can save up to 3 locations. Upgrade to Pro for unlimited vault entries.
-                    </Text>
-                  </View>
-                </View>
+                <Ionicons name="lock-closed" size={32} color="#6B9BD4" />
+                <Text className="text-white text-lg font-bold mt-3 mb-2 text-center">
+                  Upgrade to Pro
+                </Text>
+                <Text className="text-[#9CA3AF] text-sm text-center px-2">
+                  Free users can save up to 3 locations. Upgrade to Pro for unlimited vault entries.
+                </Text>
               </View>
             </Pressable>
           )}
+          </View>
           </>
         )}
         <View className="h-3" />

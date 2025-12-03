@@ -57,7 +57,10 @@ const randomInt = (min: number, max: number): number => Math.floor(Math.random()
 const randomFloat = (min: number, max: number): number => Math.random() * (max - min) + min;
 
 // Helper to round to exactly 2 decimal places (for tip amounts)
-const roundToTwoDecimals = (value: number): number => Math.round(value * 100) / 100;
+// Ensures the value always has exactly 2 decimal places when converted to string
+const roundToTwoDecimals = (value: number): number => {
+  return parseFloat((Math.round(value * 100) / 100).toFixed(2));
+};
 
 // Helper to generate a dummy phone number (non-existent but valid format)
 const generateDummyPhoneNumber = (): string => {
@@ -489,8 +492,8 @@ export const generateDummyTips = (count: number = 50): TipHistoryEntry[] => {
       const orderKey = `dummy-tip-${daysAgo}-${i}`;
       const paymentType = randomInt(1, 10) > 7 ? "cash" : "card";
       
-      // Ensure tip is a valid positive number
-      const validTip = Math.max(0, Math.round(tip * 100) / 100);
+      // Ensure tip is a valid positive number with exactly 2 decimal places
+      const validTip = parseFloat(Math.max(0, Math.round(tip * 100) / 100).toFixed(2));
       
       tips.push({
         addrCore,
@@ -544,8 +547,8 @@ export const generateDummyTips = (count: number = 50): TipHistoryEntry[] => {
       const orderKey = `dummy-tip-older-${i}`;
       const paymentType = randomInt(1, 10) > 7 ? "cash" : "card";
       
-      // Ensure tip is a valid positive number
-      const validTip = Math.max(0, Math.round(tip * 100) / 100);
+      // Ensure tip is a valid positive number with exactly 2 decimal places
+      const validTip = parseFloat(Math.max(0, Math.round(tip * 100) / 100).toFixed(2));
       
       tips.push({
         addrCore,
