@@ -45,8 +45,14 @@ const getInstructionEmojisFromString = (str: string): string[] => {
   const emojis: string[] = [];
   const emojiOrder = ['🔇', '🔔', '📲', '📱', '🗣️', '📦'];
   
-  // Negation first
-  if (/\bdon'?t\s*(knock|ring)(\s*the)?\s*bell?\b/i.test(str)) {
+  // Negation first - check for various "don't knock/ring" patterns
+  if (
+    /\bdon'?t\s*(knock|ring)(\s*the)?\s*bell?\b/i.test(str) ||
+    /\bdo\s+not\s+(knock|ring)(\s*the)?\s*bell?\b/i.test(str) ||
+    /\bno\s+(knock|bell|ring)\b/i.test(str) ||
+    /\bbaby\s+sleeping\b/i.test(str) ||
+    /\bsleeping\s+baby\b/i.test(str)
+  ) {
     emojis.push('🔇');
   }
   
@@ -1112,13 +1118,21 @@ export default function HistoryScreen() {
                       const orderedEmojis: string[] = [];
                       if (route.addresses && route.addresses.length > 0) {
                         route.addresses.forEach((addr) => {
+                          // Parse instructions to check dontKnockOrRing flag
+                          const instructions = addr.instructions || parseDeliveryInstructions(addr.notes, addr.specialInstructions);
                           // Combine notes and specialInstructions into a single string
                           const combinedText = `${addr.notes || ''} ${addr.specialInstructions || ''}`.trim();
+                          let emojis: string[] = [];
                           if (combinedText) {
-                            const emojis = getInstructionEmojisFromString(combinedText);
-                            // Add all emojis from this address to maintain order
-                            orderedEmojis.push(...emojis);
+                            emojis = getInstructionEmojisFromString(combinedText);
                           }
+                          // Also check parsed instructions object for dontKnockOrRing (catches more variations)
+                          if (instructions.dontKnockOrRing && !emojis.includes('🔇')) {
+                            // Insert 🔇 at the beginning if not already present (highest priority)
+                            emojis = ['🔇', ...emojis].slice(0, 3); // Max 3 emojis
+                          }
+                          // Add all emojis from this address to maintain order
+                          orderedEmojis.push(...emojis);
                         });
                       }
 
@@ -1207,7 +1221,13 @@ export default function HistoryScreen() {
 
                           // Get emojis from notes string using new parser
                           const combinedText = `${addr.notes || ''} ${addr.specialInstructions || ''}`.trim();
-                          const emojis = combinedText ? getInstructionEmojisFromString(combinedText) : [];
+                          let emojis = combinedText ? getInstructionEmojisFromString(combinedText) : [];
+                          
+                          // Also check parsed instructions object for dontKnockOrRing (catches more variations)
+                          if (instructions.dontKnockOrRing && !emojis.includes('🔇')) {
+                            // Insert 🔇 at the beginning if not already present (highest priority)
+                            emojis = ['🔇', ...emojis].slice(0, 3); // Max 3 emojis
+                          }
 
                           // Format order number (handles auto-assigned negative numbers)
                           const orderNumber = formatOrderNumber(addr.orderNumber);
