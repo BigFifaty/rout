@@ -987,6 +987,7 @@ export const useTipHistoryStore = create<TipHistoryState>()(
         getRecentWeeksTips: () => {
           const entries = migrateEntries(get().entries);
           const now = new Date();
+          const nowTs = now.getTime();
           
           // Get current Monday at 3am
           const currentMonday = new Date(now);
@@ -1006,11 +1007,19 @@ export const useTipHistoryStore = create<TipHistoryState>()(
           for (let weekOffset = 0; weekOffset < 7; weekOffset++) {
             const weekStart = new Date(currentMonday);
             weekStart.setDate(weekStart.getDate() - (weekOffset * 7));
-            const weekEnd = new Date(weekStart);
-            weekEnd.setDate(weekEnd.getDate() + 7);
+            const weekStartTs = weekStart.getTime();
             
+            // For current week (weekOffset === 0), only include tips up to NOW
+            // For past weeks, include the full 7 days (Monday 3am to next Monday 3am)
+            // This ensures Monday is included in each week
+            const weekEndTs = weekOffset === 0 
+              ? nowTs  // Current week: only up to now
+              : weekStartTs + (7 * 24 * 60 * 60 * 1000);  // Past weeks: full 7 days (includes Monday through Sunday)
+            
+            // Include entries from weekStart (Monday 3am) up to but not including weekEnd
+            // This ensures Monday 3am is included in the week
             const weekEntries = entries.filter(
-              (entry) => entry.timestamp >= weekStart.getTime() && entry.timestamp < weekEnd.getTime()
+              (entry) => entry.timestamp >= weekStartTs && entry.timestamp < weekEndTs
             );
             
             // Group by orderKey to get unique visits
