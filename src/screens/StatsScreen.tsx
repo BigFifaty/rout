@@ -11,7 +11,7 @@ import { useProAccess } from "../utils/pro-gating";
 import { getTodayMiles, getWeeklyMiles, getStartOfDay } from "../utils/stats-analytics";
 import { useNavigation } from "@react-navigation/native";
 import * as Haptics from "expo-haptics";
-import Svg, { Circle, Path, Polyline } from "react-native-svg";
+import Svg, { Circle, Path, Polyline, Text as SvgText, Defs, LinearGradient, Stop } from "react-native-svg";
 import { openSingleAddressInMaps } from "../utils/maps";
 import ProPaywallModal from "../components/ProPaywallModal";
 import { isToday } from "date-fns";
@@ -196,116 +196,116 @@ interface LineChartProps {
 }
 
 const LineChart: React.FC<LineChartProps> = ({ data }) => {
-  if (!data || data.length === 0) {
-    return null;
-  }
-  
-  // Ensure we have exactly 7 data points
-  if (data.length !== 7) {
-    console.warn(`LineChart expected 7 data points but got ${data.length}`);
-  }
-  
-  const maxValue = Math.max(...data.map((d) => d.total), 1);
-  const chartHeight = 120;
-  const chartWidth = SCREEN_WIDTH - 48; // Screen width - container padding (px-6 = 24px each side)
-  const padding = 20;
-  const usableHeight = chartHeight - (padding * 2);
-  
-  // Calculate x and y positions for each point
-  // Points must align perfectly with the center of each day label
-  // Labels use flex: 1 with no spacing, so each label column is exactly chartWidth / data.length wide
-  // The center of label i is at (i + 0.5) * (chartWidth / data.length)
-  const points = data.map((item, index) => {
-    // Calculate x position at the exact center of each label column
-    const labelColumnWidth = chartWidth / data.length;
-    const x = (index * labelColumnWidth) + (labelColumnWidth / 2);
-    
-    // Ensure zero values are positioned at the bottom edge (within padding bounds)
-    // When total is 0, y should be at the bottom: padding + usableHeight
-    const y = item.total === 0 
-      ? padding + usableHeight 
-      : padding + usableHeight - (item.total / maxValue) * usableHeight;
-    return { x, y, ...item };
+  if (!data || data.length !== 7) return null;
+
+  const chartHeight = 130;
+  const padding = 8;
+  const width = SCREEN_WIDTH - 72;
+  const innerWidth = width - padding * 2;
+
+  const maxValue = Math.max(...data.map(d => d.total), 1);
+
+  // Compute evenly spaced X coordinates
+  const step = innerWidth / 6; // 6 intervals between 7 points
+  const points = data.map((item, i) => {
+    const x = padding + step * i;
+    const value = item.total;
+    const y = chartHeight - (value === 0 ? 0 : (value / maxValue) * (chartHeight - 20));
+    return { x, y, value, label: item.day };
   });
-  
-  // Create path for the line (only if we have at least 2 points)
-  const pathData = points.length > 1
-    ? points.map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x} ${point.y}`).join(' ')
-    : '';
-  
+
+  // Build smooth curve path (add +4 to y values for vertical alignment)
+  const buildSmoothPath = () => {
+    if (points.length < 2) return "";
+    let d = `M ${points[0].x} ${points[0].y + 4}`;
+    for (let i = 1; i < points.length; i++) {
+      const p0 = points[i - 1];
+      const p1 = points[i];
+      const cx = (p0.x + p1.x) / 2;
+      d += ` Q ${cx} ${p0.y + 4}, ${p1.x} ${p1.y + 4}`;
+    }
+    return d;
+  };
+
+  const path = buildSmoothPath();
+
   return (
-    <View style={{ height: chartHeight + 40, marginTop: 12 }}>
-      <View style={{ position: 'relative', width: chartWidth, height: chartHeight }}>
-        <Svg width={chartWidth} height={chartHeight} style={{ overflow: 'visible' }}>
-          {/* Line - only render if we have at least 2 points */}
-          {pathData && (
+    <View style={{ marginTop: 12 }}>
+      <Svg width={width} height={chartHeight + 52}>
+        {/* Gradient Fill */}
+        {path && (
+          <>
             <Path
-              d={pathData}
-              fill="none"
-              stroke="#6B9BD4"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
+              d={`${path} L ${points[6].x} ${chartHeight + 4} L ${points[0].x} ${chartHeight + 4} Z`}
+              fill="url(#grad)"
+              opacity={0.25}
             />
-          )}
-          {/* Data points - render ALL points, including zero values */}
-          {points.map((point, index) => {
-            // Always show dot, even for zero values
-            const isZero = point.total === 0;
-            return (
-              <Circle
-                key={`${point.day}-${index}`}
-                cx={point.x}
-                cy={point.y}
-                r={4}
+            <Path d={path} stroke="#6B9BD4" strokeWidth={2.5} fill="none" />
+          </>
+        )}
+
+        {/* Gradient Definition */}
+        <Defs>
+          <LinearGradient id="grad" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0%" stopColor="#6B9BD4" stopOpacity="0.6" />
+            <Stop offset="100%" stopColor="#6B9BD4" stopOpacity="0" />
+          </LinearGradient>
+        </Defs>
+
+        {/* Dots */}
+        {points.map((p, idx) => (
+          <Circle
+            key={idx}
+            cx={p.x}
+            cy={p.y + 4}
+            r={4}
+            fill="#6B9BD4"
+            opacity={p.value === 0 ? 0.4 : 1}
+          />
+        ))}
+
+        {/* Value labels */}
+        {points.map(
+          (p, idx) =>
+            p.value > 0 && (
+              <SvgText
+                key={`val-${idx}`}
                 fill="#6B9BD4"
-                opacity={isZero ? 0.5 : 1}
-              />
-            );
-          })}
-        </Svg>
-        {/* Value labels above points - only show for non-zero values */}
-        {points.map((point) => {
-          if (point.total > 0) {
-            return (
-              <View
-                key={`label-${point.day}`}
-                style={{
-                  position: 'absolute',
-                  left: point.x - 25,
-                  top: point.y - 20,
-                  width: 50,
-                  alignItems: 'center',
-                }}
+                fontSize="10"
+                fontWeight="bold"
+                x={
+                  idx === 0
+                    ? p.x + 10
+                    : idx === points.length - 1
+                    ? p.x - 10
+                    : p.x
+                }
+                y={p.y - 8}
+                textAnchor="middle"
               >
-                <Text className="text-xs font-bold" style={{ fontSize: 10, color: "#6B9BD4" }}>
-                  {formatMoneyNoCents(point.total)}
-                </Text>
-              </View>
-            );
-          }
-          return null;
-        })}
-      </View>
-      {/* Day labels - must align 1:1 with data points */}
-      <View style={{ flexDirection: "row", marginTop: 8, width: chartWidth }}>
-        {data.map((item, index) => {
-          const labelColumnWidth = chartWidth / data.length;
-          return (
-            <Text 
-              key={`${item.day}-${index}`}
-              className="text-[#9CA3AF] text-xs" 
-              style={{ 
-                fontSize: 10, 
-                width: labelColumnWidth,
-                textAlign: "center",
-                paddingHorizontal: 0,
-              }}
-            >
-              {item.day}
-            </Text>
-          );
-        })}
+                {formatMoneyNoCents(p.value)}
+              </SvgText>
+            )
+        )}
+      </Svg>
+
+      {/* Day Labels */}
+      <View style={{ position: "relative", width, height: 20, marginTop: 6 }}>
+        {points.map((p, idx) => (
+          <Text
+            key={`label-${idx}`}
+            className="text-[#9CA3AF] text-xs"
+            style={{
+              fontSize: 10,
+              position: "absolute",
+              left: p.x - 12,
+              width: 24,
+              textAlign: "center",
+            }}
+          >
+            {p.label}
+          </Text>
+        ))}
       </View>
     </View>
   );
@@ -849,23 +849,9 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
 
   // Calculate last 7 days total
   const last7DaysTotal = useMemo(() => {
-    const now = Date.now();
-    const sevenDaysAgo = now - (7 * 24 * 60 * 60 * 1000);
-    const last7DaysEntries = entries.filter((entry) => entry.timestamp >= sevenDaysAgo);
-    
-    // Group by orderKey to get unique visits
-    const groupedByOrderKey = new Map<string, typeof entries[0]>();
-    for (const entry of last7DaysEntries) {
-      const key = entry.orderKey || `legacy-${entry.timestamp}`;
-      const existing = groupedByOrderKey.get(key);
-      if (!existing || entry.timestamp > existing.timestamp) {
-        groupedByOrderKey.set(key, entry);
-      }
-    }
-    const uniqueVisits = Array.from(groupedByOrderKey.values());
-    
-    return uniqueVisits.reduce((sum, entry) => sum + entry.tip, 0);
-  }, [entriesHash]);
+    // Sum totals directly from the chart data (already 3am‑corrected)
+    return last7DaysTipsByDay.reduce((sum, d) => sum + d.total, 0);
+  }, [last7DaysTipsByDay]);
 
   // Calculate last 30 days total
   const last30DaysTotal = useMemo(() => {
@@ -1092,6 +1078,28 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
                 <Ionicons name="chevron-back" size={25} color="#FFFFFF" />
               </Pressable>
               <Text className="text-white text-3xl font-bold mb-1">Stats</Text>
+              {__DEV__ && (
+                <Pressable
+                  onPress={() => {
+                    try {
+                      const store = require("../state/tip-history-store").useTipHistoryStore.getState();
+                      if (store && typeof store.generateDummyData === "function") {
+                        store.generateDummyData();
+                      } else if (store && typeof store.refreshDummyData === "function") {
+                        store.refreshDummyData();
+                      } else {
+                        console.log("No dummy-data generator found in store.");
+                      }
+                    } catch (e) {
+                      console.log("Dummy data refresh error:", e);
+                    }
+                  }}
+                  className="items-center justify-center active:opacity-70"
+                  style={{ marginLeft: 12 }}
+                >
+                  <Ionicons name="refresh" size={22} color="#6B9BD4" />
+                </Pressable>
+              )}
             </View>
           </View>
 
@@ -1244,7 +1252,7 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
         {isPro ? (
           buildingLeaderboard.length > 0 && (
             <View className="mb-6">
-              <Text className="text-[#6B9BD4] text-lg font-bold mb-2">Building Leaderboard</Text>
+              <Text className="text-[#6B9BD4] font-bold mb-2" style={{ fontSize: 11 }}>Building Leaderboard</Text>
               <Text className="text-[#9CA3AF] text-xs mb-3">Top buildings by average tip</Text>
               <View className="bg-white/5 rounded-md overflow-hidden">
                 {buildingLeaderboard.map((entry, index) => {
@@ -1282,7 +1290,7 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
           >
             <View className="flex-row items-center justify-between">
               <View className="flex-1">
-                <Text className="text-[#6B9BD4] text-lg font-bold mb-1">Building Leaderboard</Text>
+                <Text className="text-[#6B9BD4] font-bold mb-1" style={{ fontSize: 11 }}>Building Leaderboard</Text>
                 <Text className="text-[#9CA3AF] text-xs">ROUT Pro Required</Text>
               </View>
               <Ionicons name="lock-closed" size={20} color="#6B9BD4" />
@@ -1332,10 +1340,25 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
         )}
 
         {/* Average Tip by Day */}
-        <View className="bg-white/5 rounded-md p-4 mb-6">
-          <Text className="text-[#6B9BD4] text-sm font-bold mb-2">Average Tip by Day</Text>
-          <BarChart data={tipsByDay} />
-        </View>
+        {isPro ? (
+          <View className="bg-white/5 rounded-md p-4 mb-6">
+            <Text className="text-[#6B9BD4] text-sm font-bold mb-2">Average Tip by Day</Text>
+            <BarChart data={tipsByDay} />
+          </View>
+        ) : (
+          <Pressable
+            onPress={() => setShowPaywall(true)}
+            className="bg-white/5 rounded-md p-4 mb-6 active:opacity-70"
+          >
+            <View className="flex-row items-center justify-between">
+              <View className="flex-1">
+                <Text className="text-[#6B9BD4] text-sm font-bold mb-1">Average Tip by Day</Text>
+                <Text className="text-[#9CA3AF] text-xs">ROUT Pro Required</Text>
+              </View>
+              <Ionicons name="lock-closed" size={20} color="#6B9BD4" />
+            </View>
+          </Pressable>
+        )}
 
         {/* Tips by Hour */}
         <View className="bg-white/5 rounded-md p-4 mb-6" style={{ overflow: "hidden" }}>

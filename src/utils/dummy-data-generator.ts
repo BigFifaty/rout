@@ -148,6 +148,26 @@ const generateNearbyCoordinate = (
   };
 };
 
+// Helper: Generate a random timestamp inside a given week index (0 = current week, 1 = last week, etc.)
+const randomTimestampInWeek = (weekIndex: number): number => {
+  const now = new Date();
+
+  // Find current Monday at 3am (week start)
+  const currentMonday = new Date(now);
+  const dayOfWeek = currentMonday.getDay(); // Sunday 0 ... Monday 1
+  const daysFromMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
+  currentMonday.setDate(currentMonday.getDate() - daysFromMonday);
+  currentMonday.setHours(3, 0, 0, 0);
+
+  // Shift backward by weekIndex
+  currentMonday.setDate(currentMonday.getDate() - weekIndex * 7);
+
+  const start = currentMonday.getTime();
+  const end = start + 7 * 24 * 60 * 60 * 1000;
+
+  return Math.floor(Math.random() * (end - start)) + start;
+};
+
 // Generate dummy route history entries
 export const generateDummyRoutes = (count: number = 12): RouteHistory[] => {
   const routes: RouteHistory[] = [];
@@ -403,98 +423,40 @@ export const generateDummyRoute = async (): Promise<Route> => {
 // Wednesday-Sunday: tips with 30% variation between days
 export const generateDummyTips = (count: number = 50): TipHistoryEntry[] => {
   const tips: TipHistoryEntry[] = [];
-  const now = new Date();
-  const today = new Date();
-  
-  // Monday (1) and Tuesday (2) have zero tips
-  // Wednesday (3), Thursday (4), Friday (5), Saturday (6), Sunday (0) have tips
-  const workDays = [3, 4, 5, 6, 0]; // Wed, Thu, Fri, Sat, Sun
-  
-  // Base tip amount per day (target ~$100-120 total for a day)
-  // With ~10 tips per day at $4-8 each, average is ~$6 per tip
-  const centerBaseTipAmount = 6.0;
-  const dayVariation = 0.30; // 30% variation between days
-  const tipVariation = 0.35; // 35% variation within a day
-  
-  // Get start of "today" using 3am cutoff (same logic as getTodayTipsTotal)
-  const startOfToday = new Date(now);
-  startOfToday.setHours(3, 0, 0, 0);
-  // If current time is before 3am, use yesterday's 3am
-  if (now.getHours() < 3) {
-    startOfToday.setDate(startOfToday.getDate() - 1);
-  }
-  const startOfTodayTime = startOfToday.getTime();
-  
-  // Generate tips for the last 7 days, but only on Wed-Sun
-  // Exception: Always generate tips for today (daysAgo === 0) regardless of day of week
-  for (let daysAgo = 0; daysAgo < 7; daysAgo++) {
-    const targetDate = new Date(today);
-    targetDate.setDate(targetDate.getDate() - daysAgo);
-    
-    const dayOfWeek = targetDate.getDay();
-    
-    // Skip Monday (1) and Tuesday (2) - they have zero tips
-    // BUT: Always generate tips for today (daysAgo === 0) so "Today's Tips" shows up
-    if (daysAgo > 0 && (dayOfWeek === 1 || dayOfWeek === 2)) {
-      continue;
-    }
-    
-    // Only generate tips for Wed-Sun (or today if it's Mon/Tue)
-    if (daysAgo > 0 && !workDays.includes(dayOfWeek)) {
-      continue;
-    }
-    
-    // Today (daysAgo === 0) always gets the highest base amount (+30% from center)
-    // Other days get lower amounts to ensure today is always highest
-    let dayBaseVariation: number;
-    if (daysAgo === 0) {
-      // Today: use maximum variation (+30%) to ensure it's always highest
-      dayBaseVariation = dayVariation;
-    } else {
-      // Other days: use random variation between -30% and +20% (always less than today's +30%)
-      dayBaseVariation = randomFloat(-dayVariation, dayVariation * 0.67); // Max +20% instead of +30%
-    }
-    const dayBaseTip = centerBaseTipAmount * (1 + dayBaseVariation);
-    
-    // Generate tips for this day (~10 tips per day across 5 days, or 10 for today if Mon/Tue)
-    const tipsPerDay = daysAgo === 0 && (dayOfWeek === 1 || dayOfWeek === 2)
-      ? 10 // Generate 10 tips for today if it's Mon/Tue
-      : Math.floor(count / 5); // Distribute tips across 5 work days
-    for (let i = 0; i < tipsPerDay; i++) {
-      let timestamp: number;
-      
-      if (daysAgo === 0) {
-        // For today, ensure timestamp is within "today" window (after startOfToday)
-        // Generate random time between startOfToday and now
-        const timeRange = Math.max(1000, now.getTime() - startOfTodayTime); // Ensure at least 1 second range
-        const randomOffset = Math.random() * timeRange;
-        timestamp = startOfTodayTime + randomOffset;
-      } else {
-        // For other days, spread throughout the day (3am to 3am next day)
-        const dayStart = new Date(targetDate);
-        dayStart.setHours(3, 0, 0, 0);
-        const dayEnd = new Date(dayStart);
-        dayEnd.setDate(dayEnd.getDate() + 1);
-        const dayRange = dayEnd.getTime() - dayStart.getTime();
-        const randomOffset = Math.random() * dayRange;
-        timestamp = dayStart.getTime() + randomOffset;
-      }
-      
-      // Tip amount varies by max 35% from the day's base
-      const tipVariationAmount = randomFloat(-tipVariation, tipVariation);
-      const tip = dayBaseTip * (1 + tipVariationAmount);
-      
+
+  // Generate dummy tips for the last 7 full weeks (Week 0 = current week)
+  const weeksToGenerate = 7;
+
+  // For each week, generate a random weekly total AND spread timestamps correctly
+  for (let weekIndex = 0; weekIndex < weeksToGenerate; weekIndex++) {
+
+    // Each week gets a random weekly earnings total between $120–$350
+    const weeklyTotal = randomFloat(120, 350);
+
+    // Random number of tips per week (17–45 total)
+    const weeklyTips = randomInt(17, 45);
+
+    // Base amount per tip
+    const basePerTip = weeklyTotal / weeklyTips;
+
+    for (let i = 0; i < weeklyTips; i++) {
+
+      // Random timestamp inside the correct weekly bucket
+      const timestamp = randomTimestampInWeek(weekIndex);
+
+      // Tip variability per tip (±35%)
+      const tip = basePerTip * (1 + randomFloat(-0.35, 0.35));
+
       const addr = randomElement(MCKINNEY_ADDRESSES);
       const address = addr.street;
       const addrCore = normalizeAddress(address);
       const aptUnit = generateAptUnit();
       const unitKey = normalizeUnit(aptUnit || null);
-      const orderKey = `dummy-tip-${daysAgo}-${i}`;
+      const orderKey = `dummy-week-${weekIndex}-tip-${i}`;
       const paymentType = randomInt(1, 10) > 7 ? "cash" : "card";
-      
-      // Ensure tip is a valid positive number with exactly 2 decimal places
+
       const validTip = parseFloat(Math.max(0, Math.round(tip * 100) / 100).toFixed(2));
-      
+
       tips.push({
         addrCore,
         unitKey,
@@ -505,62 +467,58 @@ export const generateDummyTips = (count: number = 50): TipHistoryEntry[] => {
       });
     }
   }
-  
-  // Generate additional tips for older work days (8-14 days ago) to fill remaining count
-  const remainingCount = count - tips.length;
-  if (remainingCount > 0) {
-    for (let i = 0; i < remainingCount; i++) {
-      const daysAgo = randomInt(8, 14);
-      const targetDate = new Date(today);
-      targetDate.setDate(targetDate.getDate() - daysAgo);
-      targetDate.setHours(0, 0, 0, 0);
-      
-      const dayOfWeek = targetDate.getDay();
-      
-      // Skip Monday and Tuesday
-      if (dayOfWeek === 1 || dayOfWeek === 2) {
-        continue;
+
+  // --- DAILY TOTAL RANGE ADJUSTMENT ($50–$140) ---
+  // Group tips by 3am-day
+  const tipsByDay: Record<string, TipHistoryEntry[]> = {};
+  for (const entry of tips) {
+    const date = new Date(entry.timestamp);
+    const startOfDay = new Date(date);
+    startOfDay.setHours(3, 0, 0, 0);
+    if (date.getHours() < 3) startOfDay.setDate(startOfDay.getDate() - 1);
+    const key = startOfDay.toISOString();
+    if (!tipsByDay[key]) tipsByDay[key] = [];
+    tipsByDay[key].push(entry);
+  }
+
+  // Scale each day's total into the $50–$140 range
+  const MIN_DAY = 50;
+  const MAX_DAY = 140;
+
+  // Randomly choose 2–4 zero days (set no tips for those days)
+  const dayKeys = Object.keys(tipsByDay);
+  const zeroDayCount = randomInt(2, 4);
+  const zeroDayIndices = new Set<number>();
+  while (zeroDayIndices.size < zeroDayCount) {
+    zeroDayIndices.add(randomInt(0, dayKeys.length - 1));
+  }
+  for (const idx of zeroDayIndices) {
+    const key = dayKeys[idx];
+    tipsByDay[key] = []; // clear tips for that day -> becomes a zero-day
+  }
+
+  for (const key of Object.keys(tipsByDay)) {
+    const dayTips = tipsByDay[key];
+
+    // If the day has ZERO tips, allow it to stay zero (driver didn’t work)
+    if (!dayTips || dayTips.length === 0) {
+      continue;
+    }
+
+    const currentTotal = dayTips.reduce((sum, e) => sum + e.tip, 0);
+
+    if (dayTips.length > 0) {
+      // Redistribute tips proportionally into allowed daily range
+      const newTotal = randomFloat(MIN_DAY, MAX_DAY);
+      const scale = newTotal / Math.max(currentTotal, 0.0001);
+
+      for (const tip of dayTips) {
+        tip.tip = roundToTwoDecimals(tip.tip * scale);
       }
-      
-      // Only generate tips for Wed-Sun
-      if (!workDays.includes(dayOfWeek)) {
-        continue;
-      }
-      
-      // Each day gets a different base amount (varies by ±30% from center)
-      const dayBaseVariation = randomFloat(-dayVariation, dayVariation);
-      const dayBaseTip = centerBaseTipAmount * (1 + dayBaseVariation);
-      
-      // Tip amount varies by max 35% from the day's base
-      const tipVariationAmount = randomFloat(-tipVariation, tipVariation);
-      const tip = dayBaseTip * (1 + tipVariationAmount);
-      
-      const hoursAgo = randomInt(0, 23);
-      const minutesAgo = randomInt(0, 59);
-      const timestamp = targetDate.getTime() + (hoursAgo * 60 * 60 * 1000) + (minutesAgo * 60 * 1000);
-      
-      const addr = randomElement(MCKINNEY_ADDRESSES);
-      const address = addr.street;
-      const addrCore = normalizeAddress(address);
-      const aptUnit = generateAptUnit();
-      const unitKey = normalizeUnit(aptUnit || null);
-      const orderKey = `dummy-tip-older-${i}`;
-      const paymentType = randomInt(1, 10) > 7 ? "cash" : "card";
-      
-      // Ensure tip is a valid positive number with exactly 2 decimal places
-      const validTip = parseFloat(Math.max(0, Math.round(tip * 100) / 100).toFixed(2));
-      
-      tips.push({
-        addrCore,
-        unitKey,
-        orderKey,
-        tip: validTip,
-        timestamp,
-        paymentType,
-      });
     }
   }
-  
+  // --- END DAILY ADJUSTMENT ---
+
   return tips;
 };
 

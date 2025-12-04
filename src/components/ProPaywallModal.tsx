@@ -1,4 +1,6 @@
 import React, { useRef, useEffect, useState, useCallback } from "react";
+import { LinearGradient } from "expo-linear-gradient";
+import { Easing } from "react-native";
 import {
   Modal,
   View,
@@ -12,6 +14,7 @@ import {
   Alert,
   ActivityIndicator,
   Linking,
+  Image,
 } from "react-native";
 import { BlurView } from "expo-blur";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -65,6 +68,18 @@ export default function ProPaywallModal({
   // Animation values
   const backdropOpacity = useRef(new Animated.Value(0)).current;
   const sheetTranslateY = useRef(new Animated.Value(SCREEN_HEIGHT)).current;
+
+  const gradientAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const loopAnimation = Animated.timing(gradientAnim, {
+      toValue: 1,
+      duration: 6000,
+      easing: Easing.linear,
+      useNativeDriver: true,
+    });
+    Animated.loop(loopAnimation).start();
+  }, []);
 
   // Animate backdrop and sheet
   useEffect(() => {
@@ -257,36 +272,87 @@ export default function ProPaywallModal({
 
             {/* Icon & Title Section */}
             <View style={styles.headerContent}>
-              <View style={styles.iconContainer}>
-                <View style={styles.iconInner}>
-                  <Ionicons name="star" size={36} color="#6B9BD4" />
-                </View>
-              </View>
+              <Image
+                source={require("../../assets/R-no-border-1080.png")}
+                style={{ width: 64, height: 64, marginBottom: 20 }}
+                resizeMode="contain"
+              />
               <Text style={styles.title}>Unlock ROUT Pro</Text>
               <Text style={styles.subtitle}>
                 Get unlimited access to all features
               </Text>
+              <Text
+                style={{
+                  color: "#9CA3AF",
+                  fontSize: 15,
+                  textAlign: "center",
+                  marginTop: 12,
+                  marginBottom: 10,
+                  lineHeight: 20,
+                }}
+              >
+                Save time, earn more, and make every shift smoother. ROUT Pro unlocks the full power of routing, mileage, vault, and stats — built for real delivery drivers.
+              </Text>
             </View>
 
-            {/* Features List */}
-            <View style={styles.featuresContainer}>
-              {proFeatures.map((feature, index) => (
-                <View key={index}>
-                  <View style={styles.featureItem}>
-                    <View style={styles.featureIconContainer}>
-                      <Ionicons
-                        name="checkmark-circle"
-                        size={22}
-                        color="#6B9BD4"
-                      />
-                    </View>
-                    <Text style={styles.featureText}>{feature}</Text>
+            {/* Premium Feature Grid */}
+            <View
+              style={{
+                backgroundColor: "rgba(255,255,255,0.03)",
+                borderRadius: 16,
+                paddingVertical: 18,
+                paddingHorizontal: 14,
+                marginBottom: 32,
+                borderWidth: 1,
+                borderColor: "rgba(107,155,212,0.1)",
+              }}
+            >
+              <View
+                style={{
+                  flexDirection: "row",
+                  flexWrap: "wrap",
+                  justifyContent: "space-between",
+                }}
+              >
+                {[
+                  { label: "Unlimited routes", icon: "navigate-circle" },
+                  { label: "Vault locations", icon: "folder" },
+                  { label: "OCR scans", icon: "scan" },
+                  { label: "Screenshot imports", icon: "image" },
+                  { label: "Mileage exports", icon: "car" },
+                  { label: "Custom date ranges", icon: "calendar" },
+                  { label: "Routing upgrades (future)", icon: "git-branch" },
+                  { label: "Extended statistics", icon: "stats-chart" },
+                ].map((item, index) => (
+                  <View
+                    key={index}
+                    style={{
+                      width: "48%",
+                      flexDirection: "row",
+                      alignItems: "center",
+                      marginBottom: 16,
+                    }}
+                  >
+                    <Ionicons
+                      name={item.icon as any}
+                      size={20}
+                      color="#6B9BD4"
+                      style={{ marginRight: 10 }}
+                    />
+                    <Text
+                      style={{
+                        color: "#FFFFFF",
+                        fontSize: 15,
+                        fontWeight: "500",
+                        flexShrink: 1,
+                        letterSpacing: -0.2,
+                      }}
+                    >
+                      {item.label}
+                    </Text>
                   </View>
-                  {index < proFeatures.length - 1 && (
-                    <View style={styles.featureDivider} />
-                  )}
-                </View>
-              ))}
+                ))}
+              </View>
             </View>
 
             {/* Offerings status */}
@@ -313,6 +379,17 @@ export default function ProPaywallModal({
               </View>
             )}
 
+            {/* Subscription Price */}
+            <Text
+              style={{
+                color: "#9CA3AF",
+                fontSize: 15,
+                textAlign: "center",
+                marginBottom: 12,
+              }}
+            >
+              $4.99 per month – auto-renewing
+            </Text>
             {/* Action Buttons */}
             <View style={styles.actionsContainer}>
               <Pressable
@@ -323,18 +400,32 @@ export default function ProPaywallModal({
                   (!offeringsAvailable && !isLoadingOfferings)
                 }
                 style={[
-                  styles.upgradeButton,
+                  styles.upgradeButtonWrapper,
                   (isPurchasing ||
                     isRestoring ||
                     (!offeringsAvailable && !isLoadingOfferings)) &&
                     styles.disabledButton,
                 ]}
               >
-                {isPurchasing ? (
-                  <ActivityIndicator size="small" color="#0F1112" />
-                ) : (
-                  <Text style={styles.upgradeButtonText}>Upgrade to Pro</Text>
-                )}
+                <Animated.View
+                  style={{
+                    borderRadius: 16,
+                    overflow: "hidden",
+                  }}
+                >
+                  <LinearGradient
+                    colors={["#1F6DDB", "#53A7FF"]}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 0 }}
+                    style={styles.upgradeButton}
+                  >
+                    {isPurchasing ? (
+                      <ActivityIndicator size="small" color="#0F1112" />
+                    ) : (
+                      <Text style={styles.upgradeButtonText}>Upgrade to Pro</Text>
+                    )}
+                  </LinearGradient>
+                </Animated.View>
               </Pressable>
 
               <Pressable
@@ -352,6 +443,20 @@ export default function ProPaywallModal({
                 )}
               </Pressable>
             </View>
+
+            {/* Reassurance Footer */}
+            <Text
+              style={{
+                color: "#9CA3AF",
+                fontSize: 12,
+                textAlign: "center",
+                marginTop: 4,
+                marginBottom: 12,
+                opacity: 0.75,
+              }}
+            >
+              Secure billing through Apple • Cancel anytime
+            </Text>
 
             {/* Legal links */}
             <View style={styles.linksContainer}>
@@ -435,7 +540,7 @@ const styles = StyleSheet.create({
   },
   headerContent: {
     alignItems: "center",
-    marginBottom: 32,
+    marginBottom: 16,
   },
   iconContainer: {
     width: 80,
@@ -517,18 +622,15 @@ const styles = StyleSheet.create({
     gap: 14,
     marginBottom: 8,
   },
+  upgradeButtonWrapper: {
+    borderRadius: 16,
+  },
   upgradeButton: {
-    backgroundColor: "#6B9BD4",
     borderRadius: 16,
     paddingVertical: 18,
     paddingHorizontal: 24,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#6B9BD4",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 6,
   },
   upgradeButtonText: {
     color: "#0F1112",

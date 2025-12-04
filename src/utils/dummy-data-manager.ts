@@ -98,12 +98,12 @@ export const addDummyData = () => {
   // Add mileage for each dummy route
   dummyRoutes.forEach((route) => {
     const routeId = route.id;
-    const routeMiles = route.addresses.reduce((total, addr) => {
+    const routeMiles = route.addresses?.reduce((total, addr) => {
       return total + generateRandomMileage();
     }, 0);
     
     // Round to one decimal place
-    const roundedRouteMiles = Math.round(routeMiles * 10) / 10;
+    const roundedRouteMiles = Math.round(routeMiles || 0 * 10) / 10;
     routeMilesById[routeId] = roundedRouteMiles;
     
     // Update daily totals

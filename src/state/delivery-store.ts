@@ -345,6 +345,23 @@ export const useDeliveryStore = create<DeliveryState>()(
         }));
       },
 
+      // Generate dummy route history (unified with stats dummy system)
+      generateDummyRoutes: () => {
+        try {
+          const generator = require("../utils/dummy-data-generator");
+          if (generator && typeof generator.generateDummyRoutes === "function") {
+            // Generate between 6 and 14 dummy routes instead of always 12
+            const routeCount = Math.floor(Math.random() * 9) + 6; 
+            const routes = generator.generateDummyRoutes(routeCount);
+            set({ routeHistory: routes });
+          } else {
+            console.log("generateDummyRoutes() not found in dummy-data-generator");
+          }
+        } catch (e) {
+          console.log("Error running generateDummyRoutes():", e);
+        }
+      },
+
       resetUsageData: () => {
         set({
           routeHistory: [],

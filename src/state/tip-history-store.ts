@@ -563,9 +563,16 @@ export const useTipHistoryStore = create<TipHistoryState>()(
 
         getTrendDeltas: () => {
           const entries = migrateEntries(get().entries);
-          const now = Date.now();
-          const startOfToday = new Date().setHours(0, 0, 0, 0);
-          const sevenDaysAgo = now - 7 * 24 * 60 * 60 * 1000;
+          // Start of today at 3am
+          const nowDate = new Date();
+          const startOfTodayDate = new Date(nowDate);
+          startOfTodayDate.setHours(3, 0, 0, 0);
+          if (nowDate.getHours() < 3) {
+            startOfTodayDate.setDate(startOfTodayDate.getDate() - 1);
+          }
+          const startOfToday = startOfTodayDate.getTime();
+          // Last seven full days = 7 * 24h window starting from today's 3am
+          const sevenDaysAgo = startOfToday - 7 * 24 * 60 * 60 * 1000;
           
           // Group by orderKey to get unique visits
           const groupedByOrderKey = new Map<string, TipHistoryEntry>();
@@ -868,17 +875,26 @@ export const useTipHistoryStore = create<TipHistoryState>()(
         getTodayTipsTotal: () => {
           const entries = migrateEntries(get().entries);
           const now = new Date();
-          // Get start of today at 3am
+
+          // Define start of today at 3am
           const startOfToday = new Date(now);
           startOfToday.setHours(3, 0, 0, 0);
-          // If current time is before 3am, use yesterday's 3am
           if (now.getHours() < 3) {
             startOfToday.setDate(startOfToday.getDate() - 1);
           }
-          
-          const todayEntries = entries.filter((entry) => entry.timestamp >= startOfToday.getTime());
-          
-          // Group by orderKey to get unique visits
+
+          // Define end of today (next day at 3am)
+          const endOfToday = new Date(startOfToday);
+          endOfToday.setDate(endOfToday.getDate() + 1);
+
+          // Only include timestamps strictly inside this 24‑hour 3am‑to‑3am window
+          const todayEntries = entries.filter(
+            (entry) =>
+              entry.timestamp >= startOfToday.getTime() &&
+              entry.timestamp < endOfToday.getTime()
+          );
+
+          // Group by orderKey to keep only the latest entry for each order
           const groupedByOrderKey = new Map<string, TipHistoryEntry>();
           for (const entry of todayEntries) {
             const key = entry.orderKey || `legacy-${entry.timestamp}`;
@@ -887,7 +903,7 @@ export const useTipHistoryStore = create<TipHistoryState>()(
               groupedByOrderKey.set(key, entry);
             }
           }
-          
+
           const uniqueVisits = Array.from(groupedByOrderKey.values());
           return uniqueVisits.reduce((acc, entry) => acc + entry.tip, 0);
         },
@@ -1009,12 +1025,9 @@ export const useTipHistoryStore = create<TipHistoryState>()(
             weekStart.setDate(weekStart.getDate() - (weekOffset * 7));
             const weekStartTs = weekStart.getTime();
             
-            // For current week (weekOffset === 0), only include tips up to NOW
-            // For past weeks, include the full 7 days (Monday 3am to next Monday 3am)
-            // This ensures Monday is included in each week
-            const weekEndTs = weekOffset === 0 
-              ? nowTs  // Current week: only up to now
-              : weekStartTs + (7 * 24 * 60 * 60 * 1000);  // Past weeks: full 7 days (includes Monday through Sunday)
+            // Always include the full 7‑day window for every week.
+            // This prevents the current‑week bar from being artificially smaller.
+            const weekEndTs = weekStartTs + (7 * 24 * 60 * 60 * 1000);
             
             // Include entries from weekStart (Monday 3am) up to but not including weekEnd
             // This ensures Monday 3am is included in the week
@@ -1048,6 +1061,21 @@ export const useTipHistoryStore = create<TipHistoryState>()(
           }
           
           return result.reverse(); // Show oldest to newest
+        },
+        generateDummyData: () => {
+          try {
+            const generator = require("../utils/dummy-data-generator");
+        
+            if (generator && typeof generator.generateDummyTips === "function") {
+              // Generate volatile dummy tips (7-day window)
+              const newEntries = generator.generateDummyTips(50);
+              set({ entries: newEntries });
+            } else {
+              console.log("generateDummyTips() not found in dummy-data-generator");
+            }
+          } catch (e) {
+            console.log("Error running generateDummyData():", e);
+          }
         },
       };
     },

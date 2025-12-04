@@ -562,9 +562,11 @@ export default function SettingsScreen() {
               className="bg-white/5 rounded-md p-4 mb-3 active:opacity-70"
             >
               <View className="flex-row items-center">
-                <View className="bg-[#6B9BD4]/20 w-10 h-10 rounded-full items-center justify-center mr-3">
-                  <Ionicons name="star" size={20} color="#6B9BD4" />
-                </View>
+                <Image
+                  source={require("../../assets/R-no-border-1080.png")}
+                  style={{ width: 32, height: 32, marginRight: 12 }}
+                  resizeMode="contain"
+                />
                 <View className="flex-1">
                   <View className="flex-row items-center mb-1">
                     <Text className="text-white text-base font-bold">
@@ -876,10 +878,8 @@ export default function SettingsScreen() {
                   onValueChange={async (value) => {
                     setDummyDataEnabled(value);
                     if (value) {
-                      // Add dummy data when enabled
                       addDummyData();
                     } else {
-                      // Remove dummy data when disabled
                       removeDummyData();
                     }
                   }}

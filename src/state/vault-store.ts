@@ -27,6 +27,7 @@ interface VaultState {
   searchEntries: (query: string) => VaultEntry[];
   filterEntries: (filter: VaultFilter) => VaultEntry[];
   logLocationToVault: (address: string, gateCodes: string[], notes: string, category: VaultEntry["category"]) => void;
+  generateDummyVault: () => void;
 }
 
 export const useVaultStore = create<VaultState>()(
@@ -136,6 +137,21 @@ export const useVaultStore = create<VaultState>()(
             notes,
             category,
           });
+        }
+      },
+
+      // Generate dummy vault entries (unified dummy system)
+      generateDummyVault: () => {
+        try {
+          const generator = require("../utils/dummy-data-generator");
+          if (generator && typeof generator.generateDummyVaultEntries === "function") {
+            const vaultEntries = generator.generateDummyVaultEntries(10); // 10 dummy vault entries
+            set({ entries: vaultEntries });
+          } else {
+            console.log("generateDummyVaultEntries() not found in dummy-data-generator");
+          }
+        } catch (e) {
+          console.log("Error running generateDummyVault():", e);
         }
       },
     }),
