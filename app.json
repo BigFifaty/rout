@@ -2,14 +2,17 @@
   "expo": {
     "name": "Rout",
     "slug": "rout-smart-delivery-log",
-    "scheme": ["rout", "purchases-debug"],
+    "scheme": [
+      "rout",
+      "purchases-debug"
+    ],
     "version": "1.0.4",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
-      "bundleIdentifier": "com.fifty.rout.dev",
-      "buildNumber": "55",
+      "bundleIdentifier": "com.fifty.rout",
+      "buildNumber": "68",
       "supportsTablet": false,
       "requiresFullScreen": true,
       "icon": "./assets/routappicon.png",
@@ -82,7 +85,8 @@
       "expo-media-library",
       "expo-mail-composer",
       "expo-secure-store",
-      "expo-sqlite"    ],
+      "expo-sqlite"
+    ],
     "extra": {
       "REVENUECAT_API_KEY_IOS": "test_namwcxbGHtbExPEVQoMSVkkdzhw",
       "REVENUECAT_API_KEY_ANDROID": "test_namwcxbGHtbExPEVQoMSVkkdzhw",
