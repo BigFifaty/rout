@@ -12,14 +12,24 @@ import { useSettingsStore } from "../state/settings-store";
 type RevenueCatExtra = {
   REVENUECAT_API_KEY_IOS?: string;
   REVENUECAT_API_KEY_ANDROID?: string;
+  REVENUECAT_API_KEY_IOS_PROD?: string;
+  REVENUECAT_API_KEY_ANDROID_PROD?: string;
 };
 
 const extra = (Constants?.expoConfig?.extra ?? {}) as RevenueCatExtra;
 
 const getApiKeyForPlatform = (): string | undefined => {
-  return Platform.OS === "ios"
-    ? extra.REVENUECAT_API_KEY_IOS
-    : extra.REVENUECAT_API_KEY_ANDROID;
+  if (__DEV__) {
+    // Use test keys in development
+    return Platform.OS === "ios"
+      ? extra.REVENUECAT_API_KEY_IOS
+      : extra.REVENUECAT_API_KEY_ANDROID;
+  } else {
+    // Use production keys in release/TestFlight builds
+    return Platform.OS === "ios"
+      ? extra.REVENUECAT_API_KEY_IOS_PROD
+      : extra.REVENUECAT_API_KEY_ANDROID_PROD;
+  }
 };
 
 const updateStoreFromCustomerInfo = (info: CustomerInfo | null): void => {

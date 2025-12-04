@@ -1547,7 +1547,11 @@ export default function HomeScreen() {
     <SafeAreaView 
       className="flex-1 bg-[#0F1112]" 
       edges={["top", "bottom"]}
-      style={Platform.OS === "android" ? { flex: 1, width: "100%" } : undefined}
+      style={{
+        flex: 1,
+        backgroundColor: "#0F1112",
+        ...(Platform.OS === "android" && { width: "100%" })
+      }}
     >
       {/* Animated Grid Background */}
       <Animated.View
@@ -1938,7 +1942,10 @@ export default function HomeScreen() {
 
       {/* Content - Non-scrollable with centered layout */}
       {selectedImage ? (
-        <View className="flex-1 px-6 pt-5" style={Platform.OS === "android" ? { flex: 1, width: "100%" } : undefined}>
+        <View className="flex-1 px-6 pt-5" style={{
+          flex: 1,
+          ...(Platform.OS === "android" && { width: "100%" })
+        }}>
           <Image
             source={{ uri: selectedImage }}
             className="w-full h-64 rounded-md mb-4"
@@ -1954,7 +1961,10 @@ export default function HomeScreen() {
           </Pressable>
         </View>
       ) : (
-        <View className="flex-1 px-6" style={Platform.OS === "android" ? { flex: 1, width: "100%" } : undefined}>
+        <View className="flex-1 px-6" style={{
+          flex: 1,
+          ...(Platform.OS === "android" && { width: "100%" })
+        }}>
           {/* Center Stack - Vertically centered based on full screen height */}
           <View
             className="items-center"

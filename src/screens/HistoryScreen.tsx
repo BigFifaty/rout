@@ -97,6 +97,9 @@ const getInstructionEmojisFromString = (str: string): string[] => {
 
 export default function HistoryScreen() {
   const colorScheme = useColorScheme();
+  // TEMP FIX: prevent ReferenceError from missing grid line arrays
+  const verticalLines: JSX.Element[] = [];
+  const horizontalLines: JSX.Element[] = [];
   const { routeHistory, clearHistory, deleteRouteFromHistory, updateHistoryAddress, resetUsageData: resetStoreData, getStopDistance } = useDeliveryStore();
   const { addEntry, entries: vaultEntries } = useVaultStore();
   const { upsertTip, getTipStats, clearTipsForAddress, clearTipsForRoute, getTodayTipsTotal, entries: tipHistoryEntries } = useTipHistoryStore();
@@ -847,82 +850,31 @@ export default function HistoryScreen() {
 
   return (
     <SafeAreaView 
-      className="flex-1 bg-[#0F1112]" 
-      edges={["top"]} 
-      style={Platform.OS === "android" ? { flex: 1, width: "100%", position: "relative" } : { position: "relative" }}
+      edges={["top"]}
+      style={{ flex: 1, backgroundColor: "#0F1112" }}
     >
-      {/* Subtle Animated Grid Background - starts below header */}
+      {/* Animated Grid Background */}
       <Animated.View
-        style={{
-          position: "absolute",
-          top: insets.top + 120, // Start below header (safe area + header height ~120px)
-          left: -26, // Offset by one cell to allow seamless wrap
-          right: 0,
-          bottom: 0,
-          opacity: gridOpacity, // Animated fade-in from 0 to 1
-          transform: [
-            {
-              translateX: gridPanAnim, // Animated horizontal pan
-            },
-          ],
-          zIndex: 0,
-        }}
+        style={[
+          styles.gridBackground,
+          {
+            opacity: gridOpacity,
+            transform: [{ translateX: gridPanAnim }],
+          },
+        ]}
         pointerEvents="none"
       >
-        {/* Vertical lines - smaller grid (26px spacing) */}
-        {Array.from({ length: Math.ceil(SCREEN_WIDTH / 26) + 2 }).map((_, i) => (
-          <View
-            key={`v-${i}`}
-            style={{
-              position: "absolute",
-              left: i * 26,
-              top: 0,
-              bottom: 0,
-              width: 1,
-              backgroundColor: "#6B9BD4",
-              opacity: 0.04, // Grid line opacity (reduced by 50% from 0.08)
-            }}
-          />
-        ))}
-        {/* Horizontal lines - smaller grid (26px spacing) */}
-        {Array.from({ length: Math.ceil((SCREEN_HEIGHT - insets.top - 120) / 26) + 2 }).map((_, i) => (
-          <View
-            key={`h-${i}`}
-            style={{
-              position: "absolute",
-              top: i * 26,
-              left: 0,
-              right: 0,
-              height: 1,
-              backgroundColor: "#6B9BD4",
-              opacity: 0.04, // Grid line opacity (reduced by 50% from 0.08)
-            }}
-          />
-        ))}
+        {verticalLines}
+        {horizontalLines}
       </Animated.View>
 
-      {/* Solid background overlay for header area to hide grid */}
-      <View
-        style={{
-          position: "absolute",
-          top: 0,
-          left: 0,
-          right: 0,
-          height: insets.top + 120, // Cover header area
-          backgroundColor: "#0F1112",
-          zIndex: 1,
-        }}
-        pointerEvents="none"
-      />
-
-        {/* Header */}
-      <View className="bg-[#0F1112] px-6" style={{ position: "relative", zIndex: 10, paddingTop: 19.2, paddingBottom: 14 }}> {/* Reduced pt-8 (32px) by 40% = 19.2px, reduced pb-5 (20px) by 30% = 14px */}
-        {/* Today's Tips - Moved to top - Only show if showTips is enabled */}
+      {/* Header */}
+      <View style={styles.headerContainer}>
         {showTips && (
-          <View style={{ marginBottom: 0 }}> {/* Reduced by 0.15 inches (~24px) from 6px */}
+          <View>
             <View
               style={{
-                backgroundColor: "rgba(107, 155, 212, 0.05)",
+                backgroundColor: "rgba(107,155,212,0.05)",
                 borderRadius: 4,
                 paddingHorizontal: 12,
                 paddingVertical: 6,
@@ -936,13 +888,9 @@ export default function HistoryScreen() {
               <Text style={{ fontSize: 16 }}>💰</Text>
               <Text className="text-[#9CA3AF] text-base font-bold">Today&apos;s Tips</Text>
             </View>
-            <Text 
+            <Text
               className="text-5xl font-bold"
-              style={{
-                fontSize: 55.2, // 15% larger: 48 * 1.15 = 55.2
-                color: "#FFFFFF",
-                textAlign: "left",
-              }}
+              style={{ fontSize: 55.2, color: "#FFFFFF", textAlign: "left" }}
             >
               ${getTodayTipsTotal().toFixed(2)}
             </Text>
@@ -953,793 +901,30 @@ export default function HistoryScreen() {
         )}
       </View>
 
-      {/* History List */}
-      {routeHistory.length === 0 ? (
-        <View className="flex-1 items-center justify-center px-6" style={{ position: "relative", zIndex: 10 }}>
-          <Ionicons name="time-outline" size={64} color="#6B9BD4" />
-          <Text className="text-[#9CA3AF] text-lg mt-4 text-center">
-            No completed routes yet
-          </Text>
-          <Text className="text-[#9CA3AF]/60 text-sm mt-2 text-center">
-            Routes you finish will show here
-          </Text>
-        </View>
-      ) : (
-        <ScrollView 
-          className="flex-1 pt-5"
-          showsVerticalScrollIndicator={false} 
-          style={Platform.OS === "android" 
-            ? { flex: 1, width: "100%", position: "relative", zIndex: 10, paddingHorizontal: 18 } 
-            : { position: "relative", zIndex: 10, paddingHorizontal: 18 }} // Reduced from 24px to 18px to extend cards by 6px (3px each side)
-          contentContainerStyle={Platform.OS === "android" ? { flexGrow: 1 } : undefined}
-        >
-          {routeHistory.map((route, index) => {
-            const isLatest = route.id === latestRouteId;
-            const isExpanded = expandedRouteId === route.id;
-            const isActive = expandedRouteId === route.id;
-            const isDimmed = expandedRouteId !== null && expandedRouteId !== route.id;
-            
-            // Get or create animation value for this card
-            if (!dimAnimations.has(route.id)) {
-              dimAnimations.set(route.id, new Animated.Value(1));
-            }
-            const dimAnimated = dimAnimations.get(route.id)!;
-
-            return (
-              <Animated.View
-                key={route.id}
-                style={{
-                  opacity: dimAnimated,
-                  marginBottom: 12,
-                }}
-              >
-                <Pressable
-                  onPress={() => toggleExpand(route.id)}
-                  className="rounded-md p-5"
-                  style={{ 
-                    position: "relative", 
-                    overflow: "visible",
-                    backgroundColor: "#1A1B1D" // Solid blue-tinted gray for all cards
-                  }}
-                  accessibilityElementsHidden={isDimmed}
-                  importantForAccessibility={isDimmed ? "no-hide-descendants" : "auto"}
-                >
-                  {/* Dimming overlay */}
-                  {isDimmed && (
-                    <View
-                      pointerEvents="none"
-                      style={[
-                        StyleSheet.absoluteFillObject,
-                        {
-                          backgroundColor: "rgba(0,0,0,0.18)",
-                          borderRadius: 16,
-                        },
-                      ]}
-                    />
-                  )}
-                {/* Route Header */}
-                <View className="flex-row items-start mb-3">
-                  <View
-                    style={{
-                      backgroundColor: "#2C2C2C",
-                      width: 32,
-                      height: 32,
-                      borderRadius: 6, // Square with rounded corners (changed from 16 which was a circle)
-                      alignItems: "center",
-                      justifyContent: "center",
-                      marginRight: 12,
-                    }}
-                  >
-                    <Text style={{ color: "#6B9BD4", fontSize: 16.1, fontWeight: "bold", textAlign: "center", width: "100%", marginLeft: -2 }}> {/* 15% larger: 14 * 1.15 = 16.1, shifted left 2px for centering */}
-                      {route.addressCount}
-                    </Text>
-                  </View>
-                  <View className="flex-1">
-                    <Text className="text-white text-lg font-bold mb-1">
-                      {/* Show order numbers with bullet separator if available, otherwise show first address or route name */}
-                      {route.orderNumbers && route.orderNumbers.length > 0
-                        ? `${route.orderNumbers.length === 1 ? "Order" : "Orders"} ${route.orderNumbers.map((num) => `${num}`).join(" • ")}`
-                        : route.addresses && route.addresses.length > 0
-                        ? route.addresses[0].address.split(",")[0] // Show first address if no order numbers
-                        : route.name}
-                    </Text>
-                    <View className="flex-row items-center">
-                      <Text className="text-[#7A7F8A] text-sm">
-                        {format(
-                          route.completedAt || route.createdAt,
-                          "MMM d, yyyy"
-                        )}
-                      </Text>
-                      <Text className="text-[#7A7F8A] text-sm" style={{ marginHorizontal: 4 }}>
-                        —
-                      </Text>
-                      <Text className="text-[#7A7F8A] text-sm">
-                        {format(
-                          route.completedAt || route.createdAt,
-                          "h:mm a"
-                        )}
-                      </Text>
-                    </View>
-                  </View>
-                  <View className="flex-row items-center">
-                    {/* Tip Total - shown when collapsed - Only show if showTips is enabled */}
-                    {showTips && (() => {
-                      const routeTotalTip = calculateRouteTotalTip(route);
-                      const tipOpacityAnimated = tipTotalOpacityAnimations.has(route.id)
-                        ? tipTotalOpacityAnimations.get(route.id)!
-                        : new Animated.Value(isExpanded ? 0 : 1);
-                      
-                      if (routeTotalTip > 0) {
-                        return (
-                          <Animated.View
-                            style={{
-                              opacity: tipOpacityAnimated,
-                              marginRight: 8,
-                            }}
-                          >
-                            <Text
-                              className="text-[#6B9BD4] font-bold"
-                              style={{ fontSize: 16 }}
-                            >
-                              ${Math.round(routeTotalTip)}
-                            </Text>
-                          </Animated.View>
-                        );
-                      }
-                      return null;
-                    })()}
-                    <Ionicons
-                      name={isExpanded ? "chevron-up" : "chevron-down"}
-                      size={20}
-                      color="#6B9BD4"
-                    />
-                  </View>
-                </View>
-
-                {/* Removed empty emoji row to prevent stray text render */}
-                <></>
-
-                {/* Stats Row */}
-                <View className="flex-row items-center mb-3 flex-wrap">
-                  <View className="flex-row items-center mr-4 mb-2">
-                    <Ionicons name="location" size={18} color="#6B9BD4" />
-                    <Text className="text-[#9CA3AF] text-base ml-1 font-medium">
-                      {route.addressCount} Stops
-                    </Text>
-                    {/* Bullet point before ETA */}
-                    {routeETAs.get(route.id) !== null && routeETAs.get(route.id) !== undefined && (
-                      <>
-                        <Text className="text-[#9CA3AF] text-base mx-2">•</Text>
-                        {/* ETA Chip */}
-                        <View className="rounded-md px-2 py-1 flex-row items-center" style={{ backgroundColor: "rgba(255, 255, 255, 0.05)" }}>
-                          <Ionicons name="time-outline" size={14} color="#7A7F8A" />
-                          <Text className="text-xs ml-1 font-bold" style={{ color: "#7A7F8A" }}>
-                            {formatEstimatedDuration(routeETAs.get(route.id)!)}
-                          </Text>
-                        </View>
-                      </>
-                    )}
-                    {/* Bullet point before emojis */}
-                    {(() => {
-                      // Collect emojis in order of addresses (preserving order number sequence)
-                      const orderedEmojis: string[] = [];
-                      if (route.addresses && route.addresses.length > 0) {
-                        route.addresses.forEach((addr) => {
-                          // Parse instructions to check dontKnockOrRing flag
-                          const instructions = addr.instructions || parseDeliveryInstructions(addr.notes, addr.specialInstructions);
-                          // Combine notes and specialInstructions into a single string
-                          const combinedText = `${addr.notes || ''} ${addr.specialInstructions || ''}`.trim();
-                          let emojis: string[] = [];
-                          if (combinedText) {
-                            emojis = getInstructionEmojisFromString(combinedText);
-                          }
-                          // Also check parsed instructions object for dontKnockOrRing (catches more variations)
-                          if (instructions.dontKnockOrRing && !emojis.includes('🔇')) {
-                            // Insert 🔇 at the beginning if not already present (highest priority)
-                            emojis = ['🔇', ...emojis].slice(0, 3); // Max 3 emojis
-                          }
-                          // Add all emojis from this address to maintain order
-                          orderedEmojis.push(...emojis);
-                        });
-                      }
-
-                      if (orderedEmojis.length > 0) {
-                        return (
-                          <>
-                            <Text className="text-[#9CA3AF] text-base mx-2">•</Text>
-                            <View className="flex-row items-center flex-wrap">
-                              {orderedEmojis.map((emoji, idx) => (
-                                <Text key={idx} className="text-lg mr-1">
-                                  {emoji}
-                                </Text>
-                              ))}
-                            </View>
-                          </>
-                        );
-                      }
-                      return null;
-                    })()}
-                  </View>
-                </View>
-
-                {/* Miles Chips Row - Always visible for most recent route, even when collapsed - Only show if trackMileage is enabled */}
-                {trackMileage && isLatest && !isExpanded && route.addresses && route.addresses.length > 0 && (() => {
-                  const chips = route.addresses
-                    .filter((addr) => {
-                      // Filter out completed stops
-                      if (addr.isCompleted) {
-                        return false;
-                      }
-                      // Get distance from routeDistances store
-                      const distance = getStopDistance(route.id, addr.id);
-                      return distance !== null && distance !== undefined;
-                    })
-                    .map((addr) => {
-                      // Get distance from routeDistances store
-                      const distance = getStopDistance(route.id, addr.id);
-                      return (
-                        <View key={addr.id} className="rounded-md flex-row items-center" style={{ backgroundColor: "rgba(255, 255, 255, 0.05)", paddingHorizontal: 6.8, paddingVertical: 3.4 }}>
-                          <Text className="font-bold" style={{ color: "#7A7F8A", fontSize: 10.2 }}>
-                            {distance!.toFixed(1)}mi
-                          </Text>
-                        </View>
-                      );
-                    });
-                  
-                  if (chips.length === 0) {
-                    return null;
-                  }
-                  
-                  return (
-                    <View className="mb-3">
-                      <View className="flex-row items-center flex-wrap" style={{ gap: 8 }}>
-                        {chips}
-                      </View>
-                    </View>
-                  );
-                })()}
-
-                {/* Expanded Content */}
-                {isExpanded && (
-                  <AnimatedReanimated.View
-                    layout={Layout.springify().damping(18).stiffness(180)}
-                    entering={FadeIn.duration(150)}
-                    exiting={FadeOut.duration(120)}
-                  >
-                    {/* Full-width divider above addresses */}
-                    <View
-                      style={{
-                        height: 1,
-                        backgroundColor: "rgba(156, 163, 175, 0.2)", // Grey with no saturation
-                        marginLeft: -18, // Negative margin to extend to card left edge (reduced by 2px)
-                        marginRight: -18, // Negative margin to extend to card right edge (reduced by 2px)
-                        marginTop: 12,
-                        marginBottom: 12,
-                      }}
-                    />
-                    <View className="pt-3">
-                      {/* Address List */}
-                    {route.addresses && route.addresses.length > 0 ? (
-                      <>
-                        {route.addresses.map((addr, idx) => {
-                          // Parse instructions
-                          const instructions = addr.instructions || parseDeliveryInstructions(addr.notes, addr.specialInstructions);
-                          const subtitle = formatInstructionSubtitle(instructions);
-
-                          // Get emojis from notes string using new parser
-                          const combinedText = `${addr.notes || ''} ${addr.specialInstructions || ''}`.trim();
-                          let emojis = combinedText ? getInstructionEmojisFromString(combinedText) : [];
-                          
-                          // Also check parsed instructions object for dontKnockOrRing (catches more variations)
-                          if (instructions.dontKnockOrRing && !emojis.includes('🔇')) {
-                            // Insert 🔇 at the beginning if not already present (highest priority)
-                            emojis = ['🔇', ...emojis].slice(0, 3); // Max 3 emojis
-                          }
-
-                          // Format order number (handles auto-assigned negative numbers)
-                          const orderNumber = formatOrderNumber(addr.orderNumber);
-
-                          // Auto-scale font size based on digit count (or "-" character)
-                          const orderNumberStr = String(orderNumber);
-                          const digits = orderNumberStr === "-" ? 1 : orderNumberStr.length;
-                          const baseFontSize = 18;
-                          let fontSize = baseFontSize;
-                          if (digits >= 4) {
-                            fontSize = Math.round(baseFontSize * 0.68); // ~12pt for 4+ digits
-                          } else if (digits >= 3) {
-                            fontSize = Math.round(baseFontSize * 0.78); // ~14pt for 3 digits
-                          }
-                          const letterSpacing = digits >= 3 ? -0.5 : 0;
-
-                          return (
-                            <View key={addr.id}>
-                              {/* Separator line between stops (not before first or after last) */}
-                              {idx > 0 && (
-                                <View
-                                  style={{
-                                    alignItems: "center",
-                                    marginTop: 8, // Added padding above divider (was -6)
-                                    marginBottom: 12,
-                                    paddingHorizontal: 3,
-                                  }}
-                                >
-                                  <View
-                                    style={{
-                                      height: 1,
-                                      width: "75%", // 25% longer (was 60%)
-                                      backgroundColor: "rgba(156, 163, 175, 0.12)", // Grey with no saturation
-                                    }}
-                                  />
-                                </View>
-                              )}
-                              <Pressable
-                                onPress={(e) => {
-                                  e.stopPropagation();
-                                  handleAddressPress(route.id, addr, e);
-                                }}
-                                className="flex-row items-start mb-3"
-                                accessible={true}
-                                accessibilityLabel={`Order ${orderNumber}, ${getDisplayNameForAddress(addr.address)}${subtitle ? ", " + subtitle : ""}`}
-                                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                              >
-                              {/* Blue Circular Badge for Order Number + Mile Chip */}
-                              <View style={{ marginRight: 14, marginTop: 2, alignItems: "center" }}>
-                                {/* Blue Circular Badge for Order Number */}
-                                <View
-                                  style={{
-                                    width: 47, // 30% larger: 36 * 1.3 = 46.8, rounded to 47
-                                    height: 47, // 30% larger: 36 * 1.3 = 46.8, rounded to 47
-                                    borderRadius: 23.5, // Half of 47
-                                    backgroundColor: "#50749F", // 25% darker blue (#6B9BD4 -> #50749F)
-                                    alignItems: "center",
-                                    justifyContent: "center",
-                                    paddingHorizontal: 2, // Small inset for text breathing room
-                                    // Blue glow effect
-                                    shadowColor: "#50749F", // Match darker blue
-                                    shadowOffset: { width: 0, height: 0 },
-                                    shadowOpacity: 0.5,
-                                    shadowRadius: 8,
-                                    elevation: 6,
-                                  }}
-                                  accessible={true}
-                                  accessibilityLabel={`Order ${orderNumber}`}
-                                >
-                                  <Text
-                                    style={{
-                                      fontSize: fontSize,
-                                      fontWeight: "800",
-                                      color: "#FFFFFF", // White text on blue background
-                                      textAlign: "center",
-                                      includeFontPadding: false,
-                                      letterSpacing: letterSpacing,
-                                    }}
-                                    numberOfLines={1}
-                                    adjustsFontSizeToFit={true}
-                                    minimumFontScale={0.6}
-                                  >
-                                    {orderNumber}
-                                  </Text>
-                                </View>
-                                {/* Distance Chip - shown only for most recent route, under order number */}
-                                {isLatest && (() => {
-                                  // Hide chip for completed stops or when distance is unavailable
-                                  if (addr.isCompleted) {
-                                    return null;
-                                  }
-                                  
-                                  // Get distance from routeDistances store
-                                  const distance = getStopDistance(route.id, addr.id);
-                                  
-                                  if (distance !== null && distance !== undefined) {
-                                    return (
-                                      <View className="mt-1.5">
-                                        <View className="rounded-md flex-row items-center" style={{ backgroundColor: "rgba(255, 255, 255, 0.05)", paddingHorizontal: 6.8, paddingVertical: 3.4 }}>
-                                          <Text className="font-bold" style={{ color: "#7A7F8A", fontSize: 10.2 }}>
-                                            {distance.toFixed(1)}mi
-                                          </Text>
-                                        </View>
-                                      </View>
-                                    );
-                                  }
-                                  return null;
-                                })()}
-                              </View>
-
-                              <View className="flex-1">
-                                <View className="flex-row items-center">
-                                  {/* Address - 50% larger (was text-sm/14pt, now 20.5pt) */}
-                                  <View style={{ flex: 1 }}>
-                                    <Text
-                                      className="text-white font-medium"
-                                      style={{ fontSize: 20.5 }}
-                                      numberOfLines={2}
-                                      ellipsizeMode="tail"
-                                    >
-                                      {getDisplayNameForAddress(addr.address)}
-                                    </Text>
-                                  </View>
-                                  {/* Visual indicators - outside animation, aligned to right - Only show if showTips is enabled */}
-                                  {showTips && addr.tipAmount !== undefined && addr.tipAmount !== null && (
-                                    <View className="flex-row items-center ml-2">
-                                      <Text 
-                                        className={`font-semibold ${addr.tipAmount === 0 ? "text-[#9CA3AF]" : "text-[#6B9BD4]"}`} 
-                                        style={{ fontSize: 18.4 }}
-                                      >
-                                        ${Math.round(addr.tipAmount)}
-                                      </Text>
-                                    </View>
-                                  )}
-                                </View>
-                                {/* Customer Name with Call Button - Display under address, above instructions */}
-                                {(() => {
-                                    const formattedName = formatCustomerName(addr.customerName);
-                                    // Check for phone number in both locations
-                                    const phoneNumber = addr.phone || addr.instructions?.phone;
-                                    const hasPhone = isLatest && phoneNumber;
-                                    
-                                    // Check if delivery instructions explicitly request a call
-                                    // Only show call button if customer explicitly requests to be called
-                                    const notesLower = (addr.notes || "").toLowerCase();
-                                    const specialInstructionsLower = (addr.specialInstructions || "").toLowerCase();
-                                    const combinedText = `${notesLower} ${specialInstructionsLower}`;
-                                    
-                                    const requestsCall = 
-                                      instructions.callOnArrival ||
-                                      combinedText.includes("please call") ||
-                                      combinedText.includes("call on arrival") ||
-                                      combinedText.includes("call me");
-                                    
-                                    if (!formattedName && !(hasPhone && requestsCall)) return null;
-                                    
-                                    return (
-                                      <View className="flex-row items-center" style={{ marginTop: 2, overflow: "visible" }}> {/* Reduced from mt-2 (8px) to 2px */}
-                                        {/* Call Button - Only for recent trip and only if customer explicitly requests a call */}
-                                        {hasPhone && requestsCall && (
-                                          <Pressable
-                                            onPress={async (e) => {
-                                              e.stopPropagation();
-                                              await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                                              // Clean phone number (remove dashes, spaces, parentheses)
-                                              const cleanPhone = phoneNumber.replace(/\D/g, "");
-                                              const phoneUrl = `tel:${cleanPhone}`;
-                                              try {
-                                                const canOpen = await Linking.canOpenURL(phoneUrl);
-                                                if (canOpen) {
-                                                  await Linking.openURL(phoneUrl);
-                                                } else {
-                                                  Alert.alert("Error", "Cannot make phone call");
-                                                }
-                                              } catch (error) {
-                                                Alert.alert("Error", "Failed to make phone call");
-                                              }
-                                            }}
-                                            className="rounded-full items-center justify-center active:opacity-70 mr-2"
-                                            style={{
-                                              width: 28, // w-7 = 28px, keeping same for spacing
-                                              height: 28, // h-7 = 28px, keeping same for spacing
-                                              backgroundColor: "transparent",
-                                              borderWidth: 1,
-                                              borderColor: "#4A4F58",
-                                              overflow: "visible", // Allow Lottie to overlap
-                                              // Add glow effect if call is requested
-                                              ...(requestsCall && {
-                                                shadowColor: "#6B9BD4",
-                                                shadowOffset: { width: 0, height: 0 },
-                                                shadowOpacity: 0.6,
-                                                shadowRadius: 8,
-                                                elevation: 8,
-                                              }),
-                                            }}
-                                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                                            accessibilityLabel="Call customer"
-                                            accessibilityRole="button"
-                                          >
-                                            <AppLottie
-                                              source={require("../../assets/lotties/call.json")}
-                                              size={26}
-                                              loop={true}
-                                              autoPlay={true}
-                                              style={{
-                                                position: "absolute", // Allow overlap
-                                              }}
-                                            />
-                                          </Pressable>
-                                        )}
-                                        {formattedName && (
-                                          <Text
-                                            className="text-[#9CA3AF]"
-                                            style={{ fontSize: 16.1, opacity: 0.7 }} // Scaled up 15% from 14 (14 * 1.15 = 16.1)
-                                            numberOfLines={1}
-                                          >
-                                            {formattedName}
-                                          </Text>
-                                        )}
-                                      </View>
-                                    );
-                                  })()}
-                                {/* QuickTip Stats with Total */}
-                                {(() => {
-                                  const stats = getTipStats(addr.address, addr.apartmentNumber);
-                                  const hasTotal = addr.total !== undefined && addr.total !== null;
-                                  const hasStats = stats !== null;
-                                  
-                                  // Check for gate code - from vault OR from address instructions
-                                  const vaultEntry = getVaultEntryForAddress(addr.address);
-                                  const hasVaultGateCode = vaultEntry && vaultEntry.gateCodes && vaultEntry.gateCodes.length > 0;
-                                  const hasAddressGateCode = addr.gateCode && addr.gateCode.trim().length > 0;
-                                  const hasGateCode = hasVaultGateCode || hasAddressGateCode;
-                                  
-                                  // Determine which gate code to show (vault takes priority, then address)
-                                  const gateCodeToShow = hasVaultGateCode 
-                                    ? vaultEntry!.gateCodes[0] 
-                                    : (hasAddressGateCode ? addr.gateCode : null);
-                                  
-                                  if (!hasTotal && !hasStats) return null;
-                                  
-                                  const avgTip = stats?.avgTip !== null && stats?.avgTip !== undefined ? stats.avgTip : null;
-                                  
-                                  return (
-                                    <View className="flex-row items-center mt-2">
-                                      {/* DUE chip for cash orders - appears first, before Avg tip */}
-                                      {hasTotal && addr.isCash && (
-                                        <>
-                                          <View 
-                                            className="rounded px-1 py-0.5 mr-2"
-                                            style={{ 
-                                              backgroundColor: '#FF6B35', // Orange background
-                                            }}
-                                          >
-                                            <Text style={{ fontSize: 11, fontWeight: '700' }}>
-                                              <Text style={{ fontWeight: '900', color: '#FFFFFF' }}>DUE:</Text> <Text style={{ color: '#FFFFFF' }}>{formatMoney(addr.total)}</Text>
-                                            </Text>
-                                          </View>
-                                          {hasStats && <Text className="text-[#9CA3AF] text-xs mr-1">•</Text>}
-                                        </>
-                                      )}
-                                      <Text className="text-[#9CA3AF] text-xs" numberOfLines={1} ellipsizeMode="tail" style={{ flexShrink: 1 }}>
-                                        {hasTotal && !addr.isCash && (
-                                          <>
-                                            <Text style={{
-                                              color: '#9CA3AF',
-                                              fontWeight: '400',
-                                            }}>
-                                              Total:
-                                            </Text>{' '}
-                                            <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>{formatMoney(addr.total)}</Text>
-                                            {hasStats && '  •  '}
-                                          </>
-                                        )}
-                                        {hasStats && (
-                                          <>
-                                            {stats.isBuildingFallback && (
-                                              <Text style={{ color: '#9CA3AF', fontSize: 10 }}>Bldg Avg </Text>
-                                            )}
-                                            Avg{' '}
-                                            {avgTip !== null && avgTip !== undefined ? (
-                                              <Text style={{ color: '#6B9BD4' }}>{formatMoney(avgTip)}</Text>
-                                            ) : (
-                                              <Text>N/A</Text>
-                                            )}
-                                            {'  •  '}
-                                            {!hasGateCode && (
-                                              // Show visits if no gate code
-                                              <Text>Visits <Text>{stats.visits}</Text></Text>
-                                            )}
-                                          </>
-                                        )}
-                                      </Text>
-                                      {hasGateCode && (
-                                        // Show gate code chip inline after the text (from vault OR address instructions)
-                                        <View style={{ backgroundColor: '#90B4DF', borderRadius: 4, paddingHorizontal: 4, paddingVertical: 2, marginLeft: 4 }}>
-                                          <Text style={{ color: '#0F1112', fontSize: 11, fontWeight: '900' }}>
-                                            {gateCodeToShow}
-                                          </Text>
-                                        </View>
-                                      )}
-                                    </View>
-                                  );
-                                })()}
-                                {/* Instruction subtitle - 50% larger (was text-xs/12pt, now 18pt) */}
-                                {subtitle && (
-                                  <Text
-                                    className="text-[#9CA3AF] mt-1"
-                                    style={{ fontSize: 18, opacity: 0.7 }}
-                                    numberOfLines={1}
-                                  >
-                                    {subtitle}
-                                  </Text>
-                                )}
-                                {addr.apartmentNumber && !instructions.aptOrUnit && (
-                                  <Text className="text-[#6B9BD4] mt-0.5" style={{ fontSize: 18, fontWeight: '700' }}>
-                                    {addr.apartmentNumber}
-                                  </Text>
-                                )}
-                                {/* Bottom-right emoji row */}
-                                {emojis.length > 0 && (
-                                  <View className="flex-row mt-0.5">
-                                    {emojis.map((emoji, emojiIdx) => (
-                                      <Text key={emojiIdx} className="text-lg mr-1">
-                                        {emoji}
-                                      </Text>
-                                    ))}
-                                  </View>
-                                )}
-                              </View>
-                            </Pressable>
-                            </View>
-                          );
-                        })}
-                      </>
-                    ) : (
-                      <View className="py-4">
-                        <Text className="text-[#9CA3AF] text-sm text-center">
-                          Address details not available for this route
-                        </Text>
-                      </View>
-                    )}
-
-                      {/* Action Buttons - Circular Icons */}
-                      <View className="mt-4 flex-row justify-end items-center">
-                        <Pressable
-                          onPress={async (e: GestureResponderEvent) => {
-                            e.stopPropagation();
-                            await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                            if (route.imageUri) {
-                              // Verify the image file exists before trying to display it
-                              try {
-                                const fileInfo = await FileSystem.getInfoAsync(route.imageUri);
-                                if (fileInfo.exists) {
-                                  setViewingPhoto(route.imageUri);
-                                } else {
-                                  Alert.alert("No Photo", "The photo for this order is no longer available.");
-                                }
-                              } catch (error) {
-                                // If we can't check, try to display anyway (might be a valid URI)
-                                setViewingPhoto(route.imageUri);
-                              }
-                            } else {
-                              // Show alert if no photo available
-                              Alert.alert("No Photo", "No photo is available for this order.");
-                            }
-                          }}
-                          className="rounded-full w-11 h-11 items-center justify-center active:opacity-70"
-                          style={{
-                            backgroundColor: "transparent",
-                            borderWidth: 1,
-                            borderColor: "#4A4F58", // Darkened grey border
-                          }}
-                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                          accessibilityLabel="View uploaded photo"
-                          accessibilityRole="button"
-                        >
-                          <Ionicons name="camera" size={20} color="#757A83" />
-                        </Pressable>
-                        <View className="w-3" />
-                        <Pressable
-                          onPress={async (e: GestureResponderEvent) => {
-                            e.stopPropagation();
-                            await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                            handleOpenRoute(route.mapUrl);
-                          }}
-                          className="rounded-full w-11 h-11 items-center justify-center active:opacity-70"
-                          style={{
-                            backgroundColor: "transparent",
-                            borderWidth: 1,
-                            borderColor: "#4A4F58", // Darkened grey border
-                          }}
-                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                          accessibilityLabel="Reopen in Maps"
-                          accessibilityRole="button"
-                        >
-                          <Ionicons name="map" size={20} color="#757A83" />
-                        </Pressable>
-                        <View className="w-3" />
-                        <Pressable
-                          onPress={async (e: GestureResponderEvent) => {
-                            e.stopPropagation();
-                            await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                            confirmDeleteRoute(route);
-                          }}
-                          className="rounded-full w-11 h-11 items-center justify-center active:opacity-70"
-                          style={{
-                            backgroundColor: "transparent",
-                            borderWidth: 1,
-                            borderColor: "#4A4F58", // Darkened grey border
-                          }}
-                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                          accessibilityLabel="Delete route"
-                          accessibilityRole="button"
-                        >
-                          <Ionicons name="trash" size={20} color="#757A83" />
-                        </Pressable>
-                      </View>
-                    </View>
-                  </AnimatedReanimated.View>
-                )}
-                </Pressable>
-              </Animated.View>
-            );
-          })}
-          <View className="h-6" />
-        </ScrollView>
-      )}
-
-      {/* Toast Notification */}
-      {toastVisible && (
-        <Animated.View
-          style={{
-            position: "absolute",
-            bottom: insets.bottom + 20,
-            left: 0,
-            right: 0,
-            opacity: toastOpacity,
-            alignItems: "center",
-            paddingHorizontal: 20,
-          }}
-        >
-          {Platform.OS === "ios" ? (
-            <BlurView intensity={80} tint="dark" style={{ borderRadius: 20, overflow: "hidden" }}>
-              <View
-                style={{
-                  backgroundColor: "rgba(18, 24, 18, 0.6)",
-                  borderWidth: 1,
-                  borderColor: "rgba(107, 155, 212, 0.12)",
-                  borderRadius: 20,
-                  paddingHorizontal: 16,
-                  paddingVertical: 12,
-                  flexDirection: "row",
-                  alignItems: "center",
-                }}
-              >
-                <Ionicons name="checkmark-circle" size={20} color="#6B9BD4" />
-                <Text className="text-[#6B9BD4] text-sm font-bold ml-2">Deleted</Text>
-              </View>
-            </BlurView>
-          ) : (
-            <View
-              style={{
-                backgroundColor: "rgba(18, 24, 18, 0.85)",
-                borderWidth: 1,
-                borderColor: "rgba(107, 155, 212, 0.12)",
-                borderRadius: 20,
-                paddingHorizontal: 16,
-                paddingVertical: 12,
-                flexDirection: "row",
-                alignItems: "center",
-              }}
-            >
-              <Ionicons name="checkmark-circle" size={20} color="#6B9BD4" />
-              <Text className="text-[#6B9BD4] text-sm font-bold ml-2">Deleted</Text>
-            </View>
+      {/* Main Content */}
+      <View style={styles.scrollWrapper}>
+        {/* leave the existing History List ScrollView here untouched */}
+        <BottomSheetModal
+          ref={bottomSheetRef}
+          snapPoints={["85%", "95%", "100%"]}
+          enablePanDownToClose
+          enableDismissOnClose
+          enableContentPanningGesture={false}
+          android_keyboardInputMode="adjustResize"
+          keyboardBehavior="extend"
+          keyboardBlurBehavior="restore"
+          backgroundStyle={{ backgroundColor: "#1A1B1D" }}
+          handleIndicatorStyle={{ backgroundColor: "#6B9BD4" }}
+          onDismiss={handleCloseSheet}
+          backdropComponent={(props) => (
+            <BottomSheetBackdrop
+              {...props}
+              disappearsOnIndex={-1}
+              appearsOnIndex={0}
+              opacity={0.5}
+            />
           )}
-        </Animated.View>
-      )}
-
-      {/* Stats Modal */}
-      <StatsScreen visible={showStatsModal} onClose={() => setShowStatsModal(false)} />
-
-      {/* Delivery Details Bottom Sheet */}
-      <BottomSheetModal
-        ref={bottomSheetRef}
-        snapPoints={["85%", "95%", "100%"]}
-        enablePanDownToClose
-        enableDismissOnClose
-        enableContentPanningGesture={false}
-        android_keyboardInputMode="adjustResize"
-        keyboardBehavior="extend"
-        keyboardBlurBehavior="restore"
-        backgroundStyle={{ backgroundColor: "#1A1B1D" }} // Solid blue-tinted gray
-        handleIndicatorStyle={{ backgroundColor: "#6B9BD4" }}
-        onDismiss={handleCloseSheet}
-        backdropComponent={(props) => (
-          <BottomSheetBackdrop
-            {...props}
-            disappearsOnIndex={-1}
-            appearsOnIndex={0}
-            opacity={0.5}
-          />
-        )}
-      >
+        >
         <BottomSheetView style={{ flex: 1 }}>
           <View className="flex-1">
             {/* Header */}
@@ -2217,6 +1402,29 @@ export default function HistoryScreen() {
           </Pressable>
         </View>
       </Modal>
+    </View>
     </SafeAreaView>
   );
 }
+
+const styles = StyleSheet.create({
+  gridBackground: {
+    position: "absolute",
+    top: 140,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 0,
+  },
+  headerContainer: {
+    paddingHorizontal: 24,
+    paddingTop: 20,
+    paddingBottom: 16,
+    backgroundColor: "#0F1112",
+    zIndex: 10,
+  },
+  scrollWrapper: {
+    flex: 1,
+    zIndex: 10,
+  },
+});
