@@ -1,6 +1,62 @@
 import { useMemo } from "react";
 import { useSettingsStore } from "../state/settings-store";
 
+/**
+ * Free users get 3 free routes per day
+ * We store this in settings-store as:
+ * lastFreeRouteDate: "YYYY-MM-DD"
+ * freeRouteCountToday: number
+ */
+export const canCreateRoute = (): { canCreate: boolean; reason?: string } => {
+  const {
+    isProUser,
+    forceProDevMode,
+    lastFreeRouteDate,
+    freeRouteCountToday,
+  } = useSettingsStore.getState();
+
+  // Dev override always allows
+  if (forceProDevMode) return { canCreate: true };
+
+  // Pro users always allowed
+  if (isProUser) return { canCreate: true };
+
+  // Free users: check daily limit
+  const today = new Date().toISOString().split("T")[0];
+
+  const count =
+    lastFreeRouteDate === today ? freeRouteCountToday ?? 0 : 0;
+
+  if (count >= 3) {
+    return {
+      canCreate: false,
+      reason:
+        "You've used your 3 free routes for today. Upgrade to Pro for unlimited routes.",
+    };
+  }
+
+  return { canCreate: true };
+};
+
+/**
+ * Mark that a free route was used today
+ */
+export const markFreeRouteUsed = (): void => {
+  const { isProUser, forceProDevMode, lastFreeRouteDate, freeRouteCountToday } =
+    useSettingsStore.getState();
+
+  // Don't track if Pro or dev mode
+  if (isProUser || forceProDevMode) return;
+
+  const today = new Date().toISOString().split("T")[0];
+
+  const count =
+    lastFreeRouteDate === today ? freeRouteCountToday ?? 0 : 0;
+
+  useSettingsStore.getState().setLastFreeRouteDate(today);
+  useSettingsStore.getState().setFreeRouteCountToday(count + 1);
+};
+
 export const hasProAccess = (): boolean => {
   const { isProUser, forceProDevMode } = useSettingsStore.getState();
   return !!(isProUser || forceProDevMode);
@@ -11,53 +67,6 @@ export const useProAccess = (): boolean => {
   const forcePro = useSettingsStore((state) => state.forceProDevMode);
 
   return useMemo(() => Boolean(isPro || forcePro), [isPro, forcePro]);
-};
-
-/**
- * Check if user can create a route (OCR scan or manual)
- * Returns { canCreate: boolean, reason?: string }
- */
-export const canCreateRoute = (): { canCreate: boolean; reason?: string } => {
-  const { isProUser, forceProDevMode, lastFreeRouteDate } = useSettingsStore.getState();
-
-  // Dev override always allows
-  if (forceProDevMode) {
-    return { canCreate: true };
-  }
-
-  // Pro users always allowed
-  if (isProUser) {
-    return { canCreate: true };
-  }
-
-  // Free users: check daily limit
-  const today = new Date().toISOString().split("T")[0]; // YYYY-MM-DD
-
-  if (lastFreeRouteDate === today) {
-    return {
-      canCreate: false,
-      reason: "You've used your free route for today. Upgrade to Pro for unlimited routes.",
-    };
-  }
-
-  // Can create - will update lastFreeRouteDate when route is created
-  return { canCreate: true };
-};
-
-/**
- * Mark that a free route was used today
- */
-export const markFreeRouteUsed = (): void => {
-  const { isProUser, forceProDevMode } = useSettingsStore.getState();
-
-  // Don't track if Pro or dev mode
-  if (isProUser || forceProDevMode) {
-    return;
-  }
-
-  // Mark today's date
-  const today = new Date().toISOString().split("T")[0]; // YYYY-MM-DD
-  useSettingsStore.getState().setLastFreeRouteDate(today);
 };
 
 /**
@@ -124,4 +133,3 @@ export const canAddVaultEntry = (
 
   return { canAdd: true };
 };
-

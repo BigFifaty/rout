@@ -54,6 +54,16 @@ const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 // Create animated component for gradient
 const AnimatedLinearGradient = Animated.createAnimatedComponent(LinearGradient);
 
+// Module-level flags to persist animation state across component remounts
+// These prevent animations from restarting when navigating back to HomeScreen
+let hasAnimatedUploadButtonGlobal = false;
+let hasAnimatedTextureGlobal = false;
+let hasAnimatedIconGlobal = false;
+let hasAnimatedDescriptionGlobal = false;
+let hasAnimatedWeekTipsGlobal = false;
+let hasAnimatedLastRouteGlobal = false;
+let hasAnimatedGridGlobal = false;
+
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
@@ -102,37 +112,39 @@ export default function HomeScreen() {
 
   // Grid animation - horizontal pan + delayed fade-in
   const gridPanAnim = useRef(new Animated.Value(0)).current;
-  const gridOpacity = useRef(new Animated.Value(0)).current; // Start hidden
+  const gridOpacity = useRef(new Animated.Value(hasAnimatedGridGlobal ? 1 : 0)).current; // Start hidden
   
   // Fade-in animation for roads texture
-  const roadsTextureOpacity = useRef(new Animated.Value(0)).current;
-  const hasAnimatedTexture = useRef(false);
+  const roadsTextureOpacity = useRef(new Animated.Value(hasAnimatedTextureGlobal ? 0.21 : 0)).current;
+  const hasAnimatedTexture = useRef(hasAnimatedTextureGlobal);
+  // Parallax animation for roads texture
+  const roadsParallaxAnim = useRef(new Animated.Value(0)).current;
   
   // Fade-in animation for upload button container
-  const uploadButtonOpacity = useRef(new Animated.Value(0)).current;
-  const hasAnimatedUploadButton = useRef(false);
+  const uploadButtonOpacity = useRef(new Animated.Value(hasAnimatedUploadButtonGlobal ? 1 : 0)).current;
+  const hasAnimatedUploadButton = useRef(hasAnimatedUploadButtonGlobal);
   
   // Fade-in animation for upload button icon
-  const iconOpacity = useRef(new Animated.Value(0)).current;
-  const iconTranslateY = useRef(new Animated.Value(8)).current; // Start 8px from bottom
-  const hasAnimatedIcon = useRef(false);
+  const iconOpacity = useRef(new Animated.Value(hasAnimatedIconGlobal ? 1 : 0)).current;
+  const iconTranslateY = useRef(new Animated.Value(hasAnimatedIconGlobal ? 0 : 8)).current; // Start 8px from bottom
+  const hasAnimatedIcon = useRef(hasAnimatedIconGlobal);
   
   // Fade-in animation for description text
-  const descriptionTextOpacity = useRef(new Animated.Value(0)).current;
-  const hasAnimatedDescription = useRef(false);
+  const descriptionTextOpacity = useRef(new Animated.Value(hasAnimatedDescriptionGlobal ? 1 : 0)).current;
+  const hasAnimatedDescription = useRef(hasAnimatedDescriptionGlobal);
   
   // Fade-in and slide animation for this week's tips section
-  const weekTipsOpacity = useRef(new Animated.Value(0)).current;
-  const weekTipsTranslateX = useRef(new Animated.Value(-8)).current; // Start 8px to the left
-  const hasAnimatedWeekTips = useRef(false);
+  const weekTipsOpacity = useRef(new Animated.Value(hasAnimatedWeekTipsGlobal ? 1 : 0)).current;
+  const weekTipsTranslateX = useRef(new Animated.Value(hasAnimatedWeekTipsGlobal ? 0 : -8)).current; // Start 8px to the left
+  const hasAnimatedWeekTips = useRef(hasAnimatedWeekTipsGlobal);
   const [weekTipsLabelText, setWeekTipsLabelText] = useState("");
   const [weekTipsValueText, setWeekTipsValueText] = useState("");
   const weekTipsIntervals = useRef<NodeJS.Timeout[]>([]);
   
   // Fade-in and slide animation for last route section
-  const lastRouteOpacity = useRef(new Animated.Value(0)).current;
-  const lastRouteTranslateX = useRef(new Animated.Value(-8)).current; // Start 8px to the left
-  const hasAnimatedLastRoute = useRef(false);
+  const lastRouteOpacity = useRef(new Animated.Value(hasAnimatedLastRouteGlobal ? 1 : 0)).current;
+  const lastRouteTranslateX = useRef(new Animated.Value(hasAnimatedLastRouteGlobal ? 0 : -8)).current; // Start 8px to the left
+  const hasAnimatedLastRoute = useRef(hasAnimatedLastRouteGlobal);
   const [lastRouteLabelText, setLastRouteLabelText] = useState("");
   const [lastRouteValueText, setLastRouteValueText] = useState("");
   const lastRouteIntervals = useRef<NodeJS.Timeout[]>([]);
@@ -226,6 +238,7 @@ export default function HomeScreen() {
   useEffect(() => {
     if (!hasAnimatedUploadButton.current) {
       hasAnimatedUploadButton.current = true;
+      hasAnimatedUploadButtonGlobal = true;
       // Delay 0.6s before starting fade-in (0.1s + 0.5s)
       setTimeout(() => {
         Animated.timing(uploadButtonOpacity, {
@@ -241,6 +254,7 @@ export default function HomeScreen() {
   useEffect(() => {
     if (!hasAnimatedTexture.current) {
       hasAnimatedTexture.current = true;
+      hasAnimatedTextureGlobal = true;
       // Delay 1s before starting fade-in (0.5s + 0.5s)
       setTimeout(() => {
         Animated.timing(roadsTextureOpacity, {
@@ -252,10 +266,30 @@ export default function HomeScreen() {
     }
   }, []);
 
+  // Parallax animation for roads texture
+  useEffect(() => {
+    if (reduceMotionEnabled) return;
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(roadsParallaxAnim, {
+          toValue: 1,
+          duration: 6000,
+          useNativeDriver: true,
+        }),
+        Animated.timing(roadsParallaxAnim, {
+          toValue: 0,
+          duration: 6000,
+          useNativeDriver: true,
+        }),
+      ])
+    ).start();
+  }, [reduceMotionEnabled]);
+
   // Fade in and slide up upload button icon on first load with 0.8s delay
   useEffect(() => {
     if (!hasAnimatedIcon.current) {
       hasAnimatedIcon.current = true;
+      hasAnimatedIconGlobal = true;
       // Delay 0.8s before starting animation (0.3s + 0.5s)
       setTimeout(() => {
         Animated.parallel([
@@ -279,6 +313,7 @@ export default function HomeScreen() {
   useEffect(() => {
     if (!hasAnimatedDescription.current) {
       hasAnimatedDescription.current = true;
+      hasAnimatedDescriptionGlobal = true;
       // Delay 1.5s before starting fade-in (1s + 0.5s)
       setTimeout(() => {
         Animated.timing(descriptionTextOpacity, {
@@ -315,10 +350,34 @@ export default function HomeScreen() {
     return timeoutId;
   };
 
+  // Initialize week tips text immediately if animation has already completed
+  useEffect(() => {
+    if (hasAnimatedWeekTipsGlobal) {
+      const now = Date.now();
+      const sevenDaysAgo = now - (7 * 24 * 60 * 60 * 1000);
+      const last7DaysEntries = entries.filter((entry) => entry.timestamp >= sevenDaysAgo);
+      const groupedByOrderKey = new Map<string, TipHistoryEntry>();
+      for (const entry of last7DaysEntries) {
+        const key = entry.orderKey || `legacy-${entry.timestamp}`;
+        const existing = groupedByOrderKey.get(key);
+        if (!existing || entry.timestamp > existing.timestamp) {
+          groupedByOrderKey.set(key, entry);
+        }
+      }
+      const uniqueVisits = Array.from(groupedByOrderKey.values());
+      const last7DaysTotal = uniqueVisits.reduce((sum, entry) => sum + entry.tip, 0);
+      if (last7DaysTotal > 0) {
+        setWeekTipsLabelText("Last 7 Days:");
+        setWeekTipsValueText(`$${last7DaysTotal.toFixed(2)}`);
+      }
+    }
+  }, [entries]);
+
   // Fade in and slide this week's tips section on first load with 2s delay (half of last route delay)
   useEffect(() => {
     if (!hasAnimatedWeekTips.current) {
       hasAnimatedWeekTips.current = true;
+      hasAnimatedWeekTipsGlobal = true;
       let typingTimeout: NodeJS.Timeout | null = null;
       
       // Delay 2s before starting animation (half of last route's 4s delay)
@@ -368,12 +427,26 @@ export default function HomeScreen() {
         weekTipsIntervals.current = [];
       };
     }
-  }, []);
+  }, [entries]);
+
+  // Initialize last route text immediately if animation has already completed
+  useEffect(() => {
+    if (hasAnimatedLastRouteGlobal && routeHistory && routeHistory.length > 0 && routeHistory[0]) {
+      const lastRoute = routeHistory[0];
+      const routeText = `${lastRoute.name} • ${format(
+        lastRoute.completedAt || lastRoute.createdAt,
+        "MMM d, h:mm a"
+      )}`;
+      setLastRouteLabelText("Last Route:");
+      setLastRouteValueText(routeText);
+    }
+  }, [routeHistory]);
 
   // Fade in and slide last route section on first load with 4s delay
   useEffect(() => {
     if (!hasAnimatedLastRoute.current && routeHistory && routeHistory.length > 0 && routeHistory[0]) {
       hasAnimatedLastRoute.current = true;
+      hasAnimatedLastRouteGlobal = true;
       let typingTimeout: NodeJS.Timeout | null = null;
       
       // Delay 4s before starting animation
@@ -454,13 +527,16 @@ export default function HomeScreen() {
     startGridAnimation();
 
     // Delayed fade-in: wait 1100ms, then fade in over 500ms (600ms + 500ms)
-    setTimeout(() => {
-      Animated.timing(gridOpacity, {
-        toValue: 1,
-        duration: 500,
-        useNativeDriver: true,
-      }).start();
-    }, 1100);
+    if (!hasAnimatedGridGlobal) {
+      hasAnimatedGridGlobal = true;
+      setTimeout(() => {
+        Animated.timing(gridOpacity, {
+          toValue: 1,
+          duration: 500,
+          useNativeDriver: true,
+        }).start();
+      }, 1100);
+    }
 
     return () => {
       gridAnimation?.stop();
@@ -569,7 +645,8 @@ export default function HomeScreen() {
                 try {
                   const asset = await loadSharedImage(imageId);
                   if (asset) {
-                    setSelectedImage(asset.uri);
+                    // Set processing state first to show loading overlay immediately
+                    setIsProcessing(true);
                     processImage(asset);
                     // Clean up the shared image after processing
                     await deleteSharedImage(imageId);
@@ -629,7 +706,8 @@ export default function HomeScreen() {
             if (assets && assets.length > 0) {
               // Use the first image (or process all if needed)
               const firstAsset = assets[0];
-              setSelectedImage(firstAsset.uri);
+              // Set processing state first to show loading overlay immediately
+              setIsProcessing(true);
               processImage(firstAsset);
             }
           } catch (error) {
@@ -672,7 +750,9 @@ export default function HomeScreen() {
     });
 
     if (!result.canceled && result.assets[0]) {
-      setSelectedImage(result.assets[0].uri);
+      // Set processing state first to show loading overlay immediately
+      // Don't set selectedImage to prevent flash of image before loading overlay
+      setIsProcessing(true);
       processImage(result.assets[0]);
     }
   };
@@ -754,7 +834,9 @@ export default function HomeScreen() {
             const imageAsset = await convertMediaLibraryAssetToImagePicker(mostRecentAsset);
 
             if (imageAsset) {
-              setSelectedImage(imageAsset.uri);
+              // Set processing state first to show loading overlay immediately
+              // Don't set selectedImage to prevent flash of image before loading overlay
+              setIsProcessing(true);
               processImage(imageAsset);
               return; // Successfully processed, exit early
             }
@@ -786,7 +868,9 @@ export default function HomeScreen() {
         });
 
         if (!result.canceled && result.assets[0]) {
-          setSelectedImage(result.assets[0].uri);
+          // Set processing state first to show loading overlay immediately
+          // Don't set selectedImage to prevent flash of image before loading overlay
+          setIsProcessing(true);
           processImage(result.assets[0]);
         }
       }
@@ -1023,20 +1107,25 @@ export default function HomeScreen() {
 
       // Check if dummy route mode is enabled
       if (dummyRouteOnOCR) {
+        console.log("D1: Dummy route block reached");
         // Add 3 second delay after loading overlay begins to show loading longer
         await new Promise(resolve => setTimeout(resolve, 3000));
         
         // Generate a dummy route instead of using OCR
         const dummyRoute = await generateDummyRoute();
+        console.log("D2: After generateDummyRoute");
         
         // Set the route in the store
         setCurrentRoute(dummyRoute);
+        console.log("D3: After setCurrentRoute");
         
         // Mark free route as used (if applicable)
         markFreeRouteUsed();
         
         // Initialize route distances (geocode addresses and calculate distances)
+        console.log("D5: Before initializeRouteDistances");
         await initializeRouteDistances(dummyRoute);
+        console.log("D6: After initializeRouteDistances");
         
         // Navigate to RouteDetails or start navigation if autoroute enabled
         if (autoStartRoute) {
@@ -1053,31 +1142,36 @@ export default function HomeScreen() {
           });
           
           // Save route to history immediately (as "in progress")
-          completeRoute(null);
+          completeRoute(dummyRoute.plannedDurationMinutes);
+          console.log("D4: After completeRoute");
           
           // Start navigation
           const result = await startNavigation(dummyRoute.addresses);
           if (!result.success) {
             Alert.alert("Navigation Error", result.error || "Could not start navigation.");
+            setIsProcessing(false);
+            setSelectedImage(null);
+            return;
           }
+          console.log("D7: Before navigation");
+          setIsProcessing(false);
+          setSelectedImage(null);
           setTimeout(() => {
             (navigation as any).navigate("HistoryTab");
           }, 2000);
         } else {
-          // Navigate to root-level RouteDetails screen
-          // Navigation hierarchy: HomeScreen -> HomeStack -> TabNavigator -> RootStack
-          const rootNavigation = navigation.getParent()?.getParent()?.getParent();
-          if (rootNavigation) {
-            (rootNavigation as any).navigate("RouteDetails");
-          } else {
-            // Fallback: try direct navigation (React Navigation may find it automatically)
-            (navigation as any).navigate("RouteDetails");
-          }
+          // Navigate to RouteDetails - route will be completed when user starts it
+          // Don't call completeRoute() here as it sets currentRoute to null, causing RouteDetails to navigate back immediately
+          console.log("D7: Before navigation");
+          // Navigate FIRST while route is definitely set, then dismiss loading overlay
+          (navigation as any).navigate("RouteDetails");
+          // Dismiss loading overlay after navigation starts
+          setTimeout(() => {
+            setIsProcessing(false);
+            setSelectedImage(null);
+          }, 100);
+          return;
         }
-        
-        setIsProcessing(false);
-        setSelectedImage(null);
-        return;
       }
 
       // Use full OCR extraction to get deliveries and order numbers
@@ -1330,7 +1424,7 @@ export default function HomeScreen() {
         
         // Save route to history immediately (as "in progress")
         // The imageUri should be preserved from newRoute above
-        completeRoute(null);
+        completeRoute(newRoute.plannedDurationMinutes);
         
         // Start proximity tracking in the background
         // This will track the current stop and send notifications when approaching
@@ -1347,8 +1441,14 @@ export default function HomeScreen() {
             "Navigation Error",
             result.error || "Could not start navigation. Please try again."
           );
+          setIsProcessing(false);
+          setSelectedImage(null);
           return;
         }
+        
+        // Dismiss loading overlay before navigation
+        setIsProcessing(false);
+        setSelectedImage(null);
         
         // Add 2s delay before clearing route and navigating to prevent jarring flash
         setTimeout(() => {
@@ -1361,14 +1461,15 @@ export default function HomeScreen() {
         }, 2000);
       } else {
         // Normal flow: navigate to RouteDetails screen (root level)
-        // Navigation hierarchy: HomeScreen -> HomeStack -> TabNavigator -> RootStack
-        const rootNavigation = navigation.getParent()?.getParent()?.getParent();
-        if (rootNavigation) {
-          (rootNavigation as any).navigate("RouteDetails");
-        } else {
-          // Fallback: try direct navigation (React Navigation may find it automatically)
-          (navigation as any).navigate("RouteDetails");
-        }
+        // Don't call completeRoute() here as it sets currentRoute to null, causing RouteDetails to navigate back immediately
+        // Route will be completed when user starts it from RouteDetailsScreen
+        // Navigate FIRST while route is definitely set, then dismiss loading overlay
+        (navigation as any).navigate("RouteDetails");
+        // Dismiss loading overlay after navigation starts
+        setTimeout(() => {
+          setIsProcessing(false);
+          setSelectedImage(null);
+        }, 100);
       }
     } catch (error) {
       const errorObj = error instanceof Error ? error : new Error(String(error));
@@ -1999,17 +2100,29 @@ export default function HomeScreen() {
                               left: 3,
                             }}
                           />
-                          {/* Still roads texture layer - outside rotating container, animated fade-in */}
+                          {/* Still roads texture layer - outside rotating container, animated fade-in and subtle parallax */}
                           <Animated.Image
                             source={require("../../assets/roads-texture-2.png")}
                             style={{
                               position: 'absolute',
-                              width: 226, // 232 - 6 (accounting for border padding)
+                              width: 226,
                               height: 226,
                               borderRadius: 113,
-                              opacity: roadsTextureOpacity, // Animated fade-in from 0 to 0.21
-                              top: 3, // Match border padding
-                              left: 3,
+                              opacity: roadsTextureOpacity,
+                              transform: [
+                                {
+                                  translateX: roadsParallaxAnim.interpolate({
+                                    inputRange: [0, 1],
+                                    outputRange: [3, 5], // very subtle 2px shift
+                                  }),
+                                },
+                                {
+                                  translateY: roadsParallaxAnim.interpolate({
+                                    inputRange: [0, 1],
+                                    outputRange: [3, 5], // very subtle 2px shift
+                                  }),
+                                },
+                              ],
                             }}
                             resizeMode="cover"
                           />

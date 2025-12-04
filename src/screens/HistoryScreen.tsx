@@ -42,7 +42,7 @@ const formatMoney = (n: number | null | undefined): string => {
 const getInstructionEmojisFromString = (str: string): string[] => {
   if (!str) return [];
   
-  const emojis: string[] = [];
+  let emojis: string[] = [];
   const emojiOrder = ['🔇', '🔔', '📲', '📱', '🗣️', '📦'];
   
   // Negation first - check for various "don't knock/ring" patterns
@@ -79,6 +79,10 @@ const getInstructionEmojisFromString = (str: string): string[] => {
     emojis.push('📦');
   }
   
+  // Sanitize: ensure all emojis are valid strings to prevent React Text errors
+  const sanitized = emojis.filter((e) => typeof e === "string" && e.trim().length > 0);
+  // Replace emojis array with sanitized version
+  emojis = sanitized;
   // Remove duplicates and maintain deterministic order
   const uniqueEmojis: string[] = [];
   for (const emoji of emojiOrder) {
@@ -1091,6 +1095,9 @@ export default function HistoryScreen() {
                     />
                   </View>
                 </View>
+
+                {/* Removed empty emoji row to prevent stray text render */}
+                <></>
 
                 {/* Stats Row */}
                 <View className="flex-row items-center mb-3 flex-wrap">

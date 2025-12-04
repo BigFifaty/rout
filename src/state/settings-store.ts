@@ -20,6 +20,7 @@ interface SettingsState {
   trackMileage: boolean; // Track mileage for routes and stops
   isProUser: boolean; // Pro subscription status
   lastFreeRouteDate: string | null; // ISO date of last free route used (YYYY-MM-DD)
+  freeRouteCountToday: number; // Number of free routes used today
   forceProDevMode: boolean; // Developer override for Pro mode
 
   // Actions
@@ -41,6 +42,7 @@ interface SettingsState {
   setProUser: (value: boolean) => void;
   setForceProDevMode: (value: boolean) => void;
   setLastFreeRouteDate: (dateString: string | null) => void;
+  setFreeRouteCountToday: (count: number) => void;
   resetFreeDailyUsage: () => void; // Sets lastFreeRouteDate = null
 }
 
@@ -67,6 +69,7 @@ export const useSettingsStore = create<SettingsState>()(
       trackMileage: true, // Track mileage by default
       isProUser: false, // Free by default
       lastFreeRouteDate: null, // No free route used yet
+      freeRouteCountToday: 0,
       forceProDevMode: false, // Dev mode disabled by default
 
       setProximityAlerts: (enabled) => set({ proximityAlertsEnabled: enabled }),
@@ -87,6 +90,7 @@ export const useSettingsStore = create<SettingsState>()(
       setProUser: (value) => set({ isProUser: value }),
       setForceProDevMode: (value) => set({ forceProDevMode: value }),
       setLastFreeRouteDate: (dateString) => set({ lastFreeRouteDate: dateString }),
+      setFreeRouteCountToday: (count) => set({ freeRouteCountToday: count }),
       resetFreeDailyUsage: () => set({ lastFreeRouteDate: null }),
     }),
     {

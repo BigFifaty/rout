@@ -195,7 +195,7 @@ interface LineChartProps {
   data: { day: string; total: number; count: number }[];
 }
 
-const LineChart: React.FC<LineChartProps> = ({ data }) => {
+const LineChart: React.FC<LineChartProps & { lineColor?: string }> = ({ data, lineColor = "#6B9BD4" }) => {
   if (!data || data.length !== 7) return null;
 
   const chartHeight = 130;
@@ -240,15 +240,15 @@ const LineChart: React.FC<LineChartProps> = ({ data }) => {
               fill="url(#grad)"
               opacity={0.25}
             />
-            <Path d={path} stroke="#6B9BD4" strokeWidth={2.5} fill="none" />
+            <Path d={path} stroke={lineColor} strokeWidth={2.5} fill="none" />
           </>
         )}
 
         {/* Gradient Definition */}
         <Defs>
           <LinearGradient id="grad" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0%" stopColor="#6B9BD4" stopOpacity="0.6" />
-            <Stop offset="100%" stopColor="#6B9BD4" stopOpacity="0" />
+            <Stop offset="0%" stopColor={lineColor} stopOpacity="0.6" />
+            <Stop offset="100%" stopColor={lineColor} stopOpacity="0" />
           </LinearGradient>
         </Defs>
 
@@ -259,7 +259,7 @@ const LineChart: React.FC<LineChartProps> = ({ data }) => {
             cx={p.x}
             cy={p.y + 4}
             r={4}
-            fill="#6B9BD4"
+            fill={lineColor}
             opacity={p.value === 0 ? 0.4 : 1}
           />
         ))}
@@ -270,7 +270,7 @@ const LineChart: React.FC<LineChartProps> = ({ data }) => {
             p.value > 0 && (
               <SvgText
                 key={`val-${idx}`}
-                fill="#6B9BD4"
+                fill={lineColor}
                 fontSize="10"
                 fontWeight="bold"
                 x={
@@ -296,10 +296,10 @@ const LineChart: React.FC<LineChartProps> = ({ data }) => {
             key={`label-${idx}`}
             className="text-[#9CA3AF] text-xs"
             style={{
-              fontSize: 10,
+              fontSize: 9,
               position: "absolute",
-              left: p.x - 12,
-              width: 24,
+              left: p.x - 15,
+              width: 30,
               textAlign: "center",
             }}
           >
@@ -1170,16 +1170,23 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
 
         {/* Earnings this week */}
         <View className="bg-white/5 rounded-md p-4 mb-6">
-          <Text className="text-[#6B9BD4] text-sm font-bold mb-2">Earnings this week</Text>
+          <Text className="text-[#6B9BD4] text-sm font-bold mb-2">Daily Earnings</Text>
           <Text className="text-[#9CA3AF] text-xs mb-3">Last 7 days</Text>
           <LineChart data={last7DaysTipsByDay} />
         </View>
 
         {/* Recent Weeks Tips */}
         <View className="bg-white/5 rounded-md p-4 mb-6">
-          <Text className="text-[#6B9BD4] text-sm font-bold mb-2">Recent Weeks Tips</Text>
-          <Text className="text-[#9CA3AF] text-xs mb-3">Total tips for last 7 weeks</Text>
-          <TotalBarChart data={recentWeeksTips} labelKey="week" />
+          <Text className="text-[#6B9BD4] text-sm font-bold mb-2">Weekly Earnings</Text>
+          <Text className="text-[#9CA3AF] text-xs mb-3">Last 7 weeks</Text>
+          <LineChart
+            data={recentWeeksTips.map((w) => ({
+              day: w.week,
+              total: w.total,
+              count: w.count,
+            }))}
+            lineColor="#3B82F6"
+          />
         </View>
 
         {/* All-Time Stats */}
@@ -1298,45 +1305,77 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
           </Pressable>
         )}
 
-        {/* Top Repeat Customers */}
-        {topRepeatCustomers.length > 0 && (
+        {/* Top Repeat Customers (Pro Only) */}
+        {isPro ? (
           <View className="bg-white/5 rounded-md p-4 mb-6">
             <Text className="text-[#6B9BD4] text-sm font-bold mb-2">Top Repeat Customers</Text>
             <Text className="text-[#9CA3AF] text-xs mb-3">Top units by visit count (≥2 visits)</Text>
-            <View className="overflow-hidden">
-              {topRepeatCustomers.map((entry, index) => (
-                <View
-                  key={`${entry.addrCore}|${entry.unitKey}`}
-                  className="flex-row items-center justify-between p-3 border-b border-[#6B9BD4]/10"
-                  style={{ borderBottomWidth: index < topRepeatCustomers.length - 1 ? 1 : 0 }}
-                >
-                  <View className="flex-1">
-                    <View className="flex-row items-center mb-1">
-                      <Text className="text-base font-semibold mr-2" style={{ 
-                        color: index === 0 ? "#FFD700" : index === 1 ? "#C0C0C0" : index === 2 ? "#CD7F32" : "#9CA3AF" 
-                      }}>
-                        {index + 1}
-                      </Text>
-                      <Text className="text-white text-base font-medium flex-1" numberOfLines={1}>
-                        {getFilteredUnitDisplayName(entry)}
+
+            {topRepeatCustomers.length === 0 ? (
+              <Text className="text-[#9CA3AF] text-xs italic">No top repeat customers yet.</Text>
+            ) : (
+              <View className="overflow-hidden">
+                {topRepeatCustomers.map((entry, index) => (
+                  <View
+                    key={`${entry.addrCore}|${entry.unitKey}`}
+                    className="flex-row items-center justify-between p-3 border-b border-[#6B9BD4]/10"
+                    style={{ borderBottomWidth: index < topRepeatCustomers.length - 1 ? 1 : 0 }}
+                  >
+                    <View className="flex-1">
+                      <View className="flex-row items-center mb-1">
+                        <Text
+                          className="text-base font-semibold mr-2"
+                          style={{
+                            color: index === 0
+                              ? "#FFD700"
+                              : index === 1
+                              ? "#C0C0C0"
+                              : index === 2
+                              ? "#CD7F32"
+                              : "#9CA3AF",
+                          }}
+                        >
+                          {index + 1}
+                        </Text>
+                        <Text
+                          className="text-white text-base font-medium flex-1"
+                          numberOfLines={1}
+                        >
+                          {getFilteredUnitDisplayName(entry)}
+                        </Text>
+                      </View>
+
+                      {(() => {
+                        const customerName = getCustomerNameForEntry(entry);
+                        return customerName ? (
+                          <Text className="text-[#9CA3AF] text-xs mb-1" numberOfLines={1}>
+                            {customerName}
+                          </Text>
+                        ) : null;
+                      })()}
+
+                      <Text className="text-[#9CA3AF] text-xs">
+                        Unit Avg {formatMoney(entry.avgTip)} • {entry.visits} visits
                       </Text>
                     </View>
-                    {(() => {
-                      const customerName = getCustomerNameForEntry(entry);
-                      return customerName ? (
-                        <Text className="text-[#9CA3AF] text-xs mb-1" numberOfLines={1}>
-                          {customerName}
-                        </Text>
-                      ) : null;
-                    })()}
-                    <Text className="text-[#9CA3AF] text-xs">
-                      Unit Avg {formatMoney(entry.avgTip)} • {entry.visits} visits
-                    </Text>
                   </View>
-                </View>
-              ))}
-            </View>
+                ))}
+              </View>
+            )}
           </View>
+        ) : (
+          <Pressable
+            onPress={() => setShowPaywall(true)}
+            className="bg-white/5 rounded-md p-4 mb-6 active:opacity-70"
+          >
+            <View className="flex-row items-center justify-between">
+              <View className="flex-1">
+                <Text className="text-[#6B9BD4] text-sm font-bold mb-1">Top Repeat Customers</Text>
+                <Text className="text-[#9CA3AF] text-xs">ROUT Pro Required</Text>
+              </View>
+              <Ionicons name="lock-closed" size={20} color="#6B9BD4" />
+            </View>
+          </Pressable>
         )}
 
         {/* Average Tip by Day */}

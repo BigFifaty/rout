@@ -18,6 +18,21 @@ const RootStack = createNativeStackNavigator();
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 
+// History stack with slower transition
+function HistoryStack() {
+  return (
+    <Stack.Navigator
+      screenOptions={{
+        headerShown: false,
+        animation: "slide_from_right",
+        animationDuration: 450, // 50% slower than default (~300ms → 450ms)
+      }}
+    >
+      <Stack.Screen name="HistoryMain" component={HistoryScreen} />
+    </Stack.Navigator>
+  );
+}
+
 // Home icon component with fade animation
 function AnimatedHomeIcon({ size, focused }: { size: number; focused: boolean }) {
   const opacityAnim = useRef(new Animated.Value(focused ? 1 : 0)).current;
@@ -173,7 +188,7 @@ function TabNavigator() {
     >
       <Tab.Screen
         name="HistoryTab"
-        component={HistoryScreen}
+        component={HistoryStack}
         options={{ tabBarLabel: "Orders" }}
       />
       <Tab.Screen
@@ -211,6 +226,7 @@ export function RootNavigator() {
           headerShown: false,
           presentation: "card",
           animation: "slide_from_right",
+          animationDuration: 450, // 50% slower slide-in for RouteDetails
         }}
       />
     </RootStack.Navigator>

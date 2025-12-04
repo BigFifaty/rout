@@ -120,8 +120,15 @@ export default function RouteDetailsScreen() {
   // Long-press state
   const [isLongPressing, setIsLongPressing] = useState(false);
   const [isLaunching, setIsLaunching] = useState(false); // Guard against double triggers
+  // Prevent unmount while opening Apple Maps to avoid white flash
+  const [freezeUnmount, setFreezeUnmount] = useState(false);
   const hasStartedRoute = useRef(false); // Track if user actually started the route
   const longPressProgress = useRef(new Animated.Value(0)).current;
+  // Fade overlay opacity (0 → 1 as user holds)
+  const fadeOverlayOpacity = longPressProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, 1],
+  });
   const longPressTimer = useRef<NodeJS.Timeout | null>(null);
   const LONG_PRESS_DURATION = 800; // 800ms
   const iconScale = useRef(new Animated.Value(1)).current; // For scale down animation on hold
@@ -312,22 +319,33 @@ export default function RouteDetailsScreen() {
   // Clear route when navigating back without starting (unmount cleanup)
   useEffect(() => {
     return () => {
-      // Only clear if user didn't start the route
-      if (!hasStartedRoute.current) {
+      // Only clear if user didn't start the route and not frozen
+      if (!hasStartedRoute.current && !freezeUnmount) {
         clearCurrentRoute();
       }
     };
   }, []);
 
   // If no route, navigate back to Home (Build Your Route screen)
+  // But don't navigate back if user has started the route (it will be cleared after navigation)
+  // Add a delay to prevent race conditions where route might not be immediately available during navigation
   useEffect(() => {
-    if (!currentRoute) {
-      navigation.goBack();
+    if (!currentRoute && !hasStartedRoute.current && !freezeUnmount) {
+      const timeoutId = setTimeout(() => {
+        // Double-check route is still null before navigating back
+        const routeState = useDeliveryStore.getState().currentRoute;
+        if (!routeState && !hasStartedRoute.current && !freezeUnmount) {
+          navigation.goBack();
+        }
+      }, 500); // Increased delay to allow navigation to complete
+      return () => clearTimeout(timeoutId);
     }
-  }, [currentRoute, navigation]);
+  }, [currentRoute, navigation, freezeUnmount]);
   
   if (!currentRoute) {
-    return null; // Return null while navigating back
+    return (
+        <SafeAreaView style={{ flex: 1, backgroundColor: "#0F1112" }} />
+    );
   }
 
   const handleStartNavigation = async () => {
@@ -378,8 +396,14 @@ export default function RouteDetailsScreen() {
       longPressTimer.current = null;
     }
 
-    // Reset animations
-    longPressProgress.setValue(0);
+    // Reverse the circle wipe progress
+    Animated.timing(longPressProgress, {
+      toValue: 0,
+      duration: 600,
+      easing: undefined,
+      useNativeDriver: true,
+    }).start();
+
     setIsLongPressing(false);
 
     // Scale icon back to original size
@@ -396,6 +420,7 @@ export default function RouteDetailsScreen() {
     if (isLaunching) return;
     setIsLaunching(true);
     hasStartedRoute.current = true; // Mark that user started the route
+    setFreezeUnmount(true); // Prevent unmount during Maps transition
 
     // Track first order of shift for pace-to-goal notifications
     await onFirstOrderOfShift();
@@ -440,25 +465,25 @@ export default function RouteDetailsScreen() {
       // Continue anyway - navigation will still work
     }
 
+    // Navigate to Orders tab (HistoryTab) immediately before opening Apple Maps
+    // This prevents white screen flash when Apple Maps opens
+    (navigation as any).navigate("Tabs", {
+      screen: "HistoryTab",
+    });
+
+    // Small delay to ensure navigation completes before opening Apple Maps
+    // This prevents any white flash
+    await new Promise(resolve => setTimeout(resolve, 50));
+
     // Open Apple Maps directly (no slide animation)
+    // Do this after navigation to prevent white screen flash
     await startNavigation(currentRoute!.addresses);
+    clearCurrentRoute(); // Clear route AFTER Maps has opened to prevent white flash
 
     // Proximity tracking continues running in background even when app is backgrounded
     // It will automatically advance to the next stop when current stop is marked complete
 
-    // Add 2s delay before navigating back to prevent jarring flash
-    setTimeout(() => {
-      // Clear the UI state to hide ActiveRouteCard on Home/Route tab
-      clearCurrentRoute();
-
-      // Navigate to Orders tab (HistoryTab) - use root-to-tabs navigation pattern
-      // Since RouteDetailsScreen is at root level, navigate to Tabs screen first
-      (navigation as any).navigate("Tabs", {
-        screen: "HistoryTab",
-      });
-
-      setIsLaunching(false);
-    }, 2000);
+    setIsLaunching(false);
   };
 
   const handleCompleteRoute = () => {
@@ -988,7 +1013,7 @@ export default function RouteDetailsScreen() {
     <SafeAreaView 
       className="flex-1 bg-[#0F1112]" 
       edges={["top"]}
-      style={Platform.OS === "android" ? { flex: 1, width: "100%" } : undefined}
+      style={Platform.OS === "android" ? { flex: 1, width: "100%", backgroundColor: "#0F1112" } : { backgroundColor: "#0F1112" }}
     >
     <KeyboardAvoidingView
       behavior={Platform.OS === "ios" ? "padding" : "height"}
@@ -1352,6 +1377,21 @@ export default function RouteDetailsScreen() {
               </View>
             </View>
           )}
+
+          {/* Fade-to-dark overlay during long-press */}
+          <Animated.View
+            pointerEvents="none"
+            style={{
+              position: "absolute",
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              backgroundColor: "#0F1112",
+              opacity: fadeOverlayOpacity,
+              zIndex: 20,
+            }}
+          />
         </View>
       </TouchableWithoutFeedback>
       </Animated.View>
