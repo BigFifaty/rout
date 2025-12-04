@@ -5,6 +5,7 @@ import { BlurView } from "expo-blur";
 import * as Location from "expo-location";
 import { getStoreAddress } from "../state/settings-store";
 import { geocodeAddress } from "../utils/geocoding-service";
+import { useNavigation } from "@react-navigation/native";
 
 interface StoreData {
   distance: number | null; // in miles
@@ -14,6 +15,8 @@ interface StoreData {
 }
 
 export default function ReturnToStoreWidget() {
+  const navigation = useNavigation();
+
   const [storeData, setStoreData] = useState<StoreData>({
     distance: null,
     duration: null,
@@ -21,6 +24,9 @@ export default function ReturnToStoreWidget() {
     error: null,
   });
   const [hasLocationPermission, setHasLocationPermission] = useState<boolean | null>(null);
+
+  const storeAddress = getStoreAddress();
+  const hasStore = !!storeAddress && storeAddress.trim().length > 0;
 
   // Check location permission and calculate distance/ETA
   const updateStoreData = async () => {
@@ -40,7 +46,6 @@ export default function ReturnToStoreWidget() {
       }
 
       // Get store address from settings and geocode it
-      const storeAddress = getStoreAddress();
       const storeCoords = await geocodeAddress(storeAddress);
       
       if (!storeCoords) {
@@ -130,9 +135,15 @@ export default function ReturnToStoreWidget() {
     return () => clearInterval(interval);
   }, []);
 
+  // Recalculate immediately when store address changes
+  useEffect(() => {
+    if (hasStore) {
+      updateStoreData();
+    }
+  }, [storeAddress]);
+
   // Handle navigation button press
   const handleNavigate = async () => {
-    const storeAddress = getStoreAddress();
     const appleMapsUrl = `maps://?daddr=${encodeURIComponent(storeAddress)}&dirflg=d`;
     const googleMapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(storeAddress)}&travelmode=driving`;
 
@@ -171,6 +182,10 @@ export default function ReturnToStoreWidget() {
     }
   };
 
+  // If no store is set, render nothing (must be AFTER hooks to avoid breaking hook order)
+  if (!hasStore) {
+    return null;
+  }
   return (
     <View
       style={{
@@ -181,7 +196,10 @@ export default function ReturnToStoreWidget() {
     >
       {/* Return Chip - Actionable */}
       <Pressable
-        onPress={handleNavigate}
+        onPress={() => {
+          if (!storeAddress || storeAddress.trim().length === 0) return;
+          handleNavigate();
+        }}
         className="active:opacity-70"
       >
         {Platform.OS === "ios" ? (
@@ -222,7 +240,7 @@ export default function ReturnToStoreWidget() {
       </Pressable>
 
       {/* Permission Message */}
-      {hasLocationPermission === false ? (
+      {hasLocationPermission !== true ? (
         <Pressable onPress={handleGrantPermission} className="active:opacity-70">
           <Text style={{ color: "#9CA3AF", fontSize: 10, fontWeight: "600" }}>Grant Location</Text>
         </Pressable>

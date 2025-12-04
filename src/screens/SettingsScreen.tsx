@@ -547,6 +547,38 @@ export default function SettingsScreen() {
 
       {/* Settings List */}
       <ScrollView className="flex-1 px-6 pt-5" showsVerticalScrollIndicator={false}>
+        {/* ROUT Pro Section (moved to top for free users) */}
+        {!isProUser && (
+          <View className="mb-6">
+            <Text className="text-[#9CA3AF] font-bold mb-3 uppercase tracking-wide" style={{ fontSize: 15 }}>
+              ROUT Pro
+            </Text>
+
+            <Pressable
+              onPress={async () => {
+                await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                setShowPaywall(true);
+              }}
+              className="bg-white/5 rounded-md p-4 mb-3 active:opacity-70"
+            >
+              <View className="flex-row items-center">
+                <View className="bg-[#6B9BD4]/20 w-10 h-10 rounded-full items-center justify-center mr-3">
+                  <Ionicons name="star" size={20} color="#6B9BD4" />
+                </View>
+                <View className="flex-1">
+                  <View className="flex-row items-center mb-1">
+                    <Text className="text-white text-base font-bold">
+                      ROUT Pro
+                    </Text>
+                  </View>
+                  <Text className="text-[#9CA3AF] text-sm leading-relaxed">
+                    Unlimited routes + all features
+                  </Text>
+                </View>
+              </View>
+            </Pressable>
+          </View>
+        )}
         {/* General Section */}
         <View className="mb-6">
           <Text className="text-[#9CA3AF] font-bold mb-3 uppercase tracking-wide" style={{ fontSize: 15 }}>
@@ -718,40 +750,42 @@ export default function SettingsScreen() {
         </View>
 
         {/* ROUT Pro Section */}
-        <View className="mb-6">
-          <Text className="text-[#9CA3AF] font-bold mb-3 uppercase tracking-wide" style={{ fontSize: 15 }}>
-            ROUT Pro
-          </Text>
+        {isProUser && (
+          <View className="mb-6">
+            <Text className="text-[#9CA3AF] font-bold mb-3 uppercase tracking-wide" style={{ fontSize: 15 }}>
+              ROUT Pro
+            </Text>
 
-          <Pressable
-            onPress={async () => {
-              await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              setShowPaywall(true);
-            }}
-            className="bg-white/5 rounded-md p-4 mb-3 active:opacity-70"
-          >
-            <View className="flex-row items-center">
-              <View className="bg-[#6B9BD4]/20 w-10 h-10 rounded-full items-center justify-center mr-3">
-                <Ionicons name="star" size={20} color="#6B9BD4" />
-              </View>
-              <View className="flex-1">
-                <View className="flex-row items-center mb-1">
-                  <Text className="text-white text-base font-bold">
-                    ROUT Pro
-                  </Text>
-                  {isProUser && (
-                    <View className="ml-2 bg-[#6B9BD4] px-2 py-0.5 rounded-full">
-                      <Text className="text-[#0F1112] text-xs font-bold">ACTIVE</Text>
-                    </View>
-                  )}
+            <Pressable
+              onPress={async () => {
+                await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                setShowPaywall(true);
+              }}
+              className="bg-white/5 rounded-md p-4 mb-3 active:opacity-70"
+            >
+              <View className="flex-row items-center">
+                <View className="bg-[#6B9BD4]/20 w-10 h-10 rounded-full items-center justify-center mr-3">
+                  <Ionicons name="star" size={20} color="#6B9BD4" />
                 </View>
-                <Text className="text-[#9CA3AF] text-sm leading-relaxed">
-                  Unlimited routes + all features
-                </Text>
+                <View className="flex-1">
+                  <View className="flex-row items-center mb-1">
+                    <Text className="text-white text-base font-bold">
+                      ROUT Pro
+                    </Text>
+                    {isProUser && (
+                      <View className="ml-2 bg-[#6B9BD4] px-2 py-0.5 rounded-full">
+                        <Text className="text-[#0F1112] text-xs font-bold">ACTIVE</Text>
+                      </View>
+                    )}
+                  </View>
+                  <Text className="text-[#9CA3AF] text-sm leading-relaxed">
+                    Unlimited routes + all features
+                  </Text>
+                </View>
               </View>
-            </View>
-          </Pressable>
-        </View>
+            </Pressable>
+          </View>
+        )}
 
         {/* Mileage Export Section */}
         <View className="mb-6">

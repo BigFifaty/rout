@@ -971,7 +971,7 @@ export default function VaultScreen() {
                   borderRadius: 16,
                   padding: 16,
                   borderWidth: 1,
-                  borderColor: "#6B9BD4",
+                  borderColor: "#6B7280",
                   borderStyle: "dashed",
                   justifyContent: "center",
                   alignItems: "center",
@@ -982,7 +982,10 @@ export default function VaultScreen() {
                   elevation: 8,
                 }}
               >
-                <Ionicons name="lock-closed" size={32} color="#6B9BD4" />
+                <Image
+                  source={require("../../assets/rout-logo-blue-png.png")}
+                  style={{ width: 46, height: 46, resizeMode: "contain" }}
+                />
                 <Text className="text-white text-lg font-bold mt-3 mb-2 text-center">
                   Upgrade to Pro
                 </Text>

@@ -880,7 +880,11 @@ export default function HomeScreen() {
       }
       
       const { status: finalStatus } = await Notifications.requestPermissionsAsync();
-      return finalStatus === "granted";
+      if (finalStatus === "granted") {
+        setNotifications(true);
+        return true;
+      }
+      return false;
     } catch (error) {
       console.error("[HomeScreen] Error checking/requesting notification permissions:", error);
       return false;
@@ -942,10 +946,16 @@ export default function HomeScreen() {
           return;
         }
 
+        setProximityAlerts(true);
+        setBackgroundGeofencing(true);
+
         if (!result.hasAlways) {
           // User granted foreground but not Always - show upgrade prompt
           setShowAlwaysLocationPrompt(true);
         }
+
+        setProximityAlerts(true);
+        setBackgroundGeofencing(true);
 
         // Reload permission status
         const updatedPermissions = await checkAllPermissions();
@@ -954,6 +964,8 @@ export default function HomeScreen() {
       } else if (!currentPermissions.location.hasAlways) {
         // Has foreground but not Always - show upgrade prompt
         setShowAlwaysLocationPrompt(true);
+        setProximityAlerts(true);
+        setBackgroundGeofencing(true);
       }
     }
 
