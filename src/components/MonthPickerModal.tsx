@@ -14,7 +14,6 @@ import { BlurView } from "expo-blur";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useDeliveryStore } from "../state/delivery-store";
-import { useSettingsStore } from "../state/settings-store";
 import { canExportMonth } from "../utils/pro-gating";
 import ProPaywallModal from "./ProPaywallModal";
 
@@ -41,7 +40,6 @@ export default function MonthPickerModal({
   const [availableMonths, setAvailableMonths] = useState<MonthOption[]>([]);
   const [showCustomPicker, setShowCustomPicker] = useState(false);
   const [showPaywall, setShowPaywall] = useState(false);
-  const { isProUser, forceProDevMode } = useSettingsStore();
   
   // Animation values
   const backdropOpacity = useRef(new Animated.Value(0)).current;

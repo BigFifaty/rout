@@ -20,6 +20,7 @@ import "./src/utils/consoleBridge"; // Initialize console bridge immediately
 import { getSharedImagesFromIntent, clearShareIntent } from "./src/modules/ShareIntentModule";
 import { setPendingSharedImages } from "./src/utils/share-handler";
 import { initializeIOSShareHandler } from "./src/modules/IOSShareHandler";
+import { initRevenueCat } from "./src/lib/revenuecat";
 
 LogBox.ignoreLogs(["Text strings must be rendered within a <Text>"]);
 
@@ -81,6 +82,11 @@ export default function App() {
       }
     };
     checkFirstLaunch();
+  }, []);
+
+  // Initialize RevenueCat once at startup
+  useEffect(() => {
+    initRevenueCat();
   }, []);
 
   // Any async startup work (fonts, assets, permissions) should go here

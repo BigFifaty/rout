@@ -7,6 +7,7 @@ import { useVaultStore } from "../state/vault-store";
 import { useDeliveryStore } from "../state/delivery-store";
 import { useMileageStore } from "../state/mileage-store";
 import { useSettingsStore } from "../state/settings-store";
+import { useProAccess } from "../utils/pro-gating";
 import { getTodayMiles, getWeeklyMiles, getStartOfDay } from "../utils/stats-analytics";
 import { useNavigation } from "@react-navigation/native";
 import * as Haptics from "expo-haptics";
@@ -551,10 +552,10 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
   const backdropOpacity = React.useRef(new Animated.Value(0)).current;
   const { entries: vaultEntries } = useVaultStore();
   const { routeHistory } = useDeliveryStore();
-  const { trackMileage, isProUser, forceProDevMode } = useSettingsStore();
+  const { trackMileage } = useSettingsStore();
   const mileageDailyTotals = useMileageStore((state) => state.dailyTotals);
   const [showPaywall, setShowPaywall] = React.useState(false);
-  const isPro = isProUser || forceProDevMode;
+  const isPro = useProAccess();
   const mileageWeeklyTotals = useMileageStore((state) => state.weeklyTotals);
   const {
     getTodayStats,

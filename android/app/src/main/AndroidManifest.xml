@@ -35,6 +35,7 @@
         <category android:name="android.intent.category.DEFAULT"/>
         <category android:name="android.intent.category.BROWSABLE"/>
         <data android:scheme="rout"/>
+        <data android:scheme="purchases-debug"/>
         <data android:scheme="exp+rout-smart-delivery-log"/>
       </intent-filter>
       <intent-filter data-generated="true">

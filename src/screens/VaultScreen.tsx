@@ -26,9 +26,8 @@ import * as Clipboard from "expo-clipboard";
 import { Swipeable, GestureHandlerRootView } from "react-native-gesture-handler";
 import * as Haptics from "expo-haptics";
 import { useNavigation, useRoute, useFocusEffect } from "@react-navigation/native";
-import { canAddVaultEntry } from "../utils/pro-gating";
+import { canAddVaultEntry, useProAccess } from "../utils/pro-gating";
 import ProPaywallModal from "../components/ProPaywallModal";
-import { useSettingsStore } from "../state/settings-store";
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 
@@ -40,8 +39,7 @@ export default function VaultScreen() {
   const { entries, addEntry, updateEntry, deleteEntry, searchEntries, filterEntries } =
     useVaultStore();
   const { getTipStats } = useTipHistoryStore();
-  const { isProUser, forceProDevMode } = useSettingsStore();
-  const isPro = isProUser || forceProDevMode;
+  const isPro = useProAccess();
   const [searchQuery, setSearchQuery] = useState("");
   const [activeFilter, setActiveFilter] = useState<VaultFilter>("all");
   const [showAddModal, setShowAddModal] = useState(false);
@@ -89,7 +87,7 @@ export default function VaultScreen() {
       if (params?.openStats) {
         setShowStatsModal(true);
         // Clear the param so it doesn't open again on next focus
-        navigation.setParams({ openStats: undefined });
+        navigation.setParams({ openStats: undefined } as any);
       }
     }, [route.params, navigation])
   );

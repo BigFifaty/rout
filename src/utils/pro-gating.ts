@@ -1,4 +1,17 @@
+import { useMemo } from "react";
 import { useSettingsStore } from "../state/settings-store";
+
+export const hasProAccess = (): boolean => {
+  const { isProUser, forceProDevMode } = useSettingsStore.getState();
+  return !!(isProUser || forceProDevMode);
+};
+
+export const useProAccess = (): boolean => {
+  const isPro = useSettingsStore((state) => state.isProUser);
+  const forcePro = useSettingsStore((state) => state.forceProDevMode);
+
+  return useMemo(() => Boolean(isPro || forcePro), [isPro, forcePro]);
+};
 
 /**
  * Check if user can create a route (OCR scan or manual)

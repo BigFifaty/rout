@@ -1,4 +1,4 @@
-import React, { useRef, useEffect } from "react";
+import React, { useRef, useEffect, useState, useCallback } from "react";
 import {
   Modal,
   View,
@@ -10,12 +10,19 @@ import {
   Animated,
   Dimensions,
   Alert,
+  ActivityIndicator,
+  Linking,
 } from "react-native";
 import { BlurView } from "expo-blur";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { useSettingsStore } from "../state/settings-store";
 import * as Haptics from "expo-haptics";
+import {
+  getOfferings,
+  hasActiveProEntitlement,
+  purchaseMonthly,
+  restorePurchases,
+} from "../lib/revenuecat";
 
 const { height: SCREEN_HEIGHT } = Dimensions.get("window");
 
@@ -29,8 +36,32 @@ export default function ProPaywallModal({
   onClose,
 }: ProPaywallModalProps) {
   const insets = useSafeAreaInsets();
-  const { setProUser } = useSettingsStore();
+  const [isPurchasing, setIsPurchasing] = useState(false);
+  const [isRestoring, setIsRestoring] = useState(false);
+  const [isLoadingOfferings, setIsLoadingOfferings] = useState(false);
+  const [offeringsAvailable, setOfferingsAvailable] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   
+  const loadOfferings = useCallback(async () => {
+    setIsLoadingOfferings(true);
+    try {
+      const offerings = await getOfferings();
+      setOfferingsAvailable(Boolean(offerings));
+    } catch (error) {
+      console.error("[Paywall] Failed to load offerings:", error);
+      setOfferingsAvailable(false);
+    } finally {
+      setIsLoadingOfferings(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (visible) {
+      setErrorMessage(null);
+      loadOfferings();
+    }
+  }, [visible, loadOfferings]);
+
   // Animation values
   const backdropOpacity = useRef(new Animated.Value(0)).current;
   const sheetTranslateY = useRef(new Animated.Value(SCREEN_HEIGHT)).current;
@@ -79,17 +110,84 @@ export default function ProPaywallModal({
 
   const handleUpgrade = async () => {
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    // TODO: Implement actual purchase flow
-    // For now, just enable Pro mode
-    setProUser(true);
-    await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    onClose();
+
+    if (isPurchasing || isRestoring) {
+      return;
+    }
+
+    if (!offeringsAvailable && !isLoadingOfferings) {
+      Alert.alert(
+        "Unavailable",
+        "We couldn't load purchase options. Please try again shortly."
+      );
+      return;
+    }
+
+    setIsPurchasing(true);
+    setErrorMessage(null);
+
+    try {
+      const customerInfo = await purchaseMonthly();
+
+      if (!customerInfo) {
+        return; // user cancelled or offering missing
+      }
+
+      if (hasActiveProEntitlement(customerInfo)) {
+        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        Alert.alert("Welcome to ROUT Pro", "You're all set!", [
+          { text: "Awesome", onPress: onClose },
+        ]);
+      } else {
+        Alert.alert(
+          "Purchase Complete",
+          "We processed your purchase but couldn't verify ROUT Pro yet. Please try again or contact support."
+        );
+      }
+    } catch (error: any) {
+      const message =
+        error?.message ||
+        "We couldn't complete the purchase. Please double-check your App Store account and try again.";
+      setErrorMessage(message);
+      Alert.alert("Purchase Failed", message);
+    } finally {
+      setIsPurchasing(false);
+    }
   };
 
   const handleRestore = async () => {
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    // TODO: Implement restore purchases flow
-    Alert.alert("Restore Purchases", "Restore functionality coming soon.");
+
+    if (isPurchasing || isRestoring) {
+      return;
+    }
+
+    setIsRestoring(true);
+    setErrorMessage(null);
+
+    try {
+      const customerInfo = await restorePurchases();
+
+      if (customerInfo && hasActiveProEntitlement(customerInfo)) {
+        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        Alert.alert("Purchases Restored", "Your Pro access is active!", [
+          { text: "Great", onPress: onClose },
+        ]);
+      } else {
+        Alert.alert(
+          "No Purchases Found",
+          "We couldn't find an active subscription for this App Store account."
+        );
+      }
+    } catch (error: any) {
+      const message =
+        error?.message ||
+        "We couldn't restore purchases right now. Please try again later.";
+      setErrorMessage(message);
+      Alert.alert("Restore Failed", message);
+    } finally {
+      setIsRestoring(false);
+    }
   };
 
   const proFeatures = [
@@ -191,20 +289,92 @@ export default function ProPaywallModal({
               ))}
             </View>
 
+            {/* Offerings status */}
+            {isLoadingOfferings && (
+              <View style={styles.offeringsLoading}>
+                <ActivityIndicator size="small" color="#9CA3AF" />
+                <Text style={styles.offeringsLoadingText}>Loading purchase options…</Text>
+              </View>
+            )}
+
+            {errorMessage && (
+              <Text style={styles.errorText}>{errorMessage}</Text>
+            )}
+
+            {!offeringsAvailable && !isLoadingOfferings && (
+              <View style={styles.unavailableContainer}>
+                <Text style={styles.unavailableText}>
+                  In-app purchases are currently unavailable. Please check your internet connection
+                  or try again in a moment.
+                </Text>
+                <Pressable onPress={loadOfferings} style={styles.retryButton}>
+                  <Text style={styles.retryButtonText}>Try Again</Text>
+                </Pressable>
+              </View>
+            )}
+
             {/* Action Buttons */}
             <View style={styles.actionsContainer}>
               <Pressable
                 onPress={handleUpgrade}
-                style={styles.upgradeButton}
+                disabled={
+                  isPurchasing ||
+                  isRestoring ||
+                  (!offeringsAvailable && !isLoadingOfferings)
+                }
+                style={[
+                  styles.upgradeButton,
+                  (isPurchasing ||
+                    isRestoring ||
+                    (!offeringsAvailable && !isLoadingOfferings)) &&
+                    styles.disabledButton,
+                ]}
               >
-                <Text style={styles.upgradeButtonText}>Upgrade to Pro</Text>
+                {isPurchasing ? (
+                  <ActivityIndicator size="small" color="#0F1112" />
+                ) : (
+                  <Text style={styles.upgradeButtonText}>Upgrade to Pro</Text>
+                )}
               </Pressable>
 
               <Pressable
                 onPress={handleRestore}
-                style={styles.restoreButton}
+                disabled={isPurchasing || isRestoring}
+                style={[
+                  styles.restoreButton,
+                  (isPurchasing || isRestoring) && styles.disabledButton,
+                ]}
               >
-                <Text style={styles.restoreButtonText}>Restore Purchases</Text>
+                {isRestoring ? (
+                  <ActivityIndicator size="small" color="#6B9BD4" />
+                ) : (
+                  <Text style={styles.restoreButtonText}>Restore Purchases</Text>
+                )}
+              </Pressable>
+            </View>
+
+            {/* Legal links */}
+            <View style={styles.linksContainer}>
+              <Pressable
+                onPress={() =>
+                  Linking.openURL(
+                    "https://sulky-carpenter-71c.notion.site/Rout-Privacy-Policy-2b993ec4136680958c89ddd0c62ae2f2"
+                  )
+                }
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Text style={styles.linkText}>Privacy Policy</Text>
+              </Pressable>
+              <Text style={styles.linkSeparator}>•</Text>
+              <Pressable
+                onPress={() =>
+                  Linking.openURL(
+                    "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/"
+                  )
+                }
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Text style={styles.linkText}>Terms of Use</Text>
               </Pressable>
             </View>
           </ScrollView>
@@ -381,6 +551,73 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "600",
     letterSpacing: -0.2,
+  },
+  offeringsLoading: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 16,
+    paddingHorizontal: 8,
+  },
+  offeringsLoadingText: {
+    color: "#9CA3AF",
+    fontSize: 13,
+    marginLeft: 8,
+  },
+  errorText: {
+    color: "#F87171",
+    textAlign: "center",
+    marginBottom: 12,
+    fontSize: 13,
+  },
+  unavailableContainer: {
+    backgroundColor: "rgba(248, 113, 113, 0.08)",
+    borderColor: "rgba(248, 113, 113, 0.3)",
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 14,
+  },
+  unavailableText: {
+    color: "#FCA5A5",
+    fontSize: 13,
+    lineHeight: 18,
+    textAlign: "center",
+  },
+  retryButton: {
+    marginTop: 10,
+    alignSelf: "center",
+    paddingVertical: 6,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "rgba(248, 113, 113, 0.6)",
+  },
+  retryButtonText: {
+    color: "#FCA5A5",
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  disabledButton: {
+    opacity: 0.6,
+  },
+  linksContainer: {
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    marginTop: 12,
+    marginBottom: 4,
+  },
+  linkText: {
+    color: "#9CA3AF",
+    fontSize: 12,
+    opacity: 0.7,
+  },
+  linkSeparator: {
+    color: "#9CA3AF",
+    fontSize: 12,
+    opacity: 0.5,
+    marginHorizontal: 8,
   },
 });
 
