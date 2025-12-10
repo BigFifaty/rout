@@ -1,4 +1,5 @@
 import { requestLocationPermissions } from "../utils/permissions-helper";
+import Constants from "expo-constants";
 import React, { useState, useRef, useEffect } from "react";
 import { View, Text, Pressable, ScrollView, Switch, Alert, ActivityIndicator, Animated, LayoutAnimation, UIManager, Platform, PanResponder, Dimensions, Linking, TextInput, useColorScheme, Image } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -547,6 +548,70 @@ export default function SettingsScreen() {
 
       {/* Settings List */}
       <ScrollView className="flex-1 px-6 pt-5" showsVerticalScrollIndicator={false}>
+        {(__DEV__ || debugEnabled || Constants.appOwnership === "expo") && (
+          <View className="bg-white/5 rounded-md p-4 mb-6 active:opacity-70">
+            <View className="flex-row items-center justify-between">
+              <View className="flex-1 mr-3">
+                <Text className="text-white text-base font-bold mb-1">
+                  Force Pro Mode (Dev)
+                </Text>
+                <Text className="text-[#9CA3AF] text-sm leading-relaxed">
+                  Quickly toggle Pro access for testing
+                </Text>
+              </View>
+              <Switch
+                value={isProUser}
+                onValueChange={(value) => {
+                  setProUser(value);
+                }}
+                trackColor={{ false: "#374151", true: "#6B9BD4" }}
+                thumbColor={isProUser ? "#FFFFFF" : "#9CA3AF"}
+                style={{ transform: [{ scale: 0.9 }] }}
+              />
+            </View>
+          </View>
+        )}
+        {/* ROUT Pro Section at Top (for non-Pro users) */}
+        {!isProUser && (
+          <View className="mb-6">
+            <Text className="text-[#9CA3AF] font-bold mb-3 uppercase tracking-wide" style={{ fontSize: 15 }}>
+              ROUT Pro
+            </Text>
+
+            <Pressable
+              onPress={async () => {
+                await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                setShowPaywall(true);
+              }}
+              className="bg-white/5 rounded-md p-4 mb-3 active:opacity-70"
+            >
+              <View className="flex-row items-center">
+                <View className="bg-[#6B9BD4]/20 w-10 h-10 rounded-full items-center justify-center mr-3">
+                  <Image
+                    source={require("../../assets/R-no-border-1080.png")}
+                    style={{ width: 20, height: 20 }}
+                    resizeMode="contain"
+                  />
+                </View>
+                <View className="flex-1">
+                  <View className="flex-row items-center mb-1">
+                    <Text className="text-white text-base font-bold">
+                      ROUT Pro
+                    </Text>
+                    {isProUser && (
+                      <View className="ml-2 bg-[#6B9BD4] px-2 py-0.5 rounded-full">
+                        <Text className="text-[#0F1112] text-xs font-bold">ACTIVE</Text>
+                      </View>
+                    )}
+                  </View>
+                  <Text className="text-[#9CA3AF] text-sm leading-relaxed">
+                    Unlimited routes + all features
+                  </Text>
+                </View>
+              </View>
+            </Pressable>
+          </View>
+        )}
         {/* General Section */}
         <View className="mb-6">
           <Text className="text-[#9CA3AF] font-bold mb-3 uppercase tracking-wide" style={{ fontSize: 15 }}>
@@ -717,41 +782,47 @@ export default function SettingsScreen() {
           </Pressable>
         </View>
 
-        {/* ROUT Pro Section */}
-        <View className="mb-6">
-          <Text className="text-[#9CA3AF] font-bold mb-3 uppercase tracking-wide" style={{ fontSize: 15 }}>
-            ROUT Pro
-          </Text>
+        {/* ROUT Pro Section (for Pro users only) */}
+        {isProUser && (
+          <View className="mb-6">
+            <Text className="text-[#9CA3AF] font-bold mb-3 uppercase tracking-wide" style={{ fontSize: 15 }}>
+              ROUT Pro
+            </Text>
 
-          <Pressable
-            onPress={async () => {
-              await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              setShowPaywall(true);
-            }}
-            className="bg-white/5 rounded-md p-4 mb-3 active:opacity-70"
-          >
-            <View className="flex-row items-center">
-              <View className="bg-[#6B9BD4]/20 w-10 h-10 rounded-full items-center justify-center mr-3">
-                <Ionicons name="star" size={20} color="#6B9BD4" />
-              </View>
-              <View className="flex-1">
-                <View className="flex-row items-center mb-1">
-                  <Text className="text-white text-base font-bold">
-                    ROUT Pro
-                  </Text>
-                  {isProUser && (
-                    <View className="ml-2 bg-[#6B9BD4] px-2 py-0.5 rounded-full">
-                      <Text className="text-[#0F1112] text-xs font-bold">ACTIVE</Text>
-                    </View>
-                  )}
+            <Pressable
+              onPress={async () => {
+                await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                setShowPaywall(true);
+              }}
+              className="bg-white/5 rounded-md p-4 mb-3 active:opacity-70"
+            >
+              <View className="flex-row items-center">
+                <View className="bg-[#6B9BD4]/20 w-10 h-10 rounded-full items-center justify-center mr-3">
+                  <Image
+                    source={require("../../assets/R-no-border-1080.png")}
+                    style={{ width: 20, height: 20 }}
+                    resizeMode="contain"
+                  />
                 </View>
-                <Text className="text-[#9CA3AF] text-sm leading-relaxed">
-                  Unlimited routes + all features
-                </Text>
+                <View className="flex-1">
+                  <View className="flex-row items-center mb-1">
+                    <Text className="text-white text-base font-bold">
+                      ROUT Pro
+                    </Text>
+                    {isProUser && (
+                      <View className="ml-2 bg-[#6B9BD4] px-2 py-0.5 rounded-full">
+                        <Text className="text-[#0F1112] text-xs font-bold">ACTIVE</Text>
+                      </View>
+                    )}
+                  </View>
+                  <Text className="text-[#9CA3AF] text-sm leading-relaxed">
+                    Unlimited routes + all features
+                  </Text>
+                </View>
               </View>
-            </View>
-          </Pressable>
-        </View>
+            </Pressable>
+          </View>
+        )}
 
         {/* Mileage Export Section */}
         <View className="mb-6">
@@ -800,7 +871,8 @@ export default function SettingsScreen() {
         </View>
 
         {/* Developer Tools Accordion - Collapsed by default, at bottom */}
-        {(__DEV__ || debugEnabled) && (
+        {/* Visible in dev, debug, and TestFlight (runtime check) */}
+        {(__DEV__ || debugEnabled || Constants.appOwnership === "expo") && (
           <View className="mb-6">
             <Pressable
               onPress={toggleDevTools}
@@ -959,85 +1031,86 @@ export default function SettingsScreen() {
                     </View>
                   </View>
                 </Pressable>
+
+                {/* Developer Options Section (moved here) */}
+                {__DEV__ && (
+                  <View className="mb-6">
+                    <Text className="text-[#9CA3AF] font-bold mb-3 uppercase tracking-wide" style={{ fontSize: 15 }}>
+                      Developer Options
+                    </Text>
+
+                    <View className="bg-white/5 rounded-md p-4 mb-3">
+                      <View className="flex-row items-center justify-between mb-4">
+                        <View className="flex-1">
+                          <Text className="text-white text-base font-bold mb-1">
+                            Force Pro Mode
+                          </Text>
+                          <Text className="text-[#9CA3AF] text-sm">
+                            Treat user as Pro (updates isProUser)
+                          </Text>
+                        </View>
+                        <Switch
+                          value={isProUser}
+                          onValueChange={(value) => {
+                            setProUser(value);
+                          }}
+                          trackColor={{ false: "#374151", true: "#6B9BD4" }}
+                          thumbColor={isProUser ? "#FFFFFF" : "#9CA3AF"}
+                        />
+                      </View>
+
+                      <View className="flex-row items-center justify-between mb-4">
+                        <View className="flex-1">
+                          <Text className="text-white text-base font-bold mb-1">
+                            Enable Pro Mode (Dev Only)
+                          </Text>
+                          <Text className="text-[#9CA3AF] text-sm">
+                            Override Pro restrictions for testing
+                          </Text>
+                        </View>
+                        <Switch
+                          value={forceProDevMode}
+                          onValueChange={(value) => {
+                            setForceProDevMode(value);
+                            setProUser(value); // Also set isProUser when dev mode is toggled
+                          }}
+                          trackColor={{ false: "#374151", true: "#6B9BD4" }}
+                          thumbColor={forceProDevMode ? "#FFFFFF" : "#9CA3AF"}
+                        />
+                      </View>
+
+                      <Pressable
+                        onPress={async () => {
+                          await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                          resetFreeDailyUsage();
+                          Alert.alert("Success", "Free usage counter reset.");
+                        }}
+                        className="bg-white/5 rounded-md p-3 mb-3 active:opacity-70"
+                      >
+                        <Text className="text-white text-base font-bold text-center">
+                          Reset Free Usage Counter
+                        </Text>
+                      </Pressable>
+
+                      <Pressable
+                        onPress={async () => {
+                          await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                          setShowPaywall(true);
+                        }}
+                        className="bg-white/5 rounded-md p-3 active:opacity-70"
+                      >
+                        <Text className="text-white text-base font-bold text-center">
+                          Show Paywall
+                        </Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                )}
               </>
             )}
           </View>
         )}
 
-        {/* Developer Options Section */}
-        {__DEV__ && (
-          <View className="mb-6">
-            <Text className="text-[#9CA3AF] font-bold mb-3 uppercase tracking-wide" style={{ fontSize: 15 }}>
-              Developer Options
-            </Text>
-
-            <View className="bg-white/5 rounded-md p-4 mb-3">
-              <View className="flex-row items-center justify-between mb-4">
-                <View className="flex-1">
-                  <Text className="text-white text-base font-bold mb-1">
-                    Force Pro Mode
-                  </Text>
-                  <Text className="text-[#9CA3AF] text-sm">
-                    Treat user as Pro (updates isProUser)
-                  </Text>
-                </View>
-                <Switch
-                  value={isProUser}
-                  onValueChange={(value) => {
-                    setProUser(value);
-                  }}
-                  trackColor={{ false: "#374151", true: "#6B9BD4" }}
-                  thumbColor={isProUser ? "#FFFFFF" : "#9CA3AF"}
-                />
-              </View>
-
-              <View className="flex-row items-center justify-between mb-4">
-                <View className="flex-1">
-                  <Text className="text-white text-base font-bold mb-1">
-                    Enable Pro Mode (Dev Only)
-                  </Text>
-                  <Text className="text-[#9CA3AF] text-sm">
-                    Override Pro restrictions for testing
-                  </Text>
-                </View>
-                <Switch
-                  value={forceProDevMode}
-                  onValueChange={(value) => {
-                    setForceProDevMode(value);
-                    setProUser(value); // Also set isProUser when dev mode is toggled
-                  }}
-                  trackColor={{ false: "#374151", true: "#6B9BD4" }}
-                  thumbColor={forceProDevMode ? "#FFFFFF" : "#9CA3AF"}
-                />
-              </View>
-
-              <Pressable
-                onPress={async () => {
-                  await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                  resetFreeDailyUsage();
-                  Alert.alert("Success", "Free usage counter reset.");
-                }}
-                className="bg-white/5 rounded-md p-3 mb-3 active:opacity-70"
-              >
-                <Text className="text-white text-base font-bold text-center">
-                  Reset Free Usage Counter
-                </Text>
-              </Pressable>
-
-              <Pressable
-                onPress={async () => {
-                  await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                  setShowPaywall(true);
-                }}
-                className="bg-white/5 rounded-md p-3 active:opacity-70"
-              >
-                <Text className="text-white text-base font-bold text-center">
-                  Show Paywall
-                </Text>
-              </Pressable>
-            </View>
-          </View>
-        )}
 
         {/* App Info */}
         <View className="items-center py-8">
@@ -1063,7 +1136,7 @@ export default function SettingsScreen() {
               }
             }}
           >
-            <Text className="text-[#9CA3AF]/60 text-xs">Version 2.2.0</Text>
+            <Text className="text-[#9CA3AF]/60 text-xs">Version 1.0.0</Text>
           </Pressable>
         </View>
 

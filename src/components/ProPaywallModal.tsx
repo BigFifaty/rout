@@ -1,4 +1,7 @@
-import React, { useRef, useEffect } from "react";
+import React, { useRef, useEffect, useState, useCallback } from "react";
+import { LinearGradient } from "expo-linear-gradient";
+const AnimatedLinearGradient = Animated.createAnimatedComponent(LinearGradient);
+import { Easing } from "react-native";
 import {
   Modal,
   View,
@@ -10,11 +13,13 @@ import {
   Animated,
   Dimensions,
   Alert,
+  ActivityIndicator,
+  Linking,
+  Image,
 } from "react-native";
 import { BlurView } from "expo-blur";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { useSettingsStore } from "../state/settings-store";
 import * as Haptics from "expo-haptics";
 
 const { height: SCREEN_HEIGHT } = Dimensions.get("window");
@@ -29,11 +34,42 @@ export default function ProPaywallModal({
   onClose,
 }: ProPaywallModalProps) {
   const insets = useSafeAreaInsets();
-  const { setProUser } = useSettingsStore();
+  const [isPurchasing, setIsPurchasing] = useState(false);
+  const [isRestoring, setIsRestoring] = useState(false);
+  const [isLoadingOfferings, setIsLoadingOfferings] = useState(false);
+  const [offeringsAvailable, setOfferingsAvailable] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   
+  const loadOfferings = useCallback(async () => {
+    setOfferingsAvailable(true);
+    setIsLoadingOfferings(false);
+  }, []);
+
+  useEffect(() => {
+    if (visible) {
+      setErrorMessage(null);
+      loadOfferings();
+    }
+  }, [visible, loadOfferings]);
+
   // Animation values
   const backdropOpacity = useRef(new Animated.Value(0)).current;
   const sheetTranslateY = useRef(new Animated.Value(SCREEN_HEIGHT)).current;
+  const gradientAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    Animated.loop(
+      Animated.timing(gradientAnim, {
+        toValue: 1,
+        duration: 6000,
+        easing: Easing.linear,
+        useNativeDriver: false,
+      })
+    ).start();
+  }, []);
+  
+
+  // Animate looping gradient for upgrade button
 
   // Animate backdrop and sheet
   useEffect(() => {
@@ -79,17 +115,12 @@ export default function ProPaywallModal({
 
   const handleUpgrade = async () => {
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    // TODO: Implement actual purchase flow
-    // For now, just enable Pro mode
-    setProUser(true);
-    await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    onClose();
+    Alert.alert("Pro Unavailable", "Purchases are disabled in this build.");
+    return;
   };
 
   const handleRestore = async () => {
-    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    // TODO: Implement restore purchases flow
-    Alert.alert("Restore Purchases", "Restore functionality coming soon.");
+    Alert.alert("Restore Disabled", "Purchases are not enabled.");
   };
 
   const proFeatures = [
@@ -159,45 +190,130 @@ export default function ProPaywallModal({
 
             {/* Icon & Title Section */}
             <View style={styles.headerContent}>
-              <View style={styles.iconContainer}>
-                <View style={styles.iconInner}>
-                  <Ionicons name="star" size={36} color="#6B9BD4" />
-                </View>
-              </View>
+              <Image
+                source={require("../../assets/R-no-border-1080.png")}
+                style={{ width: 64, height: 64, marginBottom: 20 }}
+                resizeMode="contain"
+              />
               <Text style={styles.title}>Unlock ROUT Pro</Text>
               <Text style={styles.subtitle}>
                 Get unlimited access to all features
               </Text>
+              <Text
+                style={{
+                  color: "#9CA3AF",
+                  fontSize: 15,
+                  textAlign: "center",
+                  marginTop: 12,
+                  marginBottom: 10,
+                  lineHeight: 20,
+                }}
+              >
+                Save time, earn more, and make every shift smoother. ROUT Pro unlocks the full power of routing, mileage, vault, and stats — built for real delivery drivers.
+              </Text>
             </View>
 
-            {/* Features List */}
-            <View style={styles.featuresContainer}>
-              {proFeatures.map((feature, index) => (
-                <View key={index}>
-                  <View style={styles.featureItem}>
-                    <View style={styles.featureIconContainer}>
-                      <Ionicons
-                        name="checkmark-circle"
-                        size={22}
-                        color="#6B9BD4"
-                      />
-                    </View>
-                    <Text style={styles.featureText}>{feature}</Text>
+            {/* Premium Feature Grid */}
+            <View
+              style={{
+                backgroundColor: "rgba(255,255,255,0.03)",
+                borderRadius: 16,
+                paddingVertical: 18,
+                paddingHorizontal: 14,
+                marginBottom: 32,
+                borderWidth: 1,
+                borderColor: "rgba(107,155,212,0.1)",
+              }}
+            >
+              <View
+                style={{
+                  flexDirection: "row",
+                  flexWrap: "wrap",
+                  justifyContent: "space-between",
+                }}
+              >
+                {[
+                  { label: "Unlimited routes", icon: "navigate-circle" },
+                  { label: "Vault locations", icon: "folder" },
+                  { label: "OCR scans", icon: "scan" },
+                  { label: "Screenshot imports", icon: "image" },
+                  { label: "Mileage exports", icon: "car" },
+                  { label: "Custom date ranges", icon: "calendar" },
+                  { label: "Routing upgrades (future)", icon: "git-branch" },
+                  { label: "Extended statistics", icon: "stats-chart" },
+                ].map((item, index) => (
+                  <View
+                    key={index}
+                    style={{
+                      width: "48%",
+                      flexDirection: "row",
+                      alignItems: "center",
+                      marginBottom: 16,
+                    }}
+                  >
+                    <Ionicons
+                      name={item.icon as any}
+                      size={20}
+                      color="#6B9BD4"
+                      style={{ marginRight: 10 }}
+                    />
+                    <Text
+                      style={{
+                        color: "#FFFFFF",
+                        fontSize: 15,
+                        fontWeight: "500",
+                        flexShrink: 1,
+                        letterSpacing: -0.2,
+                      }}
+                    >
+                      {item.label}
+                    </Text>
                   </View>
-                  {index < proFeatures.length - 1 && (
-                    <View style={styles.featureDivider} />
-                  )}
-                </View>
-              ))}
+                ))}
+              </View>
             </View>
 
+            {/* Offerings status */}
+            {errorMessage && (
+              <Text style={styles.errorText}>{errorMessage}</Text>
+            )}
+
+            {/* Subscription Price */}
+            <Text
+              style={{
+                color: "#9CA3AF",
+                fontSize: 15,
+                textAlign: "center",
+                marginBottom: 12,
+              }}
+            >
+              $4.99 per month – auto-renewing
+            </Text>
             {/* Action Buttons */}
             <View style={styles.actionsContainer}>
               <Pressable
                 onPress={handleUpgrade}
-                style={styles.upgradeButton}
+                style={styles.upgradeButtonWrapper}
               >
-                <Text style={styles.upgradeButtonText}>Upgrade to Pro</Text>
+                <Animated.View style={{ borderRadius: 16, overflow: "hidden" }}>
+                  <AnimatedLinearGradient
+                    colors={[
+                      gradientAnim.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: ["#1F6DDB", "#53A7FF"],
+                      }),
+                      gradientAnim.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: ["#53A7FF", "#1F6DDB"],
+                      }),
+                    ]}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 0 }}
+                    style={[styles.upgradeButton]}
+                  >
+                    <Text style={styles.upgradeButtonText}>Upgrade to Pro</Text>
+                  </AnimatedLinearGradient>
+                </Animated.View>
               </Pressable>
 
               <Pressable
@@ -205,6 +321,45 @@ export default function ProPaywallModal({
                 style={styles.restoreButton}
               >
                 <Text style={styles.restoreButtonText}>Restore Purchases</Text>
+              </Pressable>
+            </View>
+
+            {/* Reassurance Footer */}
+            <Text
+              style={{
+                color: "#9CA3AF",
+                fontSize: 12,
+                textAlign: "center",
+                marginTop: 4,
+                marginBottom: 12,
+                opacity: 0.75,
+              }}
+            >
+              Secure billing through Apple • Cancel anytime
+            </Text>
+
+            {/* Legal links */}
+            <View style={styles.linksContainer}>
+              <Pressable
+                onPress={() =>
+                  Linking.openURL(
+                    "https://sulky-carpenter-71c.notion.site/Rout-Privacy-Policy-2b993ec4136680958c89ddd0c62ae2f2"
+                  )
+                }
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Text style={styles.linkText}>Privacy Policy</Text>
+              </Pressable>
+              <Text style={styles.linkSeparator}>•</Text>
+              <Pressable
+                onPress={() =>
+                  Linking.openURL(
+                    "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/"
+                  )
+                }
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Text style={styles.linkText}>Terms of Use</Text>
               </Pressable>
             </View>
           </ScrollView>
@@ -265,7 +420,7 @@ const styles = StyleSheet.create({
   },
   headerContent: {
     alignItems: "center",
-    marginBottom: 32,
+    marginBottom: 16,
   },
   iconContainer: {
     width: 80,
@@ -347,18 +502,15 @@ const styles = StyleSheet.create({
     gap: 14,
     marginBottom: 8,
   },
+  upgradeButtonWrapper: {
+    borderRadius: 16,
+  },
   upgradeButton: {
-    backgroundColor: "#6B9BD4",
     borderRadius: 16,
     paddingVertical: 18,
     paddingHorizontal: 24,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#6B9BD4",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 6,
   },
   upgradeButtonText: {
     color: "#0F1112",
@@ -381,6 +533,73 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "600",
     letterSpacing: -0.2,
+  },
+  offeringsLoading: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 16,
+    paddingHorizontal: 8,
+  },
+  offeringsLoadingText: {
+    color: "#9CA3AF",
+    fontSize: 13,
+    marginLeft: 8,
+  },
+  errorText: {
+    color: "#F87171",
+    textAlign: "center",
+    marginBottom: 12,
+    fontSize: 13,
+  },
+  unavailableContainer: {
+    backgroundColor: "rgba(248, 113, 113, 0.08)",
+    borderColor: "rgba(248, 113, 113, 0.3)",
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 14,
+  },
+  unavailableText: {
+    color: "#FCA5A5",
+    fontSize: 13,
+    lineHeight: 18,
+    textAlign: "center",
+  },
+  retryButton: {
+    marginTop: 10,
+    alignSelf: "center",
+    paddingVertical: 6,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "rgba(248, 113, 113, 0.6)",
+  },
+  retryButtonText: {
+    color: "#FCA5A5",
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  disabledButton: {
+    opacity: 0.6,
+  },
+  linksContainer: {
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    marginTop: 12,
+    marginBottom: 4,
+  },
+  linkText: {
+    color: "#9CA3AF",
+    fontSize: 12,
+    opacity: 0.7,
+  },
+  linkSeparator: {
+    color: "#9CA3AF",
+    fontSize: 12,
+    opacity: 0.5,
+    marginHorizontal: 8,
   },
 });
 
