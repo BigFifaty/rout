@@ -1170,7 +1170,17 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
         <View className="bg-white/5 rounded-md p-4 mb-6">
           <Text className="text-[#6B9BD4] text-sm font-bold mb-2">Recent Weeks Tips</Text>
           <Text className="text-[#9CA3AF] text-xs mb-3">Total tips for last 7 weeks</Text>
-          <TotalBarChart data={recentWeeksTips} labelKey="week" />
+          {(() => {
+            const paddedRecentWeeks = [...recentWeeksTips];
+            while (paddedRecentWeeks.length < 7) {
+              paddedRecentWeeks.push({
+                week: `W${paddedRecentWeeks.length + 1}`,
+                total: 0,
+                count: 0
+              });
+            }
+            return <TotalBarChart data={paddedRecentWeeks} labelKey="week" />;
+          })()}
         </View>
 
         {/* All-Time Stats */}
@@ -1243,7 +1253,9 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
         {isPro ? (
           buildingLeaderboard.length > 0 && (
             <View className="mb-6">
-              <Text className="text-[#6B9BD4] text-lg font-bold mb-2">Building Leaderboard</Text>
+              <Text className="text-[#6B9BD4] font-bold mb-2" style={{ fontSize: 12 }}>
+                Building Leaderboard
+              </Text>
               <Text className="text-[#9CA3AF] text-xs mb-3">Top buildings by average tip</Text>
               <View className="bg-white/5 rounded-md overflow-hidden">
                 {buildingLeaderboard.map((entry, index) => {
@@ -1281,7 +1293,9 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
           >
             <View className="flex-row items-center justify-between">
               <View className="flex-1">
-                <Text className="text-[#6B9BD4] text-lg font-bold mb-1">Building Leaderboard</Text>
+                <Text className="text-[#6B9BD4] font-bold mb-1" style={{ fontSize: 12 }}>
+                  Building Leaderboard
+                </Text>
                 <Text className="text-[#9CA3AF] text-xs">ROUT Pro Required</Text>
               </View>
               <Ionicons name="lock-closed" size={20} color="#6B9BD4" />

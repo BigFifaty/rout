@@ -122,6 +122,7 @@ export default function RouteDetailsScreen() {
   const [isLaunching, setIsLaunching] = useState(false); // Guard against double triggers
   const hasStartedRoute = useRef(false); // Track if user actually started the route
   const longPressProgress = useRef(new Animated.Value(0)).current;
+  const overlayFadeAnim = useRef(new Animated.Value(0)).current;
   const longPressTimer = useRef<NodeJS.Timeout | null>(null);
   const LONG_PRESS_DURATION = 800; // 800ms
   const iconScale = useRef(new Animated.Value(1)).current; // For scale down animation on hold
@@ -358,6 +359,12 @@ export default function RouteDetailsScreen() {
       useNativeDriver: true,
     }).start();
 
+    Animated.timing(overlayFadeAnim, {
+      toValue: 1,
+      duration: LONG_PRESS_DURATION,
+      useNativeDriver: true,
+    }).start();
+
     // Scale down icon slowly while holding
     Animated.timing(iconScale, {
       toValue: 0.85, // Scale down to 85%
@@ -379,7 +386,16 @@ export default function RouteDetailsScreen() {
     }
 
     // Reset animations
-    longPressProgress.setValue(0);
+    Animated.timing(longPressProgress, {
+      toValue: 0,
+      duration: 1000,
+      useNativeDriver: true,
+    }).start();
+    Animated.timing(overlayFadeAnim, {
+      toValue: 0,
+      duration: 1000,
+      useNativeDriver: true,
+    }).start();
     setIsLongPressing(false);
 
     // Scale icon back to original size
@@ -1265,17 +1281,32 @@ export default function RouteDetailsScreen() {
 
           {/* Bottom Gradient - Behind Hold Button */}
           {!keyboardVisible && (
-            <LinearGradient
-              colors={["transparent", "rgba(0,0,0,0.85)"]}
-              style={{
-                position: "absolute",
-                bottom: 0,
-                left: 0,
-                right: 0,
-                height: 160 + insets.bottom, // 160px gradient + safe area
-                pointerEvents: "none", // Allow touches to pass through to content behind
-              }}
-            />
+            <>
+              <Animated.View
+                style={{
+                  position: "absolute",
+                  bottom: 0,
+                  left: 0,
+                  right: 0,
+                  top: 0,
+                  backgroundColor: "rgba(0,0,0,0.6)",
+                  opacity: overlayFadeAnim,
+                  zIndex: 5,
+                }}
+                pointerEvents="none"
+              />
+              <LinearGradient
+                colors={["transparent", "rgba(0,0,0,0.85)"]}
+                style={{
+                  position: "absolute",
+                  bottom: 0,
+                  left: 0,
+                  right: 0,
+                  height: 160 + insets.bottom, // 160px gradient + safe area
+                  pointerEvents: "none", // Allow touches to pass through to content behind
+                }}
+              />
+            </>
           )}
 
           {/* Long-Press Start Button - Floating */}

@@ -45,7 +45,7 @@ interface SettingsState {
 }
 
 // Default store address (fallback if user hasn't set one)
-const DEFAULT_STORE_ADDRESS = "913 W Stacy Rd Ste 160, Allen, TX 75013";
+const DEFAULT_STORE_ADDRESS = "";
 
 export const useSettingsStore = create<SettingsState>()(
   persist(

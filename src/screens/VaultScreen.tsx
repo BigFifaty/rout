@@ -23,7 +23,7 @@ import { useTipHistoryStore } from "../state/tip-history-store";
 import StatsScreen from "./StatsScreen";
 import * as ImagePicker from "expo-image-picker";
 import * as Clipboard from "expo-clipboard";
-import { Swipeable, GestureHandlerRootView } from "react-native-gesture-handler";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import * as Haptics from "expo-haptics";
 import { useNavigation, useRoute, useFocusEffect } from "@react-navigation/native";
 import { canAddVaultEntry } from "../utils/pro-gating";
@@ -54,7 +54,35 @@ export default function VaultScreen() {
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMessage, setToastMessage] = useState("");
   const toastOpacity = useRef(new Animated.Value(0)).current;
-  const swipeableRefs = useRef<{ [key: string]: Swipeable | null }>({});
+
+  // New state for delete modal
+  const [deleteTarget, setDeleteTarget] = useState<VaultEntry | null>(null);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+
+  // Delete Modal Animations
+  const deleteFadeAnim = useRef(new Animated.Value(0)).current;
+  const deleteSlideAnim = useRef(new Animated.Value(40)).current;
+
+  useEffect(() => {
+    if (showDeleteModal) {
+      deleteFadeAnim.setValue(0);
+      deleteSlideAnim.setValue(40);
+
+      Animated.parallel([
+        Animated.timing(deleteFadeAnim, {
+          toValue: 1,
+          duration: 180,
+          useNativeDriver: true,
+        }),
+        Animated.spring(deleteSlideAnim, {
+          toValue: 0,
+          friction: 8,
+          tension: 120,
+          useNativeDriver: true,
+        })
+      ]).start();
+    }
+  }, [showDeleteModal]);
   
   // Animation value for stats button scale
   const statsButtonScale = useRef(new Animated.Value(1.104)).current; // Start at the base scale
@@ -89,7 +117,7 @@ export default function VaultScreen() {
       if (params?.openStats) {
         setShowStatsModal(true);
         // Clear the param so it doesn't open again on next focus
-        navigation.setParams({ openStats: undefined });
+        navigation.setParams({ openStats: undefined } as any);
       }
     }, [route.params, navigation])
   );
@@ -339,16 +367,7 @@ export default function VaultScreen() {
     ]).start(() => setToastVisible(false));
   };
 
-  const handleDeleteEntry = (entry: VaultEntry) => {
-    // Instant delete without confirmation
-    deleteEntry(entry.id);
-    // Close swipeable
-    if (swipeableRefs.current[entry.id]) {
-      swipeableRefs.current[entry.id]?.close();
-    }
-    // Show toast
-    showToast("Deleted");
-  };
+  // Remove swipeable logic. New delete handler is in modal below.
 
   const handleFilterChange = (newFilter: VaultFilter) => {
     if (newFilter === activeFilter) return; // No change needed
@@ -399,15 +418,6 @@ export default function VaultScreen() {
     );
   };
 
-  const renderRightActions = (entry: VaultEntry) => (
-    <Pressable
-      onPress={() => handleDeleteEntry(entry)}
-      className="bg-red-500 justify-center items-center px-6 rounded-r-xl"
-    >
-      <Ionicons name="trash" size={24} color="white" />
-      <Text className="text-white text-sm font-bold mt-1">Delete</Text>
-    </Pressable>
-  );
 
   const handleCopyCode = async (code: string, e: any) => {
     e.stopPropagation();
@@ -708,15 +718,8 @@ export default function VaultScreen() {
             };
 
             return (
-              <Swipeable
-                key={entry.id}
-                ref={(ref) => {
-                  swipeableRefs.current[entry.id] = ref;
-                }}
-                renderRightActions={() => renderRightActions(entry)}
-                overshootRight={false}
-              >
                 <Pressable
+                  key={entry.id}
                   onPress={async () => {
                     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                     const scale = getCardScale(entry.id);
@@ -730,6 +733,8 @@ export default function VaultScreen() {
                       friction: 10,
                     }).start();
                   }}
+                  onLongPress={() => { setDeleteTarget(entry); setShowDeleteModal(true); }}
+                  delayLongPress={300}
                   style={{ width: cardWidth, height: cardHeight, marginBottom: 0 }}
                 >
                 <Animated.View 
@@ -950,7 +955,6 @@ export default function VaultScreen() {
                   )}
                 </Animated.View>
                 </Pressable>
-            </Swipeable>
             );
           })}
           
@@ -1441,6 +1445,58 @@ export default function VaultScreen() {
         visible={showPaywall}
         onClose={() => setShowPaywall(false)}
       />
+    {/* Delete Modal (Long-press) */}
+    <Modal
+      visible={showDeleteModal}
+      transparent
+      animationType="none"
+      onRequestClose={() => setShowDeleteModal(false)}
+    >
+      <Animated.View
+        style={{
+          flex: 1,
+          justifyContent: "flex-end",
+          backgroundColor: deleteFadeAnim.interpolate({
+            inputRange: [0, 1],
+            outputRange: ["rgba(0,0,0,0)", "rgba(0,0,0,0.4)"]
+          })
+        }}
+      >
+        <Animated.View
+          style={{
+            transform: [{ translateY: deleteSlideAnim }],
+            backgroundColor: "#1A1B1D",
+            padding: 20,
+            borderTopLeftRadius: 20,
+            borderTopRightRadius: 20
+          }}
+        >
+          <Pressable
+            onPress={() => {
+              if (deleteTarget) {
+                deleteEntry(deleteTarget.id);
+                showToast("Deleted");
+              }
+              setShowDeleteModal(false);
+              setDeleteTarget(null);
+            }}
+            style={{ paddingVertical: 16 }}
+          >
+            <Text style={{ color: "#F87171", textAlign: "center", fontSize: 18, fontWeight: "700" }}>Delete</Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => {
+              setShowDeleteModal(false);
+              setDeleteTarget(null);
+            }}
+            style={{ paddingVertical: 16 }}
+          >
+            <Text style={{ color: "#9CA3AF", textAlign: "center", fontSize: 16 }}>Cancel</Text>
+          </Pressable>
+        </Animated.View>
+      </Animated.View>
+    </Modal>
     </GestureHandlerRootView>
   );
 }
