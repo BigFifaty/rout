@@ -65,9 +65,9 @@ export const useSettingsStore = create<SettingsState>()(
       dummyRouteOnOCR: false, // Dummy route on OCR disabled by default
       showTips: true, // Show tips by default
       trackMileage: true, // Track mileage by default
-      isProUser: false, // Free by default
+      isProUser: true, // TEMP: Pro by default for TestFlight build
       lastFreeRouteDate: null, // No free route used yet
-      forceProDevMode: false, // Dev mode disabled by default
+      forceProDevMode: true, // TEMP: Dev mode enabled by default for TestFlight build
 
       setProximityAlerts: (enabled) => set({ proximityAlertsEnabled: enabled }),
       setBackgroundGeofencing: (enabled) => set({ backgroundGeofencingEnabled: enabled }),
