@@ -5,10 +5,13 @@
   },
   "build": {
     "development": {
-      "developmentClient": true,
+      "developmentClient": false,
       "distribution": "internal",
       "ios": {
-        "simulator": true
+        "simulator": false
+      },
+      "android": {
+        "buildType": "apk"
       }
     },
     "preview": {

@@ -20,6 +20,8 @@ import "./src/utils/consoleBridge"; // Initialize console bridge immediately
 import { getSharedImagesFromIntent, clearShareIntent } from "./src/modules/ShareIntentModule";
 import { setPendingSharedImages } from "./src/utils/share-handler";
 import { initializeIOSShareHandler } from "./src/modules/IOSShareHandler";
+import Purchases from 'react-native-purchases';
+import { useSettingsStore } from "./src/state/settings-store";
 
 LogBox.ignoreLogs(["Text strings must be rendered within a <Text>"]);
 
@@ -45,6 +47,40 @@ const openai_api_key = Constants.expoConfig.extra.apikey;
 */
 
 export default function App() {
+  useEffect(() => {
+    const setupRC = async () => {
+      try {
+        const apiKey =
+          Platform.OS === "ios"
+            ? "appl_lhYYPKuOeMbTImCzjRhXLPubtGe"
+            : "goog_live_todo_add_android_key";
+
+        await Purchases.configure({
+          apiKey,
+          appUserID: null,
+          useStoreKit2: true,
+        });
+
+        console.log("[RC] Initialized");
+      } catch (e) {
+        console.error("[RC] Init error", e);
+      }
+    };
+
+    setupRC();
+
+    const listener = Purchases.addCustomerInfoUpdateListener((info) => {
+      const hasPro = Boolean(
+        info?.entitlements?.active?.["Rout Pro"]
+      );
+      useSettingsStore.getState().setProUser(hasPro);
+    });
+
+    return () => {
+      Purchases.removeCustomerInfoUpdateListener(listener);
+    };
+  }, []);
+
   const colorScheme = useColorScheme();
   const [appReady, setAppReady] = useState(false);
   const [splashFinished, setSplashFinished] = useState(false);

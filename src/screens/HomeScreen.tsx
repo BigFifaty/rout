@@ -80,7 +80,7 @@ export default function HomeScreen() {
   });
   
   // Settings toggles
-  const { proximityAlertsEnabled, notificationsEnabled, autoStartRoute, dummyRouteOnOCR, setStoreAddress, hasBeenAskedAboutStoreAddress, setHasBeenAskedAboutStoreAddress, hasBeenAskedAboutNotifications, setHasBeenAskedAboutNotifications, setProximityAlerts, setBackgroundGeofencing, setNotifications } = useSettingsStore();
+  const { proximityAlertsEnabled, notificationsEnabled, autoStartRoute, dummyRouteOnOCR, setStoreAddress, hasBeenAskedAboutStoreAddress, setHasBeenAskedAboutStoreAddress, hasBeenAskedAboutNotifications, setHasBeenAskedAboutNotifications, setProximityAlerts, setBackgroundGeofencing, setNotifications, isProUser } = useSettingsStore();
 
   // Toast state for Clear Route
   const [toastVisible, setToastVisible] = useState(false);
@@ -99,6 +99,10 @@ export default function HomeScreen() {
 
   // Hero button press scale animation
   const heroButtonScale = useRef(new Animated.Value(1.0)).current;
+
+  // Pro button press animations
+  const proButtonScale = useRef(new Animated.Value(1.0)).current;
+  const proButtonBrightness = useRef(new Animated.Value(0)).current;
 
   // Grid animation - horizontal pan + delayed fade-in
   const gridPanAnim = useRef(new Animated.Value(0)).current;
@@ -1430,7 +1434,8 @@ export default function HomeScreen() {
   };
 
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1, alignItems: "center" }}>
+      <View style={{ flex: 1, width: Math.min(SCREEN_WIDTH, 480) }}>
     <SafeAreaView 
       className="flex-1 bg-[#0F1112]" 
       edges={["top", "bottom"]}
@@ -1791,16 +1796,110 @@ export default function HomeScreen() {
           })()}
         </View>
 
-        {/* Settings Button - Right */}
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginRight: 10 }}>
-          <Pressable
-            onPress={handleOpenSettings}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            className="active:opacity-60"
+      </View>
+
+      {/* Top Right Buttons Container - Pro & Settings stacked vertically */}
+      <View
+        style={{
+          position: "absolute",
+          top: insets.top + 8,
+          right: 16,
+          zIndex: 200,
+          alignItems: "flex-end",
+          gap: 8,
+        }}
+      >
+        {/* Pro Upgrade Button - Free Users Only */}
+        {!isProUser && (
+          <Animated.View
+            style={{
+              transform: [{ scale: proButtonScale }],
+            }}
           >
-            <Ionicons name="settings-outline" size={28.8} color="#7A7F8A" /> {/* 20% larger: 24 * 1.2 = 28.8 */}
-          </Pressable>
-        </View>
+            <Pressable
+              onPressIn={() => {
+                Animated.parallel([
+                  Animated.spring(proButtonScale, {
+                    toValue: 1.08,
+                    useNativeDriver: true,
+                    tension: 300,
+                    friction: 10,
+                  }),
+                  Animated.timing(proButtonBrightness, {
+                    toValue: 1,
+                    duration: 150,
+                    useNativeDriver: true,
+                  }),
+                ]).start();
+              }}
+              onPressOut={() => {
+                Animated.parallel([
+                  Animated.spring(proButtonScale, {
+                    toValue: 1.0,
+                    useNativeDriver: true,
+                    tension: 300,
+                    friction: 10,
+                  }),
+                  Animated.timing(proButtonBrightness, {
+                    toValue: 0,
+                    duration: 150,
+                    useNativeDriver: true,
+                  }),
+                ]).start();
+              }}
+              onPress={() => setShowPaywall(true)}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <View
+                style={{
+                  backgroundColor: "rgba(255,255,255,0.08)",
+                  borderRadius: 12,
+                  paddingVertical: 6,
+                  paddingHorizontal: 10,
+                  borderWidth: 1,
+                  borderColor: "#3B82F6",
+                  flexDirection: "row",
+                  alignItems: "center",
+                  overflow: "hidden",
+                }}
+              >
+                <Image
+                  source={require("../../assets/R-no-border-1080.png")}
+                  style={{ width: 16, height: 16, marginRight: 6 }}
+                  resizeMode="contain"
+                />
+                <Text style={{ color: "#FFFFFF", fontSize: 14, fontWeight: "600" }}>
+                  Pro
+                </Text>
+                {/* White overlay that fades in on press */}
+                <Animated.View
+                  style={{
+                    position: "absolute",
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    backgroundColor: "rgba(255, 255, 255, 0.6)",
+                    borderRadius: 12,
+                    opacity: proButtonBrightness.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [0, 0.6],
+                    }),
+                  }}
+                  pointerEvents="none"
+                />
+              </View>
+            </Pressable>
+          </Animated.View>
+        )}
+        {/* Settings Button */}
+        <Pressable
+          onPress={handleOpenSettings}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          className="active:opacity-60"
+        >
+          <Ionicons name="settings-outline" size={28.8} color="#7A7F8A" /> {/* 20% larger: 24 * 1.2 = 28.8 */}
+        </Pressable>
       </View>
 
       {/* Permission Banners - Below top header */}
@@ -1859,280 +1958,284 @@ export default function HomeScreen() {
                 : 60 + Math.max(insets.bottom, 24) + 8,
             }}
           >
-            {/* Hero Circle with Action Buttons */}
-            <Animated.View 
-              className="items-center justify-center"
-              style={{
-                opacity: uploadButtonOpacity, // Fade-in animation
+            {/* Vertical stack containing hero circle and description text */}
+            <View 
+              style={{ 
+                alignItems: 'center',
+                // Device-specific vertical positioning: move down on iPhone, keep iPad unchanged
+                marginTop: Platform.OS === 'ios' && !Platform.isPad ? 50 : 0,
               }}
             >
-              {/* Container for hero circle and action buttons */}
-              <View style={{ position: 'relative', width: 252, height: 252 }}>
-                {/* Dashed circular border - outside blue border, linked to hero button animation */}
-                <Animated.View 
-                  style={{ 
-                    position: 'absolute', 
-                    width: 252, 
-                    height: 252, 
-                    top: 0, 
-                    left: 0,
-                    transform: [{ scale: heroButtonScale }],
-                  }}
-                >
-                  <Svg width={252} height={252} style={{ position: 'absolute' }}>
-                    <Circle
-                      cx={126}
-                      cy={126}
-                      r={125}
-                      stroke="rgba(255, 255, 255, 0.15)"
-                      strokeWidth={1}
-                      fill="none"
-                      strokeDasharray="4 4"
-                      strokeLinecap="round"
-                    />
-                  </Svg>
-                </Animated.View>
-
-                {/* Main hero button with gradient border */}
-                <View style={{ position: 'absolute', top: 10, left: 10 }}>
-                  <Pressable
-                    onPressIn={() => {
-                      // Scale down on press (same as order cards: scale down from 1.0 to 0.9325)
-                      Animated.spring(heroButtonScale, {
-                        toValue: 0.9325, // Scale down slightly
-                        useNativeDriver: true,
-                        tension: 300,
-                        friction: 10,
-                      }).start();
+              {/* Hero Circle with Action Buttons */}
+              <Animated.View 
+                className="items-center justify-center"
+                style={{
+                  opacity: uploadButtonOpacity, // Fade-in animation
+                }}
+              >
+                {/* Container for hero circle and action buttons */}
+                <View style={{ position: 'relative', width: 252, height: 252 }}>
+                  {/* Dashed circular border - outside blue border, linked to hero button animation */}
+                  <Animated.View 
+                    style={{ 
+                      position: 'absolute', 
+                      width: 252, 
+                      height: 252, 
+                      top: 0, 
+                      left: 0,
+                      transform: [{ scale: heroButtonScale }],
                     }}
-                    onPressOut={() => {
-                      // Reset scale and trigger press action
-                      Animated.spring(heroButtonScale, {
-                        toValue: 1.0,
-                        useNativeDriver: true,
-                        tension: 300,
-                        friction: 10,
-                      }).start();
-                      handleCameraButtonPress();
-                    }}
-                    className="items-center justify-center"
-                    style={{
-                      width: 232, // 166 * 1.4
-                      height: 232, // 166 * 1.4
-                    }}
-                    accessibilityLabel="Upload route screenshot"
-                    accessibilityRole="button"
                   >
-                    <Animated.View
-                      style={{
-                        width: 232,
-                        height: 232,
-                        transform: [{ scale: heroButtonScale }],
-                      }}
-                    >
-                    {/* Gradient border layer with animation */}
-                    {(() => {
-                      // Rotate the gradient for animated movement
-                      const rotate = gradientAnim.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: ['0deg', '360deg'],
-                      });
+                    <Svg width={252} height={252} style={{ position: 'absolute' }}>
+                      <Circle
+                        cx={126}
+                        cy={126}
+                        r={125}
+                        stroke="rgba(255, 255, 255, 0.15)"
+                        strokeWidth={1}
+                        fill="none"
+                        strokeDasharray="4 4"
+                        strokeLinecap="round"
+                      />
+                    </Svg>
+                  </Animated.View>
 
-                      return (
-                        <View style={{ width: 232, height: 232 }}>
-                          <Animated.View
-                            style={{
-                              width: 232,
-                              height: 232,
-                              borderRadius: 116,
-                              transform: reduceMotionEnabled ? [] : [{ rotate }],
-                              position: 'absolute',
-                            }}
-                          >
-                            <LinearGradient
-                              colors={['#3B82F6', '#3B82F6', '#60A5FA', '#93C5FD', '#A5D8FF', '#3B82F6', '#3B82F6']} // Blue dominant with lighter desaturated blue accents
-                              start={{ x: 0, y: 0 }}
-                              end={{ x: 1, y: 1 }}
+                  {/* Main hero button with gradient border */}
+                  <View style={{ position: 'absolute', top: 10, left: 10 }}>
+                    <Pressable
+                      onPressIn={() => {
+                        // Scale down on press (same as order cards: scale down from 1.0 to 0.9325)
+                        Animated.spring(heroButtonScale, {
+                          toValue: 0.9325, // Scale down slightly
+                          useNativeDriver: true,
+                          tension: 300,
+                          friction: 10,
+                        }).start();
+                      }}
+                      onPressOut={() => {
+                        // Reset scale and trigger press action
+                        Animated.spring(heroButtonScale, {
+                          toValue: 1.0,
+                          useNativeDriver: true,
+                          tension: 300,
+                          friction: 10,
+                        }).start();
+                        handleCameraButtonPress();
+                      }}
+                      className="items-center justify-center"
+                      style={{
+                        width: 232, // 166 * 1.4
+                        height: 232, // 166 * 1.4
+                      }}
+                      accessibilityLabel="Upload route screenshot"
+                      accessibilityRole="button"
+                    >
+                      <Animated.View
+                        style={{
+                          width: 232,
+                          height: 232,
+                          transform: [{ scale: heroButtonScale }],
+                        }}
+                      >
+                      {/* Gradient border layer with animation */}
+                      {(() => {
+                        // Rotate the gradient for animated movement
+                        const rotate = gradientAnim.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: ['0deg', '360deg'],
+                        });
+
+                        return (
+                          <View style={{ width: 232, height: 232 }}>
+                            <Animated.View
                               style={{
                                 width: 232,
                                 height: 232,
                                 borderRadius: 116,
-                                padding: 3, // Border width
-                                shadowColor: '#3B82F6',
-                                shadowOffset: { width: 0, height: 4 },
-                                shadowOpacity: 0.4,
-                                shadowRadius: 12,
-                                elevation: 8,
+                                transform: reduceMotionEnabled ? [] : [{ rotate }],
+                                position: 'absolute',
                               }}
                             >
-                              {/* Solid dark grey background - no animation */}
-                              <View
+                              <LinearGradient
+                                colors={['#3B82F6', '#3B82F6', '#60A5FA', '#93C5FD', '#A5D8FF', '#3B82F6', '#3B82F6']} // Blue dominant with lighter desaturated blue accents
+                                start={{ x: 0, y: 0 }}
+                                end={{ x: 1, y: 1 }}
                                 style={{
-                                  flex: 1,
-                                  borderRadius: 113,
-                                  backgroundColor: '#121518', // Solid dark grey
+                                  width: 232,
+                                  height: 232,
+                                  borderRadius: 116,
+                                  padding: 3, // Border width
+                                  shadowColor: '#3B82F6',
+                                  shadowOffset: { width: 0, height: 4 },
+                                  shadowOpacity: 0.4,
+                                  shadowRadius: 12,
+                                  elevation: 8,
                                 }}
-                              />
-                            </LinearGradient>
-                          </Animated.View>
-                          {/* Solid dark background behind roads texture - prevents map from showing through */}
-                          <View
-                            style={{
-                              position: 'absolute',
-                              width: 226, // 232 - 6 (accounting for border padding)
-                              height: 226,
-                              borderRadius: 113,
-                              backgroundColor: '#121518', // Same dark gray as button background
-                              top: 3, // Match border padding
-                              left: 3,
-                            }}
-                          />
-                          {/* Still roads texture layer - outside rotating container, animated fade-in */}
-                          <Animated.Image
-                            source={require("../../assets/roads-texture-2.png")}
-                            style={{
-                              position: 'absolute',
-                              width: 226, // 232 - 6 (accounting for border padding)
-                              height: 226,
-                              borderRadius: 113,
-                              opacity: roadsTextureOpacity, // Animated fade-in from 0 to 0.21
-                              top: 3, // Match border padding
-                              left: 3,
-                            }}
-                            resizeMode="cover"
-                          />
-                          {/* Icon - outside rotating container to keep it stable */}
-                          <Animated.View
-                            style={{
-                              width: 232,
-                              height: 232,
-                              position: 'absolute',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              opacity: iconOpacity, // Fade-in animation
-                              transform: [
-                                {
-                                  translateY: iconTranslateY, // Slide up from bottom
-                                },
-                              ],
-                              shadowColor: "#6B9BD4",
-                              shadowOffset: { width: 0, height: 0 },
-                              shadowOpacity: 0.39, // Static glow opacity
-                              shadowRadius: 20, // Static glow radius
-                              elevation: 10,
-                            }}
-                          >
-                            <Image
-                              source={require("../../assets/maps-arrow2.png")}
+                              >
+                                {/* Solid dark grey background - no animation */}
+                                <View
+                                  style={{
+                                    flex: 1,
+                                    borderRadius: 113,
+                                    backgroundColor: '#121518', // Solid dark grey
+                                  }}
+                                />
+                              </LinearGradient>
+                            </Animated.View>
+                            {/* Solid dark background behind roads texture - prevents map from showing through */}
+                            <View
                               style={{
-                                width: 102,
-                                height: 102,
+                                position: 'absolute',
+                                width: 226, // 232 - 6 (accounting for border padding)
+                                height: 226,
+                                borderRadius: 113,
+                                backgroundColor: '#121518', // Same dark gray as button background
+                                top: 3, // Match border padding
+                                left: 3,
                               }}
-                              resizeMode="contain"
                             />
-                          </Animated.View>
-                        </View>
-                      );
-                    })()}
-                    </Animated.View>
-                  </Pressable>
-                </View>
+                            {/* Still roads texture layer - outside rotating container, animated fade-in */}
+                            <Animated.Image
+                              source={require("../../assets/roads-texture-2.png")}
+                              style={{
+                                position: 'absolute',
+                                width: 226, // 232 - 6 (accounting for border padding)
+                                height: 226,
+                                borderRadius: 113,
+                                opacity: roadsTextureOpacity, // Animated fade-in from 0 to 0.21
+                                top: 3, // Match border padding
+                                left: 3,
+                              }}
+                              resizeMode="cover"
+                            />
+                            {/* Icon - outside rotating container to keep it stable */}
+                            <Animated.View
+                              style={{
+                                width: 232,
+                                height: 232,
+                                position: 'absolute',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                opacity: iconOpacity, // Fade-in animation
+                                transform: [
+                                  {
+                                    translateY: iconTranslateY, // Slide up from bottom
+                                  },
+                                ],
+                                shadowColor: "#6B9BD4",
+                                shadowOffset: { width: 0, height: 0 },
+                                shadowOpacity: 0.39, // Static glow opacity
+                                shadowRadius: 20, // Static glow radius
+                                elevation: 10,
+                              }}
+                            >
+                              <Image
+                                source={require("../../assets/maps-arrow2.png")}
+                                style={{
+                                  width: 102,
+                                  height: 102,
+                                }}
+                                resizeMode="contain"
+                              />
+                            </Animated.View>
+                          </View>
+                        );
+                      })()}
+                      </Animated.View>
+                    </Pressable>
+                  </View>
 
-                {/* Plus Button (Lottie) - Bottom Left */}
-                <Pressable
-                  onPress={async () => {
-                    // Play animation when pressed
-                    bottomPlusButtonLottieRef.current?.play();
-                    // Add 0.3s delay to haptic feedback (2 vibrations)
-                    setTimeout(async () => {
-                      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                      // Second vibration after short delay
+                  {/* Plus Button (Lottie) - Bottom Left */}
+                  <Pressable
+                    onPress={async () => {
+                      // Play animation when pressed
+                      bottomPlusButtonLottieRef.current?.play();
+                      // Add 0.3s delay to haptic feedback (2 vibrations)
                       setTimeout(async () => {
                         await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                      }, 50);
-                    }, 300);
-                    // Add 0.6s delay before navigating to custom route screen
-                    setTimeout(() => {
-                      (navigation as any).navigate("ManualAddStop");
-                      // Reset animation after navigation (0.2s delay before resetting to plus)
+                        // Second vibration after short delay
+                        setTimeout(async () => {
+                          await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                        }, 50);
+                      }, 300);
+                      // Add 0.6s delay before navigating to custom route screen
                       setTimeout(() => {
-                        bottomPlusButtonLottieRef.current?.reset();
-                        bottomPlusButtonLottieRef.current?.pause();
-                      }, 200);
-                    }, 600);
-                  }}
-                  style={{
-                    position: 'absolute',
-                    bottom: -35,
-                    left: 19.5,
-                    width: 48,
-                    height: 48,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                  accessibilityLabel="Create custom route"
-                  accessibilityRole="button"
-                >
-                  <AppLottie
-                    ref={bottomPlusButtonLottieRef}
-                    source={require("../../assets/lotties/plus.json")}
-                    size={31.74}
-                    loop={false}
-                    autoPlay={false}
-                    progress={0}
-                    colorFilters={[
-                      { keypath: "**", color: "#7A7F8A" } // Darker grey color
-                    ]}
-                  />
-                </Pressable>
+                        (navigation as any).navigate("ManualAddStop");
+                        // Reset animation after navigation (0.2s delay before resetting to plus)
+                        setTimeout(() => {
+                          bottomPlusButtonLottieRef.current?.reset();
+                          bottomPlusButtonLottieRef.current?.pause();
+                        }, 200);
+                      }, 600);
+                    }}
+                    style={{
+                      position: 'absolute',
+                      bottom: -35,
+                      left: 19.5,
+                      width: 48,
+                      height: 48,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                    accessibilityLabel="Create custom route"
+                    accessibilityRole="button"
+                  >
+                    <AppLottie
+                      ref={bottomPlusButtonLottieRef}
+                      source={require("../../assets/lotties/plus.json")}
+                      size={31.74}
+                      loop={false}
+                      autoPlay={false}
+                      progress={0}
+                      colorFilters={[
+                        { keypath: "**", color: "#7A7F8A" } // Darker grey color
+                      ]}
+                    />
+                  </Pressable>
 
-                {/* Camera Button - Bottom Right */}
-                <Pressable
-                  onPress={async () => {
-                    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                    handleTakePhoto();
-                  }}
+                  {/* Camera Button - Bottom Right */}
+                  <Pressable
+                    onPress={async () => {
+                      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                      handleTakePhoto();
+                    }}
+                    style={{
+                      position: 'absolute',
+                      bottom: -35,
+                      right: 19.5,
+                      width: 48,
+                      height: 48,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                    accessibilityLabel="Take photo"
+                    accessibilityRole="button"
+                  >
+                    <Ionicons name="camera" size={31.74} color="#7A7F8A" />
+                  </Pressable>
+                </View>
+              </Animated.View>
+              
+              {/* Description text - Below hero circle with fixed spacing */}
+              <Animated.View
+                className="items-center"
+                style={{
+                  marginTop: 40, // Fixed spacing between hero circle and description text
+                  opacity: descriptionTextOpacity, // Fade-in animation
+                }}
+              >
+                <Text
+                  className="text-center px-6 leading-relaxed"
                   style={{
-                    position: 'absolute',
-                    bottom: -35,
-                    right: 19.5,
-                    width: 48,
-                    height: 48,
-                    alignItems: 'center',
-                    justifyContent: 'center',
+                    color: "#5B6470",
+                    fontSize: 14.58, // 13.5px * 1.08 (scaled up 8%)
                   }}
-                  accessibilityLabel="Take photo"
-                  accessibilityRole="button"
                 >
-                  <Ionicons name="camera" size={31.74} color="#7A7F8A" />
-                </Pressable>
-              </View>
-            </Animated.View>
+                  Upload a <Text style={{ fontWeight: "bold" }}>receipt</Text> or <Text style={{ fontWeight: "bold" }}>screenshot</Text> to automatically extract and start your route.
+                </Text>
+              </Animated.View>
+            </View>
           </View>
-          
-          {/* Description text - Completely separate, positioned near bottom above tab bar */}
-          <Animated.View
-            className="items-center"
-            style={{
-              position: "absolute",
-              bottom: Platform.OS === "ios" 
-                ? 60 + Math.max(insets.bottom, 34) + 8 + 20 - 9 - 15
-                : 60 + Math.max(insets.bottom, 24) + 8 + 20 - 9 - 15,
-              left: 24,
-              right: 24,
-              opacity: descriptionTextOpacity, // Fade-in animation
-            }}
-          >
-            <Text
-              className="text-center px-6 leading-relaxed"
-              style={{
-                color: "#5B6470",
-                fontSize: 14.58, // 13.5px * 1.08 (scaled up 8%)
-              }}
-            >
-              Upload a <Text style={{ fontWeight: "bold" }}>receipt</Text> or <Text style={{ fontWeight: "bold" }}>screenshot</Text> to automatically extract and start your route.
-            </Text>
-          </Animated.View>
 
           {/* Active Route Card - Removed to prevent brief appearance during navigation */}
         </View>
@@ -2520,6 +2623,7 @@ export default function HomeScreen() {
         visible={showPaywall}
         onClose={() => setShowPaywall(false)}
       />
+      </View>
     </View>
   );
 }

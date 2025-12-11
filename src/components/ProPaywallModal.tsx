@@ -2,6 +2,8 @@ import React, { useRef, useEffect, useState, useCallback } from "react";
 import { LinearGradient } from "expo-linear-gradient";
 const AnimatedLinearGradient = Animated.createAnimatedComponent(LinearGradient);
 import { Easing } from "react-native";
+import Purchases from 'react-native-purchases';
+import { useSettingsStore } from "../state/settings-store";
 import {
   Modal,
   View,
@@ -39,10 +41,25 @@ export default function ProPaywallModal({
   const [isLoadingOfferings, setIsLoadingOfferings] = useState(false);
   const [offeringsAvailable, setOfferingsAvailable] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  
+
+  const [offering, setOffering] = useState<any>(null);
+
   const loadOfferings = useCallback(async () => {
-    setOfferingsAvailable(true);
-    setIsLoadingOfferings(false);
+    try {
+      setIsLoadingOfferings(true);
+      const offerings = await Purchases.getOfferings();
+      if (offerings.current && offerings.current.availablePackages.length > 0) {
+        setOffering(offerings.current.availablePackages[0]);
+        setOfferingsAvailable(true);
+      } else {
+        setOfferingsAvailable(false);
+      }
+    } catch (e) {
+      setOfferingsAvailable(false);
+      setErrorMessage("Unable to load purchase options.");
+    } finally {
+      setIsLoadingOfferings(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -87,7 +104,7 @@ export default function ProPaywallModal({
       
       // Animate sheet slide up
       Animated.spring(sheetTranslateY, {
-        toValue: 0,
+        toValue: insets.top,
         useNativeDriver: true,
         tension: 65,
         friction: 11,
@@ -111,16 +128,44 @@ export default function ProPaywallModal({
         sheetTranslateY.setValue(SCREEN_HEIGHT);
       });
     }
-  }, [visible, backdropOpacity, sheetTranslateY]);
+  }, [visible, backdropOpacity, sheetTranslateY, insets.top]);
 
   const handleUpgrade = async () => {
+    if (!offering) return;
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    Alert.alert("Pro Unavailable", "Purchases are disabled in this build.");
-    return;
+    try {
+      setIsPurchasing(true);
+      const result = await Purchases.purchasePackage(offering);
+      const ent = result.customerInfo.entitlements.active;
+      if (ent["Rout Pro"]) {
+        useSettingsStore.getState().setProUser(true);
+        onClose();
+      }
+    } catch (e: any) {
+      if (!e.userCancelled) {
+        setErrorMessage("Purchase failed. Try again.");
+      }
+    } finally {
+      setIsPurchasing(false);
+    }
   };
 
   const handleRestore = async () => {
-    Alert.alert("Restore Disabled", "Purchases are not enabled.");
+    try {
+      setIsRestoring(true);
+      const result = await Purchases.restorePurchases();
+      const ent = result.entitlements.active;
+      if (ent["Rout Pro"]) {
+        useSettingsStore.getState().setProUser(true);
+        onClose();
+      } else {
+        setErrorMessage("No previous purchases found.");
+      }
+    } catch (e) {
+      setErrorMessage("Restore failed.");
+    } finally {
+      setIsRestoring(false);
+    }
   };
 
   const proFeatures = [
@@ -170,8 +215,8 @@ export default function ProPaywallModal({
             styles.sheetContainer,
             {
               transform: [{ translateY: sheetTranslateY }],
-              paddingBottom: Math.max(insets.bottom, 20),
-              maxHeight: SCREEN_HEIGHT * 0.7,
+              paddingBottom: Math.max(insets.bottom + 20, 32),
+              height: SCREEN_HEIGHT - insets.top,
             },
           ]}
           pointerEvents="auto"
@@ -195,7 +240,7 @@ export default function ProPaywallModal({
                 style={{ width: 64, height: 64, marginBottom: 20 }}
                 resizeMode="contain"
               />
-              <Text style={styles.title}>Unlock ROUT Pro</Text>
+              <Text style={styles.title}>Try Rout PRO</Text>
               <Text style={styles.subtitle}>
                 Get unlimited access to all features
               </Text>
@@ -209,7 +254,7 @@ export default function ProPaywallModal({
                   lineHeight: 20,
                 }}
               >
-                Save time, earn more, and make every shift smoother. ROUT Pro unlocks the full power of routing, mileage, vault, and stats — built for real delivery drivers.
+                Work faster, earn more, and stay organized with powerful tools made for delivery drivers.
               </Text>
             </View>
 
@@ -279,21 +324,18 @@ export default function ProPaywallModal({
             )}
 
             {/* Subscription Price */}
-            <Text
-              style={{
-                color: "#9CA3AF",
-                fontSize: 15,
-                textAlign: "center",
-                marginBottom: 12,
-              }}
-            >
-              $4.99 per month – auto-renewing
+            <Text style={{ color: "#9CA3AF", fontSize: 15, textAlign: "center", marginBottom: 12 }}>
+              {offering ? `${offering.product.priceString} per month – auto-renewing` : "Loading price..."}
             </Text>
             {/* Action Buttons */}
             <View style={styles.actionsContainer}>
               <Pressable
                 onPress={handleUpgrade}
-                style={styles.upgradeButtonWrapper}
+                disabled={isPurchasing || isLoadingOfferings || !offering}
+                style={[
+                  styles.upgradeButtonWrapper,
+                  (isPurchasing || isLoadingOfferings || !offering) && styles.disabledButton,
+                ]}
               >
                 <Animated.View style={{ borderRadius: 16, overflow: "hidden" }}>
                   <AnimatedLinearGradient
@@ -311,57 +353,67 @@ export default function ProPaywallModal({
                     end={{ x: 1, y: 0 }}
                     style={[styles.upgradeButton]}
                   >
-                    <Text style={styles.upgradeButtonText}>Upgrade to Pro</Text>
+                    <Text style={styles.upgradeButtonText}>Subscribe</Text>
                   </AnimatedLinearGradient>
                 </Animated.View>
               </Pressable>
 
-              <Pressable
-                onPress={handleRestore}
-                style={styles.restoreButton}
-              >
-                <Text style={styles.restoreButtonText}>Restore Purchases</Text>
-              </Pressable>
             </View>
 
             {/* Reassurance Footer */}
             <Text
-              style={{
-                color: "#9CA3AF",
-                fontSize: 12,
-                textAlign: "center",
-                marginTop: 4,
-                marginBottom: 12,
-                opacity: 0.75,
-              }}
-            >
-              Secure billing through Apple • Cancel anytime
-            </Text>
+  style={{
+    color: "#9CA3AF",
+    fontSize: 12,
+    textAlign: "center",
+    marginTop: 4,
+    marginBottom: 12,
+    opacity: 0.75,
+  }}
+>
+  Secure billing through Apple • Cancel anytime
+</Text>
 
-            {/* Legal links */}
-            <View style={styles.linksContainer}>
-              <Pressable
-                onPress={() =>
-                  Linking.openURL(
-                    "https://sulky-carpenter-71c.notion.site/Rout-Privacy-Policy-2b993ec4136680958c89ddd0c62ae2f2"
-                  )
-                }
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              >
-                <Text style={styles.linkText}>Privacy Policy</Text>
-              </Pressable>
-              <Text style={styles.linkSeparator}>•</Text>
-              <Pressable
-                onPress={() =>
-                  Linking.openURL(
-                    "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/"
-                  )
-                }
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              >
-                <Text style={styles.linkText}>Terms of Use</Text>
-              </Pressable>
-            </View>
+<View
+  style={{
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    marginTop: 4,
+    marginBottom: 12,
+    gap: 12,
+  }}
+>
+  <Pressable onPress={handleRestore} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+    <Text style={{ color: "#9CA3AF", fontSize: 13, opacity: 0.75 }}>Restore</Text>
+  </Pressable>
+
+  <Text style={{ color: "#9CA3AF", opacity: 0.5 }}>•</Text>
+
+  <Pressable
+    onPress={() =>
+      Linking.openURL(
+        "https://sulky-carpenter-71c.notion.site/Rout-Privacy-Policy-2b993ec4136680958c89ddd0c62ae2f2"
+      )
+    }
+    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+  >
+    <Text style={{ color: "#9CA3AF", fontSize: 13, opacity: 0.75 }}>Privacy</Text>
+  </Pressable>
+
+  <Text style={{ color: "#9CA3AF", opacity: 0.5 }}>•</Text>
+
+  <Pressable
+    onPress={() =>
+      Linking.openURL(
+        "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/"
+      )
+    }
+    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+  >
+    <Text style={{ color: "#9CA3AF", fontSize: 13, opacity: 0.75 }}>Terms</Text>
+  </Pressable>
+</View>
           </ScrollView>
         </Animated.View>
       </View>
