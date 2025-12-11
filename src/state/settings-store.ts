@@ -96,6 +96,12 @@ export const useSettingsStore = create<SettingsState>()(
   )
 );
 
+// FORCE PRO MODE FOR TESTFLIGHT BUILD (auto‑override persisted values)
+useSettingsStore.setState({
+  isProUser: true,
+  forceProDevMode: true,
+});
+
 // Helper function to get store address (from settings or fallback)
 export const getStoreAddress = (): string => {
   const state = useSettingsStore.getState();
