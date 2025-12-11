@@ -1,21 +1,16 @@
-import { useSettingsStore } from "../state/settings-store";
+import { useSettingsStore, isProActive } from "../state/settings-store";
 
 /**
  * Check if user can create a route (OCR scan or manual)
  * Returns { canCreate: boolean, reason?: string }
  */
 export const canCreateRoute = (): { canCreate: boolean; reason?: string } => {
-  const { isProUser, forceProDevMode, lastFreeRouteDate } = useSettingsStore.getState();
-
-  // Dev override always allows
-  if (forceProDevMode) {
+  // TESTFLIGHT OVERRIDE: Use global Pro check that respects override
+  if (isProActive()) {
     return { canCreate: true };
   }
 
-  // Pro users always allowed
-  if (isProUser) {
-    return { canCreate: true };
-  }
+  const { lastFreeRouteDate } = useSettingsStore.getState();
 
   // Free users: check daily limit
   const today = new Date().toISOString().split("T")[0]; // YYYY-MM-DD
@@ -35,10 +30,8 @@ export const canCreateRoute = (): { canCreate: boolean; reason?: string } => {
  * Mark that a free route was used today
  */
 export const markFreeRouteUsed = (): void => {
-  const { isProUser, forceProDevMode } = useSettingsStore.getState();
-
-  // Don't track if Pro or dev mode
-  if (isProUser || forceProDevMode) {
+  // TESTFLIGHT OVERRIDE: Don't track usage if Pro is active (via override or normal)
+  if (isProActive()) {
     return;
   }
 
@@ -55,15 +48,8 @@ export const canExportMonth = (
   year: number,
   month: number
 ): { canExport: boolean; reason?: string } => {
-  const { isProUser, forceProDevMode } = useSettingsStore.getState();
-
-  // Dev override always allows
-  if (forceProDevMode) {
-    return { canExport: true };
-  }
-
-  // Pro users always allowed
-  if (isProUser) {
+  // TESTFLIGHT OVERRIDE: Use global Pro check that respects override
+  if (isProActive()) {
     return { canExport: true };
   }
 
@@ -89,15 +75,8 @@ export const canExportMonth = (
 export const canAddVaultEntry = (
   currentVaultCount: number
 ): { canAdd: boolean; reason?: string } => {
-  const { isProUser, forceProDevMode } = useSettingsStore.getState();
-
-  // Dev override always allows
-  if (forceProDevMode) {
-    return { canAdd: true };
-  }
-
-  // Pro users always allowed
-  if (isProUser) {
+  // TESTFLIGHT OVERRIDE: Use global Pro check that respects override
+  if (isProActive()) {
     return { canAdd: true };
   }
 

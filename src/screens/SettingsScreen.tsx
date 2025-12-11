@@ -3,7 +3,7 @@ import Constants from "expo-constants";
 import React, { useState, useRef, useEffect } from "react";
 import { View, Text, Pressable, ScrollView, Switch, Alert, ActivityIndicator, Animated, LayoutAnimation, UIManager, Platform, PanResponder, Dimensions, Linking, TextInput, useColorScheme, Image } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useSettingsStore } from "../state/settings-store";
+import { useSettingsStore, isProActive } from "../state/settings-store";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useDebugStore } from "../state/debug-store";
 import { API_URL } from "../utils/api-config";
@@ -60,8 +60,8 @@ export default function SettingsScreen() {
     setDummyRouteOnOCR,
     setShowTips,
     setTrackMileage,
-    isProUser,
-    forceProDevMode,
+    isProUser, // Keep for dev toggles
+    forceProDevMode, // Keep for dev toggles
     setProUser,
     setForceProDevMode,
     resetFreeDailyUsage,
@@ -572,7 +572,7 @@ export default function SettingsScreen() {
           </View>
         )}
         {/* ROUT Pro Section at Top (for non-Pro users) */}
-        {!isProUser && (
+        {!isProActive() && ( // TESTFLIGHT OVERRIDE: Use global Pro check
           <View className="mb-6">
             <Text className="text-[#9CA3AF] font-bold mb-3 uppercase tracking-wide" style={{ fontSize: 15 }}>
               ROUT Pro
@@ -598,7 +598,7 @@ export default function SettingsScreen() {
                     <Text className="text-white text-base font-bold">
                       ROUT Pro
                     </Text>
-                    {isProUser && (
+                    {isProActive() && ( // TESTFLIGHT OVERRIDE: Use global Pro check
                       <View className="ml-2 bg-[#6B9BD4] px-2 py-0.5 rounded-full">
                         <Text className="text-[#0F1112] text-xs font-bold">ACTIVE</Text>
                       </View>
@@ -783,7 +783,7 @@ export default function SettingsScreen() {
         </View>
 
         {/* ROUT Pro Section (for Pro users only) */}
-        {isProUser && (
+        {isProActive() && ( // TESTFLIGHT OVERRIDE: Use global Pro check
           <View className="mb-6">
             <Text className="text-[#9CA3AF] font-bold mb-3 uppercase tracking-wide" style={{ fontSize: 15 }}>
               ROUT Pro
@@ -809,7 +809,7 @@ export default function SettingsScreen() {
                     <Text className="text-white text-base font-bold">
                       ROUT Pro
                     </Text>
-                    {isProUser && (
+                    {isProActive() && ( // TESTFLIGHT OVERRIDE: Use global Pro check
                       <View className="ml-2 bg-[#6B9BD4] px-2 py-0.5 rounded-full">
                         <Text className="text-[#0F1112] text-xs font-bold">ACTIVE</Text>
                       </View>

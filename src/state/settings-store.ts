@@ -2,6 +2,14 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
+// ============================================================================
+// TESTFLIGHT PRO MODE OVERRIDE - GLOBAL FORCE PRO FOR TESTFLIGHT BUILDS
+// ============================================================================
+// This flag forces ALL Pro checks to return true, ignoring RevenueCat,
+// persisted values, and any other source. Set to false to disable override.
+export const FORCE_PRO_MODE_TESTFLIGHT = true;
+// ============================================================================
+
 interface SettingsState {
   proximityAlertsEnabled: boolean;
   backgroundGeofencingEnabled: boolean; // NEW: Headless background geofencing
@@ -84,8 +92,20 @@ export const useSettingsStore = create<SettingsState>()(
       setDummyRouteOnOCR: (enabled) => set({ dummyRouteOnOCR: enabled }),
       setShowTips: (enabled) => set({ showTips: enabled }),
       setTrackMileage: (enabled) => set({ trackMileage: enabled }),
-      setProUser: (value) => set({ isProUser: value }),
-      setForceProDevMode: (value) => set({ forceProDevMode: value }),
+      setProUser: (value) => {
+        // TESTFLIGHT OVERRIDE: Ignore all Pro status updates when override is active
+        if (FORCE_PRO_MODE_TESTFLIGHT) {
+          return; // No-op: don't allow RevenueCat or any other source to override
+        }
+        set({ isProUser: value });
+      },
+      setForceProDevMode: (value) => {
+        // TESTFLIGHT OVERRIDE: Ignore dev mode updates when override is active
+        if (FORCE_PRO_MODE_TESTFLIGHT) {
+          return; // No-op: override is always active
+        }
+        set({ forceProDevMode: value });
+      },
       setLastFreeRouteDate: (dateString) => set({ lastFreeRouteDate: dateString }),
       resetFreeDailyUsage: () => set({ lastFreeRouteDate: null }),
     }),
@@ -96,11 +116,47 @@ export const useSettingsStore = create<SettingsState>()(
   )
 );
 
-// FORCE PRO MODE FOR TESTFLIGHT BUILD (auto‑override persisted values)
-useSettingsStore.setState({
-  isProUser: true,
-  forceProDevMode: true,
-});
+// TESTFLIGHT OVERRIDE: Force Pro mode immediately, overriding persisted values
+if (FORCE_PRO_MODE_TESTFLIGHT) {
+  useSettingsStore.setState({
+    isProUser: true,
+    forceProDevMode: true,
+  });
+}
+
+/**
+ * GLOBAL PRO STATUS HELPER - Use this instead of reading isProUser directly
+ * This function ALWAYS returns true when FORCE_PRO_MODE_TESTFLIGHT is enabled,
+ * regardless of RevenueCat, persisted values, or any other source.
+ */
+export const getIsProUser = (): boolean => {
+  if (FORCE_PRO_MODE_TESTFLIGHT) {
+    return true; // Override: always Pro in TestFlight
+  }
+  return useSettingsStore.getState().isProUser;
+};
+
+/**
+ * GLOBAL PRO DEV MODE HELPER - Use this instead of reading forceProDevMode directly
+ */
+export const getForceProDevMode = (): boolean => {
+  if (FORCE_PRO_MODE_TESTFLIGHT) {
+    return true; // Override: always enabled in TestFlight
+  }
+  return useSettingsStore.getState().forceProDevMode;
+};
+
+/**
+ * GLOBAL PRO STATUS CHECK - Returns true if user has Pro access (via any method)
+ * Use this in components and utilities instead of checking isProUser directly
+ */
+export const isProActive = (): boolean => {
+  if (FORCE_PRO_MODE_TESTFLIGHT) {
+    return true; // Override: always Pro in TestFlight
+  }
+  const state = useSettingsStore.getState();
+  return state.isProUser || state.forceProDevMode;
+};
 
 // Helper function to get store address (from settings or fallback)
 export const getStoreAddress = (): string => {

@@ -21,7 +21,7 @@ import { getSharedImagesFromIntent, clearShareIntent } from "./src/modules/Share
 import { setPendingSharedImages } from "./src/utils/share-handler";
 import { initializeIOSShareHandler } from "./src/modules/IOSShareHandler";
 import Purchases from 'react-native-purchases';
-import { useSettingsStore } from "./src/state/settings-store";
+import { useSettingsStore, FORCE_PRO_MODE_TESTFLIGHT } from "./src/state/settings-store";
 
 LogBox.ignoreLogs(["Text strings must be rendered within a <Text>"]);
 
@@ -69,16 +69,30 @@ export default function App() {
 
     setupRC();
 
-    const listener = Purchases.addCustomerInfoUpdateListener((info) => {
-      const hasPro = Boolean(
-        info?.entitlements?.active?.["Rout Pro"]
-      );
-      useSettingsStore.getState().setProUser(hasPro);
-    });
+    // TESTFLIGHT OVERRIDE: Skip RevenueCat listener when override is active
+    // This prevents RevenueCat from overwriting the forced Pro status
+    let cleanup: (() => void) | undefined;
+    
+    if (!FORCE_PRO_MODE_TESTFLIGHT) {
+      // Normal flow: register RevenueCat listener
+      const listener = Purchases.addCustomerInfoUpdateListener((info) => {
+        const hasPro = Boolean(
+          info?.entitlements?.active?.["Rout Pro"]
+        );
+        useSettingsStore.getState().setProUser(hasPro);
+      });
+      
+      cleanup = () => {
+        Purchases.removeCustomerInfoUpdateListener(listener);
+      };
+    } else {
+      // Override is active: don't register listener
+      cleanup = () => {
+        // No-op: override is active, no listener to clean up
+      };
+    }
 
-    return () => {
-      Purchases.removeCustomerInfoUpdateListener(listener);
-    };
+    return cleanup;
   }, []);
 
   const colorScheme = useColorScheme();

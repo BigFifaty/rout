@@ -28,7 +28,7 @@ import * as Haptics from "expo-haptics";
 import { useNavigation, useRoute, useFocusEffect } from "@react-navigation/native";
 import { canAddVaultEntry } from "../utils/pro-gating";
 import ProPaywallModal from "../components/ProPaywallModal";
-import { useSettingsStore } from "../state/settings-store";
+import { useSettingsStore, isProActive } from "../state/settings-store";
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 
@@ -40,8 +40,7 @@ export default function VaultScreen() {
   const { entries, addEntry, updateEntry, deleteEntry, searchEntries, filterEntries } =
     useVaultStore();
   const { getTipStats } = useTipHistoryStore();
-  const { isProUser, forceProDevMode } = useSettingsStore();
-  const isPro = isProUser || forceProDevMode;
+  const isPro = isProActive(); // TESTFLIGHT OVERRIDE: Use global Pro check
   const [searchQuery, setSearchQuery] = useState("");
   const [activeFilter, setActiveFilter] = useState<VaultFilter>("all");
   const [showAddModal, setShowAddModal] = useState(false);

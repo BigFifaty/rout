@@ -27,7 +27,7 @@ import ProPaywallModal from "../components/ProPaywallModal";
 import { canCreateRoute, markFreeRouteUsed } from "../utils/pro-gating";
 import { useDebugStore, showDebugUI } from "../state/debug-store";
 import { checkAllPermissions, PermissionStatus, requestNotificationPermissions, openDeviceSettings } from "../utils/permissions-helper";
-import { useSettingsStore, isStoreAddressSet } from "../state/settings-store";
+import { useSettingsStore, isStoreAddressSet, isProActive } from "../state/settings-store";
 import { generateDummyRoute } from "../utils/dummy-data-generator";
 import { hasAlwaysLocation, startProximityTracking } from "../services/geofence-service";
 import { onFirstOrderOfShift } from "../services/stats-notifications";
@@ -80,7 +80,8 @@ export default function HomeScreen() {
   });
   
   // Settings toggles
-  const { proximityAlertsEnabled, notificationsEnabled, autoStartRoute, dummyRouteOnOCR, setStoreAddress, hasBeenAskedAboutStoreAddress, setHasBeenAskedAboutStoreAddress, hasBeenAskedAboutNotifications, setHasBeenAskedAboutNotifications, setProximityAlerts, setBackgroundGeofencing, setNotifications, isProUser } = useSettingsStore();
+  const { proximityAlertsEnabled, notificationsEnabled, autoStartRoute, dummyRouteOnOCR, setStoreAddress, hasBeenAskedAboutStoreAddress, setHasBeenAskedAboutStoreAddress, hasBeenAskedAboutNotifications, setHasBeenAskedAboutNotifications, setProximityAlerts, setBackgroundGeofencing, setNotifications } = useSettingsStore();
+  const isProUser = isProActive(); // TESTFLIGHT OVERRIDE: Use global Pro check
 
   // Toast state for Clear Route
   const [toastVisible, setToastVisible] = useState(false);
