@@ -130,25 +130,24 @@ export const useSettingsStore = create<SettingsState>()(
     {
       name: "rout-settings-storage",
       storage: createJSONStorage(() => AsyncStorage),
+      // Apply Pro mode overrides AFTER hydration completes to preserve persisted values like storeAddress
+      onRehydrateStorage: () => (state) => {
+        if (state) {
+          // TESTFLIGHT OVERRIDE: Force Pro mode after hydration, preserving all other persisted values
+          if (FORCE_PRO_MODE_TESTFLIGHT) {
+            state.isProUser = true;
+            state.forceProDevMode = true;
+          }
+          // ANDROID OVERRIDE: Force Pro mode after hydration on Android, preserving all other persisted values
+          if (FORCE_PRO_MODE_ANDROID && Platform.OS === "android") {
+            state.isProUser = true;
+            state.forceProDevMode = true;
+          }
+        }
+      },
     }
   )
 );
-
-// TESTFLIGHT OVERRIDE: Force Pro mode immediately, overriding persisted values
-if (FORCE_PRO_MODE_TESTFLIGHT) {
-  useSettingsStore.setState({
-    isProUser: true,
-    forceProDevMode: true,
-  });
-}
-
-// ANDROID OVERRIDE: Force Pro mode immediately on Android, overriding persisted values
-if (FORCE_PRO_MODE_ANDROID && Platform.OS === "android") {
-  useSettingsStore.setState({
-    isProUser: true,
-    forceProDevMode: true,
-  });
-}
 
 /**
  * GLOBAL PRO STATUS HELPER - Use this instead of reading isProUser directly
