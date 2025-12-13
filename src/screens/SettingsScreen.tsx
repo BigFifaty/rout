@@ -870,6 +870,81 @@ export default function SettingsScreen() {
           </View>
         </View>
 
+        {/* Developer Options Section - Visible in TestFlight and dev builds */}
+        {(Constants.appOwnership === "expo" || __DEV__) && (
+          <View className="mb-6">
+            <Text className="text-[#9CA3AF] font-bold mb-3 uppercase tracking-wide" style={{ fontSize: 15 }}>
+              Developer Options
+            </Text>
+
+            <View className="bg-white/5 rounded-md p-4 mb-3">
+              <View className="flex-row items-center justify-between mb-4">
+                <View className="flex-1">
+                  <Text className="text-white text-base font-bold mb-1">
+                    Force Pro Mode
+                  </Text>
+                  <Text className="text-[#9CA3AF] text-sm">
+                    Treat user as Pro (updates isProUser)
+                  </Text>
+                </View>
+                <Switch
+                  value={isProUser}
+                  onValueChange={(value) => {
+                    setProUser(value);
+                  }}
+                  trackColor={{ false: "#374151", true: "#6B9BD4" }}
+                  thumbColor={isProUser ? "#FFFFFF" : "#9CA3AF"}
+                />
+              </View>
+
+              <View className="flex-row items-center justify-between mb-4">
+                <View className="flex-1">
+                  <Text className="text-white text-base font-bold mb-1">
+                    Enable Pro Mode (Dev Only)
+                  </Text>
+                  <Text className="text-[#9CA3AF] text-sm">
+                    Override Pro restrictions for testing
+                  </Text>
+                </View>
+                <Switch
+                  value={forceProDevMode}
+                  onValueChange={(value) => {
+                    setForceProDevMode(value);
+                    setProUser(value); // Also set isProUser when dev mode is toggled
+                  }}
+                  trackColor={{ false: "#374151", true: "#6B9BD4" }}
+                  thumbColor={forceProDevMode ? "#FFFFFF" : "#9CA3AF"}
+                />
+              </View>
+
+              <Pressable
+                onPress={async () => {
+                  await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  resetFreeDailyUsage();
+                  Alert.alert("Success", "Free usage counter reset.");
+                }}
+                className="bg-white/5 rounded-md p-3 mb-3 active:opacity-70"
+              >
+                <Text className="text-white text-base font-bold text-center">
+                  Reset Free Usage Counter
+                </Text>
+              </Pressable>
+
+              <Pressable
+                onPress={async () => {
+                  await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  setShowPaywall(true);
+                }}
+                className="bg-white/5 rounded-md p-3 active:opacity-70"
+              >
+                <Text className="text-white text-base font-bold text-center">
+                  Show Paywall
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        )}
+
         {/* Developer Tools Accordion - Collapsed by default, at bottom */}
         {/* Visible in dev, debug, and TestFlight (runtime check) */}
         {(__DEV__ || debugEnabled || Constants.appOwnership === "expo") && (
@@ -1031,81 +1106,6 @@ export default function SettingsScreen() {
                     </View>
                   </View>
                 </Pressable>
-
-                {/* Developer Options Section (moved here) */}
-                {__DEV__ && (
-                  <View className="mb-6">
-                    <Text className="text-[#9CA3AF] font-bold mb-3 uppercase tracking-wide" style={{ fontSize: 15 }}>
-                      Developer Options
-                    </Text>
-
-                    <View className="bg-white/5 rounded-md p-4 mb-3">
-                      <View className="flex-row items-center justify-between mb-4">
-                        <View className="flex-1">
-                          <Text className="text-white text-base font-bold mb-1">
-                            Force Pro Mode
-                          </Text>
-                          <Text className="text-[#9CA3AF] text-sm">
-                            Treat user as Pro (updates isProUser)
-                          </Text>
-                        </View>
-                        <Switch
-                          value={isProUser}
-                          onValueChange={(value) => {
-                            setProUser(value);
-                          }}
-                          trackColor={{ false: "#374151", true: "#6B9BD4" }}
-                          thumbColor={isProUser ? "#FFFFFF" : "#9CA3AF"}
-                        />
-                      </View>
-
-                      <View className="flex-row items-center justify-between mb-4">
-                        <View className="flex-1">
-                          <Text className="text-white text-base font-bold mb-1">
-                            Enable Pro Mode (Dev Only)
-                          </Text>
-                          <Text className="text-[#9CA3AF] text-sm">
-                            Override Pro restrictions for testing
-                          </Text>
-                        </View>
-                        <Switch
-                          value={forceProDevMode}
-                          onValueChange={(value) => {
-                            setForceProDevMode(value);
-                            setProUser(value); // Also set isProUser when dev mode is toggled
-                          }}
-                          trackColor={{ false: "#374151", true: "#6B9BD4" }}
-                          thumbColor={forceProDevMode ? "#FFFFFF" : "#9CA3AF"}
-                        />
-                      </View>
-
-                      <Pressable
-                        onPress={async () => {
-                          await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                          resetFreeDailyUsage();
-                          Alert.alert("Success", "Free usage counter reset.");
-                        }}
-                        className="bg-white/5 rounded-md p-3 mb-3 active:opacity-70"
-                      >
-                        <Text className="text-white text-base font-bold text-center">
-                          Reset Free Usage Counter
-                        </Text>
-                      </Pressable>
-
-                      <Pressable
-                        onPress={async () => {
-                          await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                          setShowPaywall(true);
-                        }}
-                        className="bg-white/5 rounded-md p-3 active:opacity-70"
-                      >
-                        <Text className="text-white text-base font-bold text-center">
-                          Show Paywall
-                        </Text>
-                      </Pressable>
-                    </View>
-                  </View>
-                )}
               </>
             )}
           </View>

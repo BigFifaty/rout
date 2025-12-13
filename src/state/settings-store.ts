@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Platform } from "react-native";
 
 // ============================================================================
 // TESTFLIGHT PRO MODE OVERRIDE - GLOBAL FORCE PRO FOR TESTFLIGHT BUILDS
@@ -8,6 +9,15 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 // This flag forces ALL Pro checks to return true, ignoring RevenueCat,
 // persisted values, and any other source. Set to false to disable override.
 export const FORCE_PRO_MODE_TESTFLIGHT = true;
+// ============================================================================
+
+// ============================================================================
+// ANDROID PRO MODE OVERRIDE - FORCE PRO FOR ANDROID BUILDS
+// ============================================================================
+// This flag forces ALL Pro checks to return true on Android, ignoring RevenueCat,
+// persisted values, and any other source. Set to false to disable override.
+// Does not affect iOS behavior.
+export const FORCE_PRO_MODE_ANDROID = true;
 // ============================================================================
 
 interface SettingsState {
@@ -97,12 +107,20 @@ export const useSettingsStore = create<SettingsState>()(
         if (FORCE_PRO_MODE_TESTFLIGHT) {
           return; // No-op: don't allow RevenueCat or any other source to override
         }
+        // ANDROID OVERRIDE: Ignore all Pro status updates when override is active on Android
+        if (FORCE_PRO_MODE_ANDROID && Platform.OS === "android") {
+          return; // No-op: don't allow RevenueCat or any other source to override on Android
+        }
         set({ isProUser: value });
       },
       setForceProDevMode: (value) => {
         // TESTFLIGHT OVERRIDE: Ignore dev mode updates when override is active
         if (FORCE_PRO_MODE_TESTFLIGHT) {
           return; // No-op: override is always active
+        }
+        // ANDROID OVERRIDE: Ignore dev mode updates when override is active on Android
+        if (FORCE_PRO_MODE_ANDROID && Platform.OS === "android") {
+          return; // No-op: override is always active on Android
         }
         set({ forceProDevMode: value });
       },
@@ -124,14 +142,26 @@ if (FORCE_PRO_MODE_TESTFLIGHT) {
   });
 }
 
+// ANDROID OVERRIDE: Force Pro mode immediately on Android, overriding persisted values
+if (FORCE_PRO_MODE_ANDROID && Platform.OS === "android") {
+  useSettingsStore.setState({
+    isProUser: true,
+    forceProDevMode: true,
+  });
+}
+
 /**
  * GLOBAL PRO STATUS HELPER - Use this instead of reading isProUser directly
  * This function ALWAYS returns true when FORCE_PRO_MODE_TESTFLIGHT is enabled,
+ * or when FORCE_PRO_MODE_ANDROID is enabled on Android,
  * regardless of RevenueCat, persisted values, or any other source.
  */
 export const getIsProUser = (): boolean => {
   if (FORCE_PRO_MODE_TESTFLIGHT) {
     return true; // Override: always Pro in TestFlight
+  }
+  if (FORCE_PRO_MODE_ANDROID && Platform.OS === "android") {
+    return true; // Override: always Pro on Android
   }
   return useSettingsStore.getState().isProUser;
 };
@@ -143,6 +173,9 @@ export const getForceProDevMode = (): boolean => {
   if (FORCE_PRO_MODE_TESTFLIGHT) {
     return true; // Override: always enabled in TestFlight
   }
+  if (FORCE_PRO_MODE_ANDROID && Platform.OS === "android") {
+    return true; // Override: always enabled on Android
+  }
   return useSettingsStore.getState().forceProDevMode;
 };
 
@@ -153,6 +186,9 @@ export const getForceProDevMode = (): boolean => {
 export const isProActive = (): boolean => {
   if (FORCE_PRO_MODE_TESTFLIGHT) {
     return true; // Override: always Pro in TestFlight
+  }
+  if (FORCE_PRO_MODE_ANDROID && Platform.OS === "android") {
+    return true; // Override: always Pro on Android
   }
   const state = useSettingsStore.getState();
   return state.isProUser || state.forceProDevMode;
