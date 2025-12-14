@@ -7,7 +7,8 @@ import { getStoreAddress, isStoreAddressSet } from "../state/settings-store";
  * Build Google Maps URL for multiple delivery addresses (Android)
  * De-duplicates and filters empty/invalid addresses
  * Automatically appends Domino's store as hidden final stop (not shown in UI)
- * Format: google.navigation:q=STOP1&waypoints=STOP2|STOP3|DOMINOES
+ * Uses HTTPS format for better reliability on Android
+ * Format: https://www.google.com/maps/dir/?api=1&destination=STOP1&waypoints=STOP2|STOP3|DOMINOES&travelmode=driving
  */
 export const buildGoogleMapsUrl = (stops: DeliveryAddress[]): string => {
   // Filter and deduplicate addresses
@@ -46,9 +47,10 @@ export const buildGoogleMapsUrl = (stops: DeliveryAddress[]): string => {
     }
   }
 
+  // Use HTTPS format for better reliability on Android
   if (addressList.length === 1) {
     const encodedAddress = encodeURIComponent(addressList[0]);
-    return `google.navigation:q=${encodedAddress}`;
+    return `https://www.google.com/maps/dir/?api=1&destination=${encodedAddress}&travelmode=driving`;
   }
 
   // Multiple destinations - last stop (Domino's store) is destination, earlier stops are waypoints
@@ -57,7 +59,7 @@ export const buildGoogleMapsUrl = (stops: DeliveryAddress[]): string => {
     .map((addr) => encodeURIComponent(addr))
     .join("|");
 
-  return `google.navigation:q=${destination}&waypoints=${waypoints}`;
+  return `https://www.google.com/maps/dir/?api=1&destination=${destination}&waypoints=${waypoints}&travelmode=driving`;
 };
 
 /**
@@ -129,15 +131,35 @@ export const startNavigation = async (
     }
 
     // Build platform-specific URL
-    const url = Platform.OS === "android" 
-      ? buildGoogleMapsUrl(stops)
-      : buildAppleMapsUrl(stops);
+    let url: string;
+    if (Platform.OS === "android") {
+      // Android: Always use Google Maps HTTPS URL
+      url = buildGoogleMapsUrl(stops);
+      // Safety check: Ensure we never use Apple Maps URLs on Android
+      if (url.startsWith("maps://")) {
+        console.error("[Maps] Error: Apple Maps URL detected on Android, falling back to Google Maps");
+        url = buildGoogleMapsUrl(stops); // Rebuild to ensure correct format
+      }
+    } else {
+      // iOS: Use Apple Maps
+      url = buildAppleMapsUrl(stops);
+    }
     
     if (!url) {
       return {
         success: false,
         usedInApp: false,
         error: "No valid addresses found",
+      };
+    }
+
+    // Safety check: Prevent Apple Maps URLs on Android
+    if (Platform.OS === "android" && url.startsWith("maps://")) {
+      console.error("[Maps] Error: Attempted to use Apple Maps on Android, aborting");
+      return {
+        success: false,
+        usedInApp: false,
+        error: "Invalid maps URL for Android platform",
       };
     }
 
@@ -197,8 +219,9 @@ export const openSingleAddressInMaps = async (
 ): Promise<void> => {
   try {
     const encodedAddress = encodeURIComponent(address);
+    // Use HTTPS format for Android (more reliable than google.navigation:)
     const url = Platform.OS === "android"
-      ? `google.navigation:q=${encodedAddress}`
+      ? `https://www.google.com/maps/dir/?api=1&destination=${encodedAddress}&travelmode=driving`
       : `maps://?daddr=${encodedAddress}&dirflg=d`;
 
     const canOpen = await Linking.canOpenURL(url);

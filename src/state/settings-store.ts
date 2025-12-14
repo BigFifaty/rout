@@ -103,6 +103,11 @@ export const useSettingsStore = create<SettingsState>()(
       setShowTips: (enabled) => set({ showTips: enabled }),
       setTrackMileage: (enabled) => set({ trackMileage: enabled }),
       setProUser: (value) => {
+        // DEV MODE: Always allow manual toggling in dev builds
+        if (__DEV__) {
+          set({ isProUser: value });
+          return;
+        }
         // TESTFLIGHT OVERRIDE: Ignore all Pro status updates when override is active
         if (FORCE_PRO_MODE_TESTFLIGHT) {
           return; // No-op: don't allow RevenueCat or any other source to override
@@ -114,6 +119,11 @@ export const useSettingsStore = create<SettingsState>()(
         set({ isProUser: value });
       },
       setForceProDevMode: (value) => {
+        // DEV MODE: Always allow manual toggling in dev builds
+        if (__DEV__) {
+          set({ forceProDevMode: value });
+          return;
+        }
         // TESTFLIGHT OVERRIDE: Ignore dev mode updates when override is active
         if (FORCE_PRO_MODE_TESTFLIGHT) {
           return; // No-op: override is always active
@@ -133,15 +143,19 @@ export const useSettingsStore = create<SettingsState>()(
       // Apply Pro mode overrides AFTER hydration completes to preserve persisted values like storeAddress
       onRehydrateStorage: () => (state) => {
         if (state) {
-          // TESTFLIGHT OVERRIDE: Force Pro mode after hydration, preserving all other persisted values
-          if (FORCE_PRO_MODE_TESTFLIGHT) {
-            state.isProUser = true;
-            state.forceProDevMode = true;
-          }
-          // ANDROID OVERRIDE: Force Pro mode after hydration on Android, preserving all other persisted values
-          if (FORCE_PRO_MODE_ANDROID && Platform.OS === "android") {
-            state.isProUser = true;
-            state.forceProDevMode = true;
+          // DEV MODE: Don't override if user has manually toggled Pro mode off
+          // In dev mode, allow manual control via settings toggles
+          if (!__DEV__) {
+            // TESTFLIGHT OVERRIDE: Force Pro mode after hydration, preserving all other persisted values
+            if (FORCE_PRO_MODE_TESTFLIGHT) {
+              state.isProUser = true;
+              state.forceProDevMode = true;
+            }
+            // ANDROID OVERRIDE: Force Pro mode after hydration on Android, preserving all other persisted values
+            if (FORCE_PRO_MODE_ANDROID && Platform.OS === "android") {
+              state.isProUser = true;
+              state.forceProDevMode = true;
+            }
           }
         }
       },
@@ -154,8 +168,13 @@ export const useSettingsStore = create<SettingsState>()(
  * This function ALWAYS returns true when FORCE_PRO_MODE_TESTFLIGHT is enabled,
  * or when FORCE_PRO_MODE_ANDROID is enabled on Android,
  * regardless of RevenueCat, persisted values, or any other source.
+ * In dev mode, respects manual toggles.
  */
 export const getIsProUser = (): boolean => {
+  // DEV MODE: Respect manual toggles in dev builds
+  if (__DEV__) {
+    return useSettingsStore.getState().isProUser;
+  }
   if (FORCE_PRO_MODE_TESTFLIGHT) {
     return true; // Override: always Pro in TestFlight
   }
@@ -167,8 +186,13 @@ export const getIsProUser = (): boolean => {
 
 /**
  * GLOBAL PRO DEV MODE HELPER - Use this instead of reading forceProDevMode directly
+ * In dev mode, respects manual toggles.
  */
 export const getForceProDevMode = (): boolean => {
+  // DEV MODE: Respect manual toggles in dev builds
+  if (__DEV__) {
+    return useSettingsStore.getState().forceProDevMode;
+  }
   if (FORCE_PRO_MODE_TESTFLIGHT) {
     return true; // Override: always enabled in TestFlight
   }
@@ -181,8 +205,14 @@ export const getForceProDevMode = (): boolean => {
 /**
  * GLOBAL PRO STATUS CHECK - Returns true if user has Pro access (via any method)
  * Use this in components and utilities instead of checking isProUser directly
+ * In dev mode, respects manual toggles.
  */
 export const isProActive = (): boolean => {
+  // DEV MODE: Respect manual toggles in dev builds
+  if (__DEV__) {
+    const state = useSettingsStore.getState();
+    return state.isProUser || state.forceProDevMode;
+  }
   if (FORCE_PRO_MODE_TESTFLIGHT) {
     return true; // Override: always Pro in TestFlight
   }

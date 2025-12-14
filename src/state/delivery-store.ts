@@ -6,6 +6,8 @@ import { onRouteCompleted } from "../services/stats-notifications";
 import { generateAppleMapsUrl } from "../utils/maps";
 import { recalculateRouteDistances } from "../utils/route-distances";
 import { calculateRouteETA } from "../utils/eta-calculator";
+import { useMileageStore } from "./mileage-store";
+import { useSettingsStore } from "./settings-store";
 
 // Helper function to extract emoji badges from notes
 export const extractEmojiBadges = (address: DeliveryAddress): string[] => {
@@ -171,6 +173,33 @@ export const useDeliveryStore = create<DeliveryState>()(
             savedLocations,
             currentRoute: null,
           });
+
+          // Track mileage from route distances if geofence tracking didn't record any
+          // This ensures mileage is always recorded even if proximity tracking wasn't used
+          try {
+            const mileageStore = useMileageStore.getState();
+            const { trackMileage } = useSettingsStore.getState();
+            
+            if (trackMileage) {
+              // Check if mileage was already tracked via geofences
+              const existingRouteMiles = mileageStore.getRouteMiles(current.id);
+              
+              // If no mileage was tracked (or it's 0), use route distances as fallback
+              if (existingRouteMiles === 0 || existingRouteMiles === undefined) {
+                const routeDistances = get().routeDistances[current.id];
+                if (routeDistances && routeDistances.tripTotal > 0) {
+                  // Add route mileage from calculated trip total
+                  mileageStore.addRouteMiles(current.id, routeDistances.tripTotal);
+                  // Add to daily/weekly totals
+                  mileageStore.addMileage(routeDistances.tripTotal);
+                  console.log(`[Mileage] Recorded ${routeDistances.tripTotal.toFixed(2)} miles from route distances for route: ${current.id}`);
+                }
+              }
+            }
+          } catch (error) {
+            console.error("[DeliveryStore] Error tracking mileage on route completion:", error);
+            // Continue - mileage tracking is optional
+          }
 
           // Trigger stats notifications after route completion
           onRouteCompleted(completedRoute.id).catch((error) => {

@@ -69,7 +69,17 @@ const collectMileageData = (year?: number, month?: number): MileageEntry[] => {
     let dailyTotal = 0;
 
     dateRoutes.forEach((route) => {
-      const routeMiles = mileageStore.getRouteMiles(route.id);
+      // Get mileage from mileage store (geofence-tracked)
+      let routeMiles = mileageStore.getRouteMiles(route.id);
+      
+      // Fallback: If no mileage was tracked via geofences, use route distances
+      if (routeMiles === 0 || routeMiles === undefined) {
+        const routeDistances = deliveryStore.getRouteDistances(route.id);
+        if (routeDistances && routeDistances.tripTotal > 0) {
+          routeMiles = routeDistances.tripTotal;
+        }
+      }
+      
       dailyTotal += routeMiles;
 
       // Get timestamp from route (use completedAt if available, otherwise createdAt)
@@ -82,14 +92,21 @@ const collectMileageData = (year?: number, month?: number): MileageEntry[] => {
       const ampm = hours >= 12 ? "PM" : "AM";
       const timestamp = `${hour12}:${String(minutes).padStart(2, "0")} ${ampm}`;
 
+      // Get route distances for per-stop mileage
+      const routeDistances = deliveryStore.getRouteDistances(route.id);
+
       // Get per-stop mileage from route distances
       if (route.addresses && route.addresses.length > 0) {
         route.addresses.forEach((addr, idx) => {
-          // Try to get stop distance from route distances store
-          // For now, we'll use a simple approximation: divide route miles by number of stops
-          const perStopMileage = route.addresses.length > 0 
-            ? routeMiles / route.addresses.length 
-            : 0;
+          let perStopMileage = 0;
+          
+          // Try to get actual stop distance from route distances
+          if (routeDistances && routeDistances.distances && routeDistances.distances[addr.id] !== undefined) {
+            perStopMileage = routeDistances.distances[addr.id];
+          } else if (routeMiles > 0 && route.addresses.length > 0) {
+            // Fallback: divide route miles by number of stops if no per-stop data
+            perStopMileage = routeMiles / route.addresses.length;
+          }
 
           const orderNumber = addr.orderNumber !== undefined 
             ? String(addr.orderNumber) 

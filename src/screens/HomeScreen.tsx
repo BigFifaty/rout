@@ -1953,7 +1953,10 @@ export default function HomeScreen() {
               bottom: 0,
               justifyContent: "center",
               // Account for top header (insets.top + 56 + 8) and bottom tab bar (60 + max(insets.bottom, 34/24) + 8)
-              paddingTop: insets.top + 64,
+              // On Android, ensure minimum status bar height (24px) if insets.top is 0 or very small
+              paddingTop: Platform.OS === "android" 
+                ? Math.max(insets.top, 24) + 64
+                : insets.top + 64,
               paddingBottom: Platform.OS === "ios" 
                 ? 60 + Math.max(insets.bottom, 34) + 8
                 : 60 + Math.max(insets.bottom, 24) + 8,

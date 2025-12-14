@@ -6,7 +6,7 @@
   "build": {
     "development": {
       "developmentClient": false,
-      "distribution": "internal",
+      "distribution": "store",
       "ios": {
         "simulator": false
       },
