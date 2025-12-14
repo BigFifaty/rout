@@ -32,6 +32,7 @@ import { generateDummyRoute } from "../utils/dummy-data-generator";
 import { hasAlwaysLocation, startProximityTracking } from "../services/geofence-service";
 import { onFirstOrderOfShift } from "../services/stats-notifications";
 import * as Notifications from "expo-notifications";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   getPendingDeepLinkAction,
   getPendingDeepLinkParams,
@@ -64,6 +65,103 @@ export default function HomeScreen() {
   const { setCurrentRoute, currentRoute, clearCurrentRoute, completeRoute, routeHistory } = useDeliveryStore();
   const { upsertTip, entries } = useTipHistoryStore();
   const { setLastError, debugEnabled, setDebugEnabled } = useDebugStore();
+  // --- Added for hero popover/button ---
+  const heroButtonRef = useRef<View>(null);
+  const [showHeroPopover, setShowHeroPopover] = useState(false); // delayed show for testing
+  const heroPopoverOpacity = useRef(new Animated.Value(0)).current;
+  // Multi-step onboarding state
+  const [onboardingStep, setOnboardingStep] = useState<1 | 2>(1);
+  const [hasSeenOnboarding, setHasSeenOnboarding] = useState<boolean | null>(null); // null = not checked yet
+
+  const dismissHeroPopover = () => {
+    if (onboardingStep === 1) {
+      // Fade out step 1 first
+      Animated.timing(heroPopoverOpacity, {
+        toValue: 0,
+        duration: 150,
+        useNativeDriver: true,
+      }).start(() => {
+        // Switch to step 2
+        setOnboardingStep(2);
+
+        // Fade step 2 back in
+        heroPopoverOpacity.setValue(0);
+        Animated.timing(heroPopoverOpacity, {
+          toValue: 1,
+          duration: 180,
+          useNativeDriver: true,
+        }).start();
+      });
+    } else {
+      // Final dismiss - persist flag that onboarding has been seen
+      Animated.timing(heroPopoverOpacity, {
+        toValue: 0,
+        duration: 180,
+        useNativeDriver: true,
+      }).start(async () => {
+        setShowHeroPopover(false);
+        setOnboardingStep(1);
+        // Persist flag that user has seen onboarding
+        await AsyncStorage.setItem("hasSeenHomeOnboarding", "true");
+        setHasSeenOnboarding(true);
+      });
+    }
+  };
+
+  // Check if user has seen onboarding on mount
+  useEffect(() => {
+    const checkOnboardingStatus = async () => {
+      try {
+        const hasSeen = await AsyncStorage.getItem("hasSeenHomeOnboarding");
+        setHasSeenOnboarding(hasSeen === "true");
+      } catch (error) {
+        console.error("Error checking onboarding status:", error);
+        setHasSeenOnboarding(false); // Default to showing onboarding if error
+      }
+    };
+    checkOnboardingStatus();
+  }, []);
+
+  useEffect(() => {
+    // Don't show onboarding if user has already seen it
+    if (hasSeenOnboarding === true) {
+      return;
+    }
+
+    // Wait for onboarding status check to complete
+    if (hasSeenOnboarding === null) {
+      return;
+    }
+
+    // Do NOT start onboarding while permission flows or banners are active
+    if (
+      showNotificationPrompt ||
+      showAlwaysLocationPrompt ||
+      showLocationBanner ||
+      showNotificationBanner
+    ) {
+      return;
+    }
+
+    const timeout = setTimeout(() => {
+      setOnboardingStep(1);
+      setShowHeroPopover(true);
+      heroPopoverOpacity.setValue(0);
+      Animated.timing(heroPopoverOpacity, {
+        toValue: 1,
+        duration: 220,
+        useNativeDriver: true,
+      }).start();
+    }, 3000); // 3s delay AFTER UI is ready
+
+    return () => clearTimeout(timeout);
+  }, [
+    hasSeenOnboarding,
+    showNotificationPrompt,
+    showAlwaysLocationPrompt,
+    showLocationBanner,
+    showNotificationBanner,
+  ]);
 
   // Permission state
   const [permissions, setPermissions] = useState<PermissionStatus>({
@@ -1442,6 +1540,197 @@ export default function HomeScreen() {
       edges={["top", "bottom"]}
       style={Platform.OS === "android" ? { flex: 1, width: "100%" } : undefined}
     >
+      {/* Hero onboarding popover */}
+      {showHeroPopover && (
+        <Modal visible transparent animationType="none">
+          <Animated.View
+            style={{
+              position: "absolute",
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              backgroundColor: heroPopoverOpacity.interpolate({
+                inputRange: [0, 1],
+                outputRange: ["rgba(0,0,0,0)", "rgba(0,0,0,0.45)"],
+              }),
+            }}
+          >
+            <Pressable
+              onPress={dismissHeroPopover}
+              style={{ flex: 1 }}
+            />
+          </Animated.View>
+          {/* Popover step 1: hero scan */}
+          {onboardingStep === 1 && (
+            <Animated.View
+              style={{
+                opacity: heroPopoverOpacity,
+                position: "absolute",
+                top: SCREEN_HEIGHT * 0.24, // moved further up
+                left: SCREEN_WIDTH * 0.54, // moved slightly left (~¼ inch)
+                transform: [{ translateX: -160 }],
+                zIndex: 1000,
+              }}
+              pointerEvents="box-none"
+            >
+              {/* Speech bubble */}
+              <View
+                style={{
+                  width: 320, // slightly smaller
+                  backgroundColor: "rgba(24,27,31,0.96)",
+                  borderRadius: 20,
+                  padding: 16,
+                  shadowColor: "#000",
+                  shadowOpacity: 0.4,
+                  shadowRadius: 20,
+                  elevation: 20,
+                }}
+              >
+                {/* Header */}
+                <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 10 }}>
+                  <View
+                    style={{
+                      width: 32,
+                      height: 32,
+                      borderRadius: 16,
+                      backgroundColor: "rgba(59,130,246,0.18)",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      marginRight: 10,
+                    }}
+                  >
+                    <Ionicons name="flash-outline" size={17} color="#60A5FA" />
+                  </View>
+
+                  <Text style={{ color: "#FFFFFF", fontSize: 16, fontWeight: "600", flex: 1 }}>
+                    Build your route instantly
+                  </Text>
+
+                  <Pressable onPress={dismissHeroPopover}>
+                    <Ionicons name="close" size={18} color="#9CA3AF" />
+                  </Pressable>
+                </View>
+
+                {/* Body */}
+                <Text style={{ color: "#9CA3AF", fontSize: 13.5, lineHeight: 19 }}>
+                  Tap the large center button to scan a{" "}
+                  <Text style={{ fontWeight: "600", color: "#E5E7EB" }}>receipt</Text> or{" "}
+                  <Text style={{ fontWeight: "600", color: "#E5E7EB" }}>screenshot</Text> and automatically
+                  generate your delivery route.
+                </Text>
+
+                {/* Footer */}
+                <View style={{ marginTop: 14, alignItems: "flex-end" }}>
+                  <Pressable onPress={dismissHeroPopover}>
+                    <Text style={{ color: "#60A5FA", fontSize: 13.5, fontWeight: "500" }}>
+                      Got it
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
+
+              {/* Triangle pointer */}
+              <View
+                style={{
+                  position: "absolute",
+                  bottom: -8,
+                  left: 70, // moved left by ~¼ inch
+                  width: 16,
+                  height: 16,
+                  backgroundColor: "rgba(24,27,31,0.96)",
+                  transform: [{ rotate: "45deg" }],
+                }}
+              />
+            </Animated.View>
+          )}
+          {/* Popover step 2: custom route / plus button */}
+          {onboardingStep === 2 && (
+            <Animated.View
+              style={{
+                opacity: heroPopoverOpacity,
+                position: "absolute",
+                bottom: SCREEN_HEIGHT * 0.14 - 10, // moved down by ~10px
+                left: "50%",
+                transform: [{ translateX: -150 }],
+                zIndex: 1000,
+              }}
+              pointerEvents="box-none"
+            >
+              {/* Speech bubble */}
+              <View
+                style={{
+                  width: 300,
+                  backgroundColor: "rgba(24,27,31,0.96)",
+                  borderRadius: 18,
+                  padding: 16,
+                  shadowColor: "#000",
+                  shadowOpacity: 0.35,
+                  shadowRadius: 18,
+                  elevation: 18,
+                }}
+              >
+                {/* Header */}
+                <Text
+                  style={{
+                    color: "#FFFFFF",
+                    fontSize: 15,
+                    fontWeight: "600",
+                    marginBottom: 6,
+                  }}
+                >
+                  📍 Custom routes & camera
+                </Text>
+
+                {/* Body */}
+                <Text
+                  style={{
+                    color: "#9CA3AF",
+                    fontSize: 13.5,
+                    lineHeight: 18,
+                  }}
+                >
+                  Use the plus button to build custom routes, or tap the camera to take photos of receipts and screenshots.
+                </Text>
+
+                {/* Footer */}
+                <View style={{ marginTop: 12, alignItems: "flex-end" }}>
+                  <Pressable onPress={dismissHeroPopover}>
+                    <Text style={{ color: "#60A5FA", fontSize: 13.5, fontWeight: "500" }}>
+                      Got it
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
+
+              {/* Flipped triangle pointer (top-left) */}
+              <View
+                style={{
+                  position: "absolute",
+                  top: -8,
+                  left: 33, // moved farther outward by 10px
+                  width: 16,
+                  height: 16,
+                  backgroundColor: "rgba(24,27,31,0.96)",
+                  transform: [{ rotate: "225deg" }],
+                }}
+              />
+              {/* Flipped triangle pointer (top-right) */}
+              <View
+                style={{
+                  position: "absolute",
+                  top: -8,
+                  right: 38, // moved farther outward by 10px
+                  width: 16,
+                  height: 16,
+                  backgroundColor: "rgba(24,27,31,0.96)",
+                  transform: [{ rotate: "225deg" }],
+                }}
+              />
+            </Animated.View>
+          )}
+        </Modal>
+      )}
       {/* Animated Grid Background */}
       <Animated.View
         style={{
@@ -1978,23 +2267,26 @@ export default function HomeScreen() {
                 }}
               >
                 {/* Container for hero circle and action buttons */}
-                <View style={{ position: 'relative', width: 252, height: 252 }}>
+                <View
+                  ref={heroButtonRef}
+                  style={{ position: 'relative', width: 315, height: 315 }}
+                >
                   {/* Dashed circular border - outside blue border, linked to hero button animation */}
                   <Animated.View 
                     style={{ 
                       position: 'absolute', 
-                      width: 252, 
-                      height: 252, 
+                      width: 315, 
+                      height: 315, 
                       top: 0, 
                       left: 0,
                       transform: [{ scale: heroButtonScale }],
                     }}
                   >
-                    <Svg width={252} height={252} style={{ position: 'absolute' }}>
+                    <Svg width={315} height={315} style={{ position: 'absolute' }}>
                       <Circle
-                        cx={126}
-                        cy={126}
-                        r={125}
+                        cx={157.5}
+                        cy={157.5}
+                        r={156.25}
                         stroke="rgba(255, 255, 255, 0.15)"
                         strokeWidth={1}
                         fill="none"
@@ -2005,12 +2297,12 @@ export default function HomeScreen() {
                   </Animated.View>
 
                   {/* Main hero button with gradient border */}
-                  <View style={{ position: 'absolute', top: 10, left: 10 }}>
+                  <View style={{ position: 'absolute', top: 12.5, left: 12.5 }}>
                     <Pressable
                       onPressIn={() => {
-                        // Scale down on press (same as order cards: scale down from 1.0 to 0.9325)
+                        // Scale down on press (reduced by 30% for more subtle effect)
                         Animated.spring(heroButtonScale, {
-                          toValue: 0.9325, // Scale down slightly
+                          toValue: 0.95275, // Scale down slightly (reduced from 0.9325 by 30%)
                           useNativeDriver: true,
                           tension: 300,
                           friction: 10,
@@ -2028,16 +2320,16 @@ export default function HomeScreen() {
                       }}
                       className="items-center justify-center"
                       style={{
-                        width: 232, // 166 * 1.4
-                        height: 232, // 166 * 1.4
+                        width: 290, // 232 * 1.25
+                        height: 290, // 232 * 1.25
                       }}
                       accessibilityLabel="Upload route screenshot"
                       accessibilityRole="button"
                     >
                       <Animated.View
                         style={{
-                          width: 232,
-                          height: 232,
+                          width: 290,
+                          height: 290,
                           transform: [{ scale: heroButtonScale }],
                         }}
                       >
@@ -2050,12 +2342,12 @@ export default function HomeScreen() {
                         });
 
                         return (
-                          <View style={{ width: 232, height: 232 }}>
+                          <View style={{ width: 290, height: 290 }}>
                             <Animated.View
                               style={{
-                                width: 232,
-                                height: 232,
-                                borderRadius: 116,
+                                width: 290,
+                                height: 290,
+                                borderRadius: 145,
                                 transform: reduceMotionEnabled ? [] : [{ rotate }],
                                 position: 'absolute',
                               }}
@@ -2065,14 +2357,14 @@ export default function HomeScreen() {
                                 start={{ x: 0, y: 0 }}
                                 end={{ x: 1, y: 1 }}
                                 style={{
-                                  width: 232,
-                                  height: 232,
-                                  borderRadius: 116,
-                                  padding: 3, // Border width
+                                  width: 290,
+                                  height: 290,
+                                  borderRadius: 145,
+                                  padding: 3.75, // Border width (3 * 1.25)
                                   shadowColor: '#3B82F6',
-                                  shadowOffset: { width: 0, height: 4 },
+                                  shadowOffset: { width: 0, height: 5 },
                                   shadowOpacity: 0.4,
-                                  shadowRadius: 12,
+                                  shadowRadius: 15,
                                   elevation: 8,
                                 }}
                               >
@@ -2080,7 +2372,7 @@ export default function HomeScreen() {
                                 <View
                                   style={{
                                     flex: 1,
-                                    borderRadius: 113,
+                                    borderRadius: 141.25,
                                     backgroundColor: '#121518', // Solid dark grey
                                   }}
                                 />
@@ -2090,12 +2382,12 @@ export default function HomeScreen() {
                             <View
                               style={{
                                 position: 'absolute',
-                                width: 226, // 232 - 6 (accounting for border padding)
-                                height: 226,
-                                borderRadius: 113,
+                                width: 282.5, // 290 - 7.5 (accounting for border padding)
+                                height: 282.5,
+                                borderRadius: 141.25,
                                 backgroundColor: '#121518', // Same dark gray as button background
-                                top: 3, // Match border padding
-                                left: 3,
+                                top: 3.75, // Match border padding
+                                left: 3.75,
                               }}
                             />
                             {/* Still roads texture layer - outside rotating container, animated fade-in */}
@@ -2103,20 +2395,20 @@ export default function HomeScreen() {
                               source={require("../../assets/roads-texture-2.png")}
                               style={{
                                 position: 'absolute',
-                                width: 226, // 232 - 6 (accounting for border padding)
-                                height: 226,
-                                borderRadius: 113,
+                                width: 282.5, // 290 - 7.5 (accounting for border padding)
+                                height: 282.5,
+                                borderRadius: 141.25,
                                 opacity: roadsTextureOpacity, // Animated fade-in from 0 to 0.21
-                                top: 3, // Match border padding
-                                left: 3,
+                                top: 3.75, // Match border padding
+                                left: 3.75,
                               }}
                               resizeMode="cover"
                             />
                             {/* Icon - outside rotating container to keep it stable */}
                             <Animated.View
                               style={{
-                                width: 232,
-                                height: 232,
+                                width: 290,
+                                height: 290,
                                 position: 'absolute',
                                 alignItems: 'center',
                                 justifyContent: 'center',
@@ -2129,15 +2421,15 @@ export default function HomeScreen() {
                                 shadowColor: "#6B9BD4",
                                 shadowOffset: { width: 0, height: 0 },
                                 shadowOpacity: 0.39, // Static glow opacity
-                                shadowRadius: 20, // Static glow radius
+                                shadowRadius: 25,
                                 elevation: 10,
                               }}
                             >
                               <Image
                                 source={require("../../assets/maps-arrow2.png")}
                                 style={{
-                                  width: 102,
-                                  height: 102,
+                                  width: 127.5,
+                                  height: 127.5,
                                 }}
                                 resizeMode="contain"
                               />
@@ -2152,8 +2444,10 @@ export default function HomeScreen() {
                   {/* Plus Button (Lottie) - Bottom Left */}
                   <Pressable
                     onPress={async () => {
-                      // Play animation when pressed
-                      bottomPlusButtonLottieRef.current?.play();
+                      // Play animation when pressed (iOS only - Android uses static icon)
+                      if (Platform.OS === "ios") {
+                        bottomPlusButtonLottieRef.current?.play();
+                      }
                       // Add 0.3s delay to haptic feedback (2 vibrations)
                       setTimeout(async () => {
                         await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -2165,36 +2459,46 @@ export default function HomeScreen() {
                       // Add 0.6s delay before navigating to custom route screen
                       setTimeout(() => {
                         (navigation as any).navigate("ManualAddStop");
-                        // Reset animation after navigation (0.2s delay before resetting to plus)
-                        setTimeout(() => {
-                          bottomPlusButtonLottieRef.current?.reset();
-                          bottomPlusButtonLottieRef.current?.pause();
-                        }, 200);
+                        // Reset animation after navigation (iOS only)
+                        if (Platform.OS === "ios") {
+                          setTimeout(() => {
+                            bottomPlusButtonLottieRef.current?.reset();
+                            bottomPlusButtonLottieRef.current?.pause();
+                          }, 200);
+                        }
                       }, 600);
                     }}
                     style={{
                       position: 'absolute',
-                      bottom: -35,
-                      left: 19.5,
-                      width: 48,
-                      height: 48,
+                      bottom: -33.75,
+                      left: 24.375,
+                      width: 51,
+                      height: 51,
                       alignItems: 'center',
                       justifyContent: 'center',
                     }}
                     accessibilityLabel="Create custom route"
                     accessibilityRole="button"
                   >
-                    <AppLottie
-                      ref={bottomPlusButtonLottieRef}
-                      source={require("../../assets/lotties/plus.json")}
-                      size={31.74}
-                      loop={false}
-                      autoPlay={false}
-                      progress={0}
-                      colorFilters={[
-                        { keypath: "**", color: "#7A7F8A" } // Darker grey color
-                      ]}
-                    />
+                    {/* Android: Use static icon since Lottie colorFilters don't work reliably */}
+                    {/* iOS: Use Lottie with colorFilters */}
+                    {Platform.OS === "android" ? (
+                      <Text style={{ fontSize: 43.840875, color: "#7A7F8A", fontWeight: "900", lineHeight: 43.840875 }}>
+                        +
+                      </Text>
+                    ) : (
+                      <AppLottie
+                        ref={bottomPlusButtonLottieRef}
+                        source={require("../../assets/lotties/plus.json")}
+                        size={33.72375}
+                        loop={false}
+                        autoPlay={false}
+                        progress={0}
+                        colorFilters={[
+                          { keypath: "**", color: "#7A7F8A" }
+                        ]}
+                      />
+                    )}
                   </Pressable>
 
                   {/* Camera Button - Bottom Right */}
@@ -2205,38 +2509,19 @@ export default function HomeScreen() {
                     }}
                     style={{
                       position: 'absolute',
-                      bottom: -35,
-                      right: 19.5,
-                      width: 48,
-                      height: 48,
+                      bottom: -33.75,
+                      right: 27.375,
+                      width: 51,
+                      height: 51,
                       alignItems: 'center',
                       justifyContent: 'center',
                     }}
                     accessibilityLabel="Take photo"
                     accessibilityRole="button"
                   >
-                    <Ionicons name="camera" size={31.74} color="#7A7F8A" />
+                    <Ionicons name="camera" size={33.72375} color="#7A7F8A" />
                   </Pressable>
                 </View>
-              </Animated.View>
-              
-              {/* Description text - Below hero circle with fixed spacing */}
-              <Animated.View
-                className="items-center"
-                style={{
-                  marginTop: 40, // Fixed spacing between hero circle and description text
-                  opacity: descriptionTextOpacity, // Fade-in animation
-                }}
-              >
-                <Text
-                  className="text-center px-6 leading-relaxed"
-                  style={{
-                    color: "#5B6470",
-                    fontSize: 14.58, // 13.5px * 1.08 (scaled up 8%)
-                  }}
-                >
-                  Upload a <Text style={{ fontWeight: "bold" }}>receipt</Text> or <Text style={{ fontWeight: "bold" }}>screenshot</Text> to automatically extract and start your route.
-                </Text>
               </Animated.View>
             </View>
           </View>

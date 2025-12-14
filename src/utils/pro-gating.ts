@@ -10,19 +10,26 @@ export const canCreateRoute = (): { canCreate: boolean; reason?: string } => {
     return { canCreate: true };
   }
 
-  const { lastFreeRouteDate } = useSettingsStore.getState();
+  const { freeRouteCountToday, freeRouteCountDate } = useSettingsStore.getState();
 
-  // Free users: check daily limit
+  // Free users: check daily limit (3 routes per day)
   const today = new Date().toISOString().split("T")[0]; // YYYY-MM-DD
 
-  if (lastFreeRouteDate === today) {
+  // Reset count if it's a new day
+  if (freeRouteCountDate !== today) {
+    useSettingsStore.getState().setFreeRouteCountToday(0);
+    useSettingsStore.getState().setFreeRouteCountDate(today);
+  }
+
+  // Check if user has reached the daily limit (3 routes)
+  if (freeRouteCountToday >= 3) {
     return {
       canCreate: false,
-      reason: "You've used your free route for today. Upgrade to Pro for unlimited routes.",
+      reason: "You've used your 3 free routes for today. Upgrade to Pro for unlimited routes.",
     };
   }
 
-  // Can create - will update lastFreeRouteDate when route is created
+  // Can create - will update count when route is created
   return { canCreate: true };
 };
 
@@ -35,8 +42,19 @@ export const markFreeRouteUsed = (): void => {
     return;
   }
 
-  // Mark today's date
   const today = new Date().toISOString().split("T")[0]; // YYYY-MM-DD
+  const { freeRouteCountToday, freeRouteCountDate } = useSettingsStore.getState();
+
+  // Reset count if it's a new day
+  if (freeRouteCountDate !== today) {
+    useSettingsStore.getState().setFreeRouteCountToday(1);
+    useSettingsStore.getState().setFreeRouteCountDate(today);
+  } else {
+    // Increment count for today
+    useSettingsStore.getState().setFreeRouteCountToday(freeRouteCountToday + 1);
+  }
+
+  // Keep lastFreeRouteDate for backward compatibility
   useSettingsStore.getState().setLastFreeRouteDate(today);
 };
 

@@ -38,6 +38,8 @@ interface SettingsState {
   trackMileage: boolean; // Track mileage for routes and stops
   isProUser: boolean; // Pro subscription status
   lastFreeRouteDate: string | null; // ISO date of last free route used (YYYY-MM-DD)
+  freeRouteCountToday: number; // Number of free routes used today (0-3)
+  freeRouteCountDate: string | null; // Date for which freeRouteCountToday applies (YYYY-MM-DD)
   forceProDevMode: boolean; // Developer override for Pro mode
 
   // Actions
@@ -59,7 +61,9 @@ interface SettingsState {
   setProUser: (value: boolean) => void;
   setForceProDevMode: (value: boolean) => void;
   setLastFreeRouteDate: (dateString: string | null) => void;
-  resetFreeDailyUsage: () => void; // Sets lastFreeRouteDate = null
+  setFreeRouteCountToday: (count: number) => void;
+  setFreeRouteCountDate: (dateString: string | null) => void;
+  resetFreeDailyUsage: () => void; // Sets lastFreeRouteDate = null and resets count
 }
 
 // Default store address (fallback if user hasn't set one)
@@ -84,7 +88,9 @@ export const useSettingsStore = create<SettingsState>()(
       showTips: true, // Show tips by default
       trackMileage: true, // Track mileage by default
       isProUser: true, // TEMP: Pro by default for TestFlight build
-      lastFreeRouteDate: null, // No free route used yet
+      lastFreeRouteDate: null, // No free route used yet (kept for backward compatibility)
+      freeRouteCountToday: 0, // Number of free routes used today
+      freeRouteCountDate: null, // Date for which freeRouteCountToday applies
       forceProDevMode: true, // TEMP: Dev mode enabled by default for TestFlight build
 
       setProximityAlerts: (enabled) => set({ proximityAlertsEnabled: enabled }),
@@ -135,7 +141,9 @@ export const useSettingsStore = create<SettingsState>()(
         set({ forceProDevMode: value });
       },
       setLastFreeRouteDate: (dateString) => set({ lastFreeRouteDate: dateString }),
-      resetFreeDailyUsage: () => set({ lastFreeRouteDate: null }),
+      setFreeRouteCountToday: (count) => set({ freeRouteCountToday: count }),
+      setFreeRouteCountDate: (dateString) => set({ freeRouteCountDate: dateString }),
+      resetFreeDailyUsage: () => set({ lastFreeRouteDate: null, freeRouteCountToday: 0, freeRouteCountDate: null }),
     }),
     {
       name: "rout-settings-storage",
