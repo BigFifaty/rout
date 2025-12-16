@@ -43,6 +43,7 @@ interface SettingsState {
   freeRouteCountDate: string | null; // Date for which freeRouteCountToday applies (YYYY-MM-DD)
   forceProDevMode: boolean; // Developer override for Pro mode
   marchingAntsEnabled: boolean; // Toggle for hero button animation
+  gateCodePreAlertEnabled: boolean; // Show gate code banner when approaching a delivery
 
   // Actions
   setProximityAlerts: (enabled: boolean) => void;
@@ -68,6 +69,7 @@ interface SettingsState {
   setFreeRouteCountDate: (dateString: string | null) => void;
   resetFreeDailyUsage: () => void; // Sets lastFreeRouteDate = null and resets count
   setMarchingAntsEnabled: (enabled: boolean) => void;
+  setGateCodePreAlert: (enabled: boolean) => void;
 }
 
 // Default store address (fallback if user hasn't set one)
@@ -98,6 +100,7 @@ export const useSettingsStore = create<SettingsState>()(
       freeRouteCountDate: null, // Date for which freeRouteCountToday applies
       forceProDevMode: true, // TEMP: Dev mode enabled by default for TestFlight build
       marchingAntsEnabled: false, // Default off as requested
+      gateCodePreAlertEnabled: true, // Default ON for Pro users
 
       setProximityAlerts: (enabled) => set({ proximityAlertsEnabled: enabled }),
       setBackgroundGeofencing: (enabled) => set({ backgroundGeofencingEnabled: enabled }),
@@ -152,6 +155,7 @@ export const useSettingsStore = create<SettingsState>()(
       setFreeRouteCountDate: (dateString) => set({ freeRouteCountDate: dateString }),
       resetFreeDailyUsage: () => set({ lastFreeRouteDate: null, freeRouteCountToday: 0, freeRouteCountDate: null }),
       setMarchingAntsEnabled: (enabled) => set({ marchingAntsEnabled: enabled }),
+      setGateCodePreAlert: (enabled) => set({ gateCodePreAlertEnabled: enabled }),
     }),
     {
       name: "rout-settings-storage",

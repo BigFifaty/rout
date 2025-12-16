@@ -14,6 +14,9 @@ import MapView, { Marker, Polyline, PROVIDER_DEFAULT } from "react-native-maps";
 import * as Location from "expo-location";
 import { useDeliveryStore } from "../state/delivery-store";
 import { startNavigation, openSingleAddressInMaps } from "../utils/maps";
+import { isGeofencingActive } from "../services/geofence-service";
+import { checkAndTriggerPreAlert, clearPreAlertState } from "../services/gate-code-pre-alert";
+import GateCodePreAlertBanner from "../components/GateCodePreAlertBanner";
 
 interface MarkerData {
   id: string;
@@ -34,9 +37,65 @@ export default function MapScreen() {
   const [geocodeErrors, setGeocodeErrors] = useState<string[]>([]);
   const mapRef = useRef<MapView>(null);
 
+  // Gate code pre-alert state
+  const [showGateCodeBanner, setShowGateCodeBanner] = useState(false);
+  const [gateCode, setGateCode] = useState<string | null>(null);
+  const [geofencingEnabled, setGeofencingEnabled] = useState(false);
+  const preAlertCheckInterval = useRef<NodeJS.Timeout | null>(null);
+
   useEffect(() => {
     requestLocationPermission();
   }, []);
+
+  // Check if geofencing is active
+  useEffect(() => {
+    const checkGeofencing = async () => {
+      const isActive = await isGeofencingActive();
+      setGeofencingEnabled(isActive);
+    };
+    checkGeofencing();
+    
+    // Check periodically
+    const interval = setInterval(checkGeofencing, 5000);
+    return () => clearInterval(interval);
+  }, []);
+
+  // Monitor for gate code pre-alerts when geofencing is active
+  useEffect(() => {
+    if (!geofencingEnabled || !currentRoute) {
+      // Clear interval if geofencing is not active
+      if (preAlertCheckInterval.current) {
+        clearInterval(preAlertCheckInterval.current);
+        preAlertCheckInterval.current = null;
+      }
+      return;
+    }
+
+    // Check every 10 seconds for pre-alert triggers
+    preAlertCheckInterval.current = setInterval(() => {
+      const gateCodeToShow = checkAndTriggerPreAlert();
+      if (gateCodeToShow) {
+        setGateCode(gateCodeToShow);
+        setShowGateCodeBanner(true);
+      }
+    }, 10000); // Check every 10 seconds
+
+    return () => {
+      if (preAlertCheckInterval.current) {
+        clearInterval(preAlertCheckInterval.current);
+        preAlertCheckInterval.current = null;
+      }
+    };
+  }, [geofencingEnabled, currentRoute?.id]);
+
+  // Clear pre-alert state when route changes
+  useEffect(() => {
+    if (!currentRoute) {
+      clearPreAlertState();
+      setShowGateCodeBanner(false);
+      setGateCode(null);
+    }
+  }, [currentRoute?.id]);
 
   useEffect(() => {
     if (currentRoute && currentRoute.addresses.length > 0) {
@@ -176,6 +235,17 @@ export default function MapScreen() {
 
   return (
     <View className="flex-1 bg-[#0F1112]">
+      {/* Gate Code Pre-Alert Banner */}
+      {showGateCodeBanner && gateCode && (
+        <GateCodePreAlertBanner
+          gateCode={gateCode}
+          onDismiss={() => {
+            setShowGateCodeBanner(false);
+            setGateCode(null);
+          }}
+        />
+      )}
+
       {/* Floating Header */}
       <View className="absolute top-0 left-0 right-0 z-20 bg-[#0F1112]/95 pt-16 pb-3 px-6 border-b border-[#6B9BD4]/20">
         <Text className="text-white text-2xl font-bold mb-1">Map View</Text>

@@ -53,6 +53,8 @@ import {
   markStopCompleted,
   getPendingStops,
 } from "../services/geofence-service";
+import { checkAndTriggerPreAlert, clearPreAlertState } from "../services/gate-code-pre-alert";
+import GateCodePreAlertBanner from "../components/GateCodePreAlertBanner";
 import { onFirstOrderOfShift } from "../services/stats-notifications";
 import { requestNotificationPermissions } from "../services/notification-service";
 import { useSafeAreaInsets, SafeAreaView } from "react-native-safe-area-context";
@@ -117,6 +119,11 @@ export default function RouteDetailsScreen() {
   const toastOpacity = useRef(new Animated.Value(0)).current;
   const [showPaywall, setShowPaywall] = useState(false);
 
+  // Gate code pre-alert state
+  const [showGateCodeBanner, setShowGateCodeBanner] = useState(false);
+  const [gateCode, setGateCode] = useState<string | null>(null);
+  const preAlertCheckInterval = useRef<NodeJS.Timeout | null>(null);
+
   // Long-press state
   const [isLongPressing, setIsLongPressing] = useState(false);
   const [isLaunching, setIsLaunching] = useState(false); // Guard against double triggers
@@ -144,6 +151,43 @@ export default function RouteDetailsScreen() {
     };
     checkGeofencing();
   }, []);
+
+  // Monitor for gate code pre-alerts when geofencing is active
+  useEffect(() => {
+    if (!geofencingEnabled || !currentRoute) {
+      // Clear interval if geofencing is not active
+      if (preAlertCheckInterval.current) {
+        clearInterval(preAlertCheckInterval.current);
+        preAlertCheckInterval.current = null;
+      }
+      return;
+    }
+
+    // Check every 10 seconds for pre-alert triggers
+    preAlertCheckInterval.current = setInterval(() => {
+      const gateCodeToShow = checkAndTriggerPreAlert();
+      if (gateCodeToShow) {
+        setGateCode(gateCodeToShow);
+        setShowGateCodeBanner(true);
+      }
+    }, 10000); // Check every 10 seconds
+
+    return () => {
+      if (preAlertCheckInterval.current) {
+        clearInterval(preAlertCheckInterval.current);
+        preAlertCheckInterval.current = null;
+      }
+    };
+  }, [geofencingEnabled, currentRoute?.id]);
+
+  // Clear pre-alert state when route changes or completes
+  useEffect(() => {
+    if (!currentRoute) {
+      clearPreAlertState();
+      setShowGateCodeBanner(false);
+      setGateCode(null);
+    }
+  }, [currentRoute?.id]);
 
   // Initialize collapsed state: ALL stops collapsed on initial load
   useEffect(() => {
@@ -489,6 +533,9 @@ export default function RouteDetailsScreen() {
           onPress: async () => {
             hasStartedRoute.current = true; // Mark as started when manually completing
             await stopGeofencing();
+            clearPreAlertState();
+            setShowGateCodeBanner(false);
+            setGateCode(null);
             
             // Save all tips from addresses to tip history before completing route
             if (currentRoute) {
@@ -1437,6 +1484,17 @@ export default function RouteDetailsScreen() {
         </View>
       </TouchableWithoutFeedback>
       </Animated.View>
+
+      {/* Gate Code Pre-Alert Banner */}
+      {showGateCodeBanner && gateCode && (
+        <GateCodePreAlertBanner
+          gateCode={gateCode}
+          onDismiss={() => {
+            setShowGateCodeBanner(false);
+            setGateCode(null);
+          }}
+        />
+      )}
 
       {/* Toast Notification */}
       {toastVisible && (

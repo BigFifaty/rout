@@ -347,7 +347,7 @@ const getArrivalRadius = (stop: GeofenceStop): number => {
 /**
  * Get the NEXT incomplete stop (only the current one)
  */
-const getCurrentStop = (): GeofenceStop | null => {
+export const getCurrentStop = (): GeofenceStop | null => {
   const nextStop = geofenceState.pendingStops.find((stop) => !stop.isCompleted && !stop.isArriving);
   return nextStop || null;
 };

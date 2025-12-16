@@ -69,6 +69,8 @@ export default function SettingsScreen() {
     resetFreeDailyUsage,
     marchingAntsEnabled,
     setMarchingAntsEnabled,
+    gateCodePreAlertEnabled,
+    setGateCodePreAlert,
   } = useSettingsStore();
 
   const { debugEnabled, setDebugEnabled, setLastError, lastError } =
@@ -469,6 +471,15 @@ export default function SettingsScreen() {
     }
   };
 
+  // ProPill badge for Pro-locked features
+  const ProPill = () => (
+    <View className="ml-2 bg-[#3B82F6] px-2 py-0.5 rounded-full">
+      <Text className="text-[#0F1112] text-[10px] font-bold tracking-wide">
+        PRO
+      </Text>
+    </View>
+  );
+
   const SettingRow = ({
     icon,
     title,
@@ -478,6 +489,7 @@ export default function SettingsScreen() {
     warningMessage,
     isLocked,
     onLockedPress,
+    badge,
   }: {
     icon: keyof typeof Ionicons.glyphMap;
     title: string;
@@ -487,6 +499,7 @@ export default function SettingsScreen() {
     warningMessage?: string;
     isLocked?: boolean;
     onLockedPress?: () => void;
+    badge?: React.ReactNode;
   }) => (
     <View className="bg-white/5 rounded-md p-4 mb-3">
       <View className="flex-row items-start">
@@ -495,7 +508,10 @@ export default function SettingsScreen() {
         </View>
         <View className="flex-1 mr-3">
           <View className="flex-row items-center mb-1">
-            <Text className="text-white text-base font-bold">{title}</Text>
+            <View className="flex-row items-center">
+              <Text className="text-white text-base font-bold">{title}</Text>
+              {badge}
+            </View>
             {warningMessage && (
               <View className="ml-2">
                 <Ionicons name="warning" size={16} color="#F59E0B" />
@@ -659,34 +675,6 @@ export default function SettingsScreen() {
             </View>
 
             <SettingRow
-              icon="phone-portrait"
-              title="Haptic Feedback"
-              description="Feel a subtle vibration when approaching stops or completing actions"
-              value={hapticsEnabled}
-              onValueChange={setHaptics}
-            />
-
-            <SettingRow
-              icon="navigate"
-              title="Auto-start Route"
-              description="Skip the route preview and start navigation immediately"
-              value={autoStartRoute}
-              onValueChange={setAutoStartRoute}
-              isLocked={!isProActive()}
-              onLockedPress={() => setShowPaywall(true)}
-            />
-
-            <SettingRow
-              icon="image"
-              title="Auto-select Last Screenshot"
-              description="Automatically select the most recent screenshot when scanning"
-              value={autoSelectLastScreenshot}
-              onValueChange={setAutoSelectLastScreenshot}
-              isLocked={!isProActive()}
-              onLockedPress={() => setShowPaywall(true)}
-            />
-
-            <SettingRow
               icon="cash"
               title="Show Tips"
               description="Display tip amounts on order cards and the Today's Tips header"
@@ -703,6 +691,36 @@ export default function SettingsScreen() {
             />
 
             <SettingRow
+              icon="phone-portrait"
+              title="Haptic Feedback"
+              description="Feel a subtle vibration when approaching stops or completing actions"
+              value={hapticsEnabled}
+              onValueChange={setHaptics}
+            />
+
+            <SettingRow
+              icon="navigate"
+              title="Auto-start Route"
+              description="Skip the route preview and start navigation immediately"
+              value={autoStartRoute}
+              onValueChange={setAutoStartRoute}
+              isLocked={!isProActive()}
+              onLockedPress={() => setShowPaywall(true)}
+              badge={!isProActive() ? <ProPill /> : undefined}
+            />
+
+            <SettingRow
+              icon="image"
+              title="Auto-select Last Screenshot"
+              description="Automatically select the most recent screenshot when scanning"
+              value={autoSelectLastScreenshot}
+              onValueChange={setAutoSelectLastScreenshot}
+              isLocked={!isProActive()}
+              onLockedPress={() => setShowPaywall(true)}
+              badge={!isProActive() ? <ProPill /> : undefined}
+            />
+
+            <SettingRow
               icon="infinite"
               title="Marching Ants Animation"
               description="Show moving dashed border animation on the upload button"
@@ -710,6 +728,7 @@ export default function SettingsScreen() {
               onValueChange={setMarchingAntsEnabled}
               isLocked={!isProActive()}
               onLockedPress={() => setShowPaywall(true)}
+              badge={!isProActive() ? <ProPill /> : undefined}
             />
           </View>
 
@@ -744,6 +763,16 @@ export default function SettingsScreen() {
                   : undefined
               }
             />
+
+            {isProActive() && (
+              <SettingRow
+                icon="lock-closed"
+                title="Gate Code Pre-Alert"
+                description="Show gate code banner when approaching a delivery"
+                value={gateCodePreAlertEnabled}
+                onValueChange={setGateCodePreAlert}
+              />
+            )}
           </View>
 
           {/* Data Management Section */}
