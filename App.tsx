@@ -1,6 +1,6 @@
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { NavigationContainer, useNavigationContainerRef } from "@react-navigation/native";
+import { NavigationContainer, useNavigationContainerRef, DarkTheme } from "@react-navigation/native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { RootNavigator } from "./src/navigation/RootNavigator";
@@ -8,6 +8,8 @@ import { ErrorBoundary } from "./src/utils/ErrorBoundary";
 import StartupGuard from "./src/components/StartupGuard";
 import SplashScreen from "./src/screens/SplashScreen";
 import FirstLaunchSplash from "./src/screens/FirstLaunchSplash";
+import OnboardingFlow from "./src/components/onboarding/OnboardingFlow";
+import { SHOW_ONBOARDING_ALWAYS, ONBOARDING_COMPLETED_KEY } from "./src/components/onboarding/onboarding-config";
 import { useState, useEffect, useLayoutEffect } from "react";
 import { restoreGeofencingOnColdStart, checkLocationPermissions } from "./src/services/geofence-service";
 import { initializeStatsNotifications, onAppActive } from "./src/services/stats-notifications";
@@ -105,6 +107,7 @@ export default function App() {
   const [appReady, setAppReady] = useState(false);
   const [splashFinished, setSplashFinished] = useState(false);
   const [showSplash, setShowSplash] = useState(true);
+  const [showOnboarding, setShowOnboarding] = useState<boolean | null>(null); // null = checking
   const navigationRef = useNavigationContainerRef();
 
   // Mark app ready on first paint (non-blocking)
@@ -138,6 +141,39 @@ export default function App() {
     };
     checkFirstLaunch();
   }, []);
+
+  // Check if onboarding should be shown
+  useEffect(() => {
+    const checkOnboardingStatus = async () => {
+      try {
+        if (SHOW_ONBOARDING_ALWAYS) {
+          // Always show onboarding when flag is true
+          setShowOnboarding(true);
+        } else {
+          // Check AsyncStorage for completion status
+          const hasCompleted = await AsyncStorage.getItem(ONBOARDING_COMPLETED_KEY);
+          setShowOnboarding(hasCompleted !== "true");
+        }
+      } catch (error) {
+        console.error("Error checking onboarding status:", error);
+        // Default to showing onboarding on error
+        setShowOnboarding(true);
+      }
+    };
+    checkOnboardingStatus();
+  }, []);
+
+  // Handle onboarding completion
+  const handleOnboardingComplete = async () => {
+    try {
+      await AsyncStorage.setItem(ONBOARDING_COMPLETED_KEY, "true");
+      setShowOnboarding(false);
+    } catch (error) {
+      console.error("Error saving onboarding completion:", error);
+      // Still hide onboarding even if save fails
+      setShowOnboarding(false);
+    }
+  };
 
   // Any async startup work (fonts, assets, permissions) should go here
   // with timeout protection and error handling
@@ -247,13 +283,56 @@ export default function App() {
   //   return <SplashScreen onFinish={() => setSplashFinished(true)} />;
   // }
 
+  // Show onboarding if needed (wait for check to complete)
+  if (showOnboarding === true) {
+    return (
+      <ErrorBoundary>
+        <GestureHandlerRootView style={{ flex: 1, backgroundColor: "#0B0F14" }}>
+          <SafeAreaProvider>
+            <OnboardingFlow onComplete={handleOnboardingComplete} />
+          </SafeAreaProvider>
+        </GestureHandlerRootView>
+      </ErrorBoundary>
+    );
+  }
+
+  // Show loading state while checking onboarding status
+  if (showOnboarding === null) {
+    return (
+      <ErrorBoundary>
+        <GestureHandlerRootView style={{ flex: 1, backgroundColor: "#0B0F14" }}>
+          <SafeAreaProvider>
+            <StartupGuard ready={appReady}>
+              {/* Show splash while checking */}
+              {showSplash && <FirstLaunchSplash />}
+            </StartupGuard>
+          </SafeAreaProvider>
+        </GestureHandlerRootView>
+      </ErrorBoundary>
+    );
+  }
+
+  // Normal app navigation (onboarding not shown)
   return (
     <ErrorBoundary>
-      <GestureHandlerRootView style={{ flex: 1 }}>
+      <GestureHandlerRootView style={{ flex: 1, backgroundColor: "#0B0F14" }}>
         <BottomSheetModalProvider>
           <SafeAreaProvider>
             <StartupGuard ready={appReady}>
-              <NavigationContainer ref={navigationRef}>
+              <NavigationContainer
+                ref={navigationRef}
+                theme={{
+                  ...DarkTheme,
+                  colors: {
+                    ...DarkTheme.colors,
+                    primary: "#6B9BD4",
+                    background: "#0B0F14",
+                    card: "#0B0F14",
+                    border: "#0B0F14",
+                    notification: "#6B9BD4",
+                  },
+                }}
+              >
                 <RootNavigator />
                 <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
               </NavigationContainer>

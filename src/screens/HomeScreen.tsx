@@ -65,103 +65,6 @@ export default function HomeScreen() {
   const { setCurrentRoute, currentRoute, clearCurrentRoute, completeRoute, routeHistory } = useDeliveryStore();
   const { upsertTip, entries } = useTipHistoryStore();
   const { setLastError, debugEnabled, setDebugEnabled } = useDebugStore();
-  // --- Added for hero popover/button ---
-  const heroButtonRef = useRef<View>(null);
-  const [showHeroPopover, setShowHeroPopover] = useState(false); // delayed show for testing
-  const heroPopoverOpacity = useRef(new Animated.Value(0)).current;
-  // Multi-step onboarding state
-  const [onboardingStep, setOnboardingStep] = useState<1 | 2>(1);
-  const [hasSeenOnboarding, setHasSeenOnboarding] = useState<boolean | null>(null); // null = not checked yet
-
-  const dismissHeroPopover = () => {
-    if (onboardingStep === 1) {
-      // Fade out step 1 first
-      Animated.timing(heroPopoverOpacity, {
-        toValue: 0,
-        duration: 150,
-        useNativeDriver: true,
-      }).start(() => {
-        // Switch to step 2
-        setOnboardingStep(2);
-
-        // Fade step 2 back in
-        heroPopoverOpacity.setValue(0);
-        Animated.timing(heroPopoverOpacity, {
-          toValue: 1,
-          duration: 180,
-          useNativeDriver: true,
-        }).start();
-      });
-    } else {
-      // Final dismiss - persist flag that onboarding has been seen
-      Animated.timing(heroPopoverOpacity, {
-        toValue: 0,
-        duration: 180,
-        useNativeDriver: true,
-      }).start(async () => {
-        setShowHeroPopover(false);
-        setOnboardingStep(1);
-        // Persist flag that user has seen onboarding
-        await AsyncStorage.setItem("hasSeenHomeOnboarding", "true");
-        setHasSeenOnboarding(true);
-      });
-    }
-  };
-
-  // Check if user has seen onboarding on mount
-  useEffect(() => {
-    const checkOnboardingStatus = async () => {
-      try {
-        const hasSeen = await AsyncStorage.getItem("hasSeenHomeOnboarding");
-        setHasSeenOnboarding(hasSeen === "true");
-      } catch (error) {
-        console.error("Error checking onboarding status:", error);
-        setHasSeenOnboarding(false); // Default to showing onboarding if error
-      }
-    };
-    checkOnboardingStatus();
-  }, []);
-
-  useEffect(() => {
-    // Don't show onboarding if user has already seen it
-    if (hasSeenOnboarding === true) {
-      return;
-    }
-
-    // Wait for onboarding status check to complete
-    if (hasSeenOnboarding === null) {
-      return;
-    }
-
-    // Do NOT start onboarding while permission flows or banners are active
-    if (
-      showNotificationPrompt ||
-      showAlwaysLocationPrompt ||
-      showLocationBanner ||
-      showNotificationBanner
-    ) {
-      return;
-    }
-
-    const timeout = setTimeout(() => {
-      setOnboardingStep(1);
-      setShowHeroPopover(true);
-      heroPopoverOpacity.setValue(0);
-      Animated.timing(heroPopoverOpacity, {
-        toValue: 1,
-        duration: 220,
-        useNativeDriver: true,
-      }).start();
-    }, 3000); // 3s delay AFTER UI is ready
-
-    return () => clearTimeout(timeout);
-  }, [
-    hasSeenOnboarding,
-    showNotificationPrompt,
-    showAlwaysLocationPrompt,
-    showLocationBanner,
-    showNotificationBanner,
-  ]);
 
   // Permission state
   const [permissions, setPermissions] = useState<PermissionStatus>({
@@ -178,7 +81,21 @@ export default function HomeScreen() {
   });
   
   // Settings toggles
-  const { proximityAlertsEnabled, notificationsEnabled, autoStartRoute, dummyRouteOnOCR, setStoreAddress, hasBeenAskedAboutStoreAddress, setHasBeenAskedAboutStoreAddress, hasBeenAskedAboutNotifications, setHasBeenAskedAboutNotifications, setProximityAlerts, setBackgroundGeofencing, setNotifications } = useSettingsStore();
+  const {
+    proximityAlertsEnabled,
+    notificationsEnabled,
+    autoStartRoute,
+    autoSelectLastScreenshot,
+    dummyRouteOnOCR,
+    setStoreAddress,
+    hasBeenAskedAboutStoreAddress,
+    setHasBeenAskedAboutStoreAddress,
+    hasBeenAskedAboutNotifications,
+    setHasBeenAskedAboutNotifications,
+    setProximityAlerts,
+    setBackgroundGeofencing,
+    setNotifications,
+  } = useSettingsStore();
   const isProUser = isProActive(); // TESTFLIGHT OVERRIDE: Use global Pro check
 
   // Toast state for Clear Route
@@ -829,70 +746,114 @@ export default function HomeScreen() {
     }
   };
 
+  const autoSelectMostRecentImage = async (): Promise<boolean> => {
+    const { status } = await MediaLibrary.requestPermissionsAsync();
+
+    if (status !== "granted") {
+      Alert.alert(
+        "Permission Required",
+        "Photo library access is needed to select a screenshot.",
+        [{ text: "OK" }]
+      );
+      return false;
+    }
+
+    try {
+      let selectedAsset: MediaLibrary.Asset | undefined;
+
+      // First, try to get the most recent screenshot
+      const screenshotAlbum = await MediaLibrary.getAlbumAsync("Screenshots");
+      
+      if (screenshotAlbum) {
+        const screenshotAssets = await MediaLibrary.getAssetsAsync({
+          album: screenshotAlbum,
+          mediaType: MediaLibrary.MediaType.photo,
+          sortBy: MediaLibrary.SortBy.creationTime,
+          first: 1,
+        });
+        selectedAsset = screenshotAssets.assets[0];
+      }
+
+      // If no screenshot found, try looking for files with "screenshot" in filename
+      if (!selectedAsset) {
+        const recentAssets = await MediaLibrary.getAssetsAsync({
+          mediaType: MediaLibrary.MediaType.photo,
+          sortBy: MediaLibrary.SortBy.creationTime,
+          first: 20,
+        });
+        selectedAsset = recentAssets.assets.find((asset) =>
+          asset.filename?.toLowerCase().includes("screenshot")
+        );
+      }
+
+      // If still no screenshot, fallback to most recent photo
+      if (!selectedAsset) {
+        const recentAssets = await MediaLibrary.getAssetsAsync({
+          mediaType: MediaLibrary.MediaType.photo,
+          sortBy: MediaLibrary.SortBy.creationTime,
+          first: 1,
+        });
+        selectedAsset = recentAssets.assets[0];
+      }
+
+      if (!selectedAsset) {
+        Alert.alert("No Photos", "No photos found in your library.");
+        return false;
+      }
+
+      const imageAsset = await convertMediaLibraryAssetToImagePicker(selectedAsset);
+      if (!imageAsset) {
+        Alert.alert("Error", "Failed to process the selected image.");
+        return false;
+      }
+
+      setSelectedImage(imageAsset.uri);
+      await processImage(imageAsset);
+      return true;
+    } catch (error) {
+      console.error("[HomeScreen] Error auto-selecting image:", error);
+      Alert.alert("Error", "Failed to access photo library. Please try again.");
+      return false;
+    }
+  };
+
+  const pickImageFromLibrary = async () => {
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+    if (status !== "granted") {
+      Alert.alert(
+        "Permission Required",
+        "Photo library access is needed to select photos.",
+        [{ text: "OK" }]
+      );
+      return;
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: "images" as any,
+      quality: 1,
+      allowsEditing: false,
+    });
+
+    if (!result.canceled && result.assets[0]) {
+      setSelectedImage(result.assets[0].uri);
+      await processImage(result.assets[0]);
+    }
+  };
+
   const handlePickImage = async () => {
     try {
-      if (Platform.OS === "ios") {
-        // iOS: Auto-pick most recent photo from library
-        const { status } = await MediaLibrary.requestPermissionsAsync();
-
-        if (status !== "granted") {
-          Alert.alert(
-            "Permission Required",
-            "Photo library access is needed to select the most recent photo.",
-            [{ text: "OK" }]
-          );
-          return;
+      // On iOS, if auto-select is enabled, try to auto-select most recent screenshot/photo
+      if (Platform.OS === "ios" && autoSelectLastScreenshot) {
+        const success = await autoSelectMostRecentImage();
+        if (success) {
+          return; // Successfully auto-selected, exit early
         }
-
-        try {
-          // Get most recent photo from library
-          const assets = await MediaLibrary.getAssetsAsync({
-            mediaType: MediaLibrary.MediaType.photo,
-            sortBy: MediaLibrary.SortBy.creationTime,
-            first: 1,
-          });
-
-          if (assets.assets.length > 0) {
-            const mostRecentAsset = assets.assets[0];
-            const imageAsset = await convertMediaLibraryAssetToImagePicker(mostRecentAsset);
-
-            if (imageAsset) {
-              setSelectedImage(imageAsset.uri);
-              processImage(imageAsset);
-              return; // Successfully processed, exit early
-            }
-          } else {
-            Alert.alert("No Photos", "No photos found in your library.");
-          }
-        } catch (mediaError) {
-          console.error("[HomeScreen] Error getting most recent photo:", mediaError);
-          Alert.alert("Error", "Failed to access photo library. Please try again.");
-        }
-      } else {
-        // Android: Let user pick their own photo
-        const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-
-        if (status !== "granted") {
-          Alert.alert(
-            "Permission Required",
-            "Photo library access is needed to select photos.",
-            [{ text: "OK" }]
-          );
-          return;
-        }
-
-        // Launch image library picker for Android
-        const result = await ImagePicker.launchImageLibraryAsync({
-          mediaTypes: "images" as any,
-          quality: 1,
-          allowsEditing: false,
-        });
-
-        if (!result.canceled && result.assets[0]) {
-          setSelectedImage(result.assets[0].uri);
-          processImage(result.assets[0]);
-        }
+        // If auto-select failed, fall through to manual picker
       }
+
+      // Default behavior: open image picker
+      await pickImageFromLibrary();
     } catch (error) {
       const errorObj = error instanceof Error ? error : new Error(String(error));
       console.error("[HomeScreen] Error picking image:", errorObj);
@@ -901,7 +862,6 @@ export default function HomeScreen() {
   };
 
   const handleCameraButtonPress = () => {
-    // Directly auto-pick most recent photo from library
     handlePickImage();
   };
 
@@ -1540,197 +1500,6 @@ export default function HomeScreen() {
       edges={["top", "bottom"]}
       style={Platform.OS === "android" ? { flex: 1, width: "100%" } : undefined}
     >
-      {/* Hero onboarding popover */}
-      {showHeroPopover && (
-        <Modal visible transparent animationType="none">
-          <Animated.View
-            style={{
-              position: "absolute",
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              backgroundColor: heroPopoverOpacity.interpolate({
-                inputRange: [0, 1],
-                outputRange: ["rgba(0,0,0,0)", "rgba(0,0,0,0.45)"],
-              }),
-            }}
-          >
-            <Pressable
-              onPress={dismissHeroPopover}
-              style={{ flex: 1 }}
-            />
-          </Animated.View>
-          {/* Popover step 1: hero scan */}
-          {onboardingStep === 1 && (
-            <Animated.View
-              style={{
-                opacity: heroPopoverOpacity,
-                position: "absolute",
-                top: SCREEN_HEIGHT * 0.24, // moved further up
-                left: SCREEN_WIDTH * 0.54, // moved slightly left (~¼ inch)
-                transform: [{ translateX: -160 }],
-                zIndex: 1000,
-              }}
-              pointerEvents="box-none"
-            >
-              {/* Speech bubble */}
-              <View
-                style={{
-                  width: 320, // slightly smaller
-                  backgroundColor: "rgba(24,27,31,0.96)",
-                  borderRadius: 20,
-                  padding: 16,
-                  shadowColor: "#000",
-                  shadowOpacity: 0.4,
-                  shadowRadius: 20,
-                  elevation: 20,
-                }}
-              >
-                {/* Header */}
-                <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 10 }}>
-                  <View
-                    style={{
-                      width: 32,
-                      height: 32,
-                      borderRadius: 16,
-                      backgroundColor: "rgba(59,130,246,0.18)",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      marginRight: 10,
-                    }}
-                  >
-                    <Ionicons name="flash-outline" size={17} color="#60A5FA" />
-                  </View>
-
-                  <Text style={{ color: "#FFFFFF", fontSize: 16, fontWeight: "600", flex: 1 }}>
-                    Build your route instantly
-                  </Text>
-
-                  <Pressable onPress={dismissHeroPopover}>
-                    <Ionicons name="close" size={18} color="#9CA3AF" />
-                  </Pressable>
-                </View>
-
-                {/* Body */}
-                <Text style={{ color: "#9CA3AF", fontSize: 13.5, lineHeight: 19 }}>
-                  Tap the large center button to scan a{" "}
-                  <Text style={{ fontWeight: "600", color: "#E5E7EB" }}>receipt</Text> or{" "}
-                  <Text style={{ fontWeight: "600", color: "#E5E7EB" }}>screenshot</Text> and automatically
-                  generate your delivery route.
-                </Text>
-
-                {/* Footer */}
-                <View style={{ marginTop: 14, alignItems: "flex-end" }}>
-                  <Pressable onPress={dismissHeroPopover}>
-                    <Text style={{ color: "#60A5FA", fontSize: 13.5, fontWeight: "500" }}>
-                      Got it
-                    </Text>
-                  </Pressable>
-                </View>
-              </View>
-
-              {/* Triangle pointer */}
-              <View
-                style={{
-                  position: "absolute",
-                  bottom: -8,
-                  left: 70, // moved left by ~¼ inch
-                  width: 16,
-                  height: 16,
-                  backgroundColor: "rgba(24,27,31,0.96)",
-                  transform: [{ rotate: "45deg" }],
-                }}
-              />
-            </Animated.View>
-          )}
-          {/* Popover step 2: custom route / plus button */}
-          {onboardingStep === 2 && (
-            <Animated.View
-              style={{
-                opacity: heroPopoverOpacity,
-                position: "absolute",
-                bottom: SCREEN_HEIGHT * 0.14 - 10, // moved down by ~10px
-                left: "50%",
-                transform: [{ translateX: -150 }],
-                zIndex: 1000,
-              }}
-              pointerEvents="box-none"
-            >
-              {/* Speech bubble */}
-              <View
-                style={{
-                  width: 300,
-                  backgroundColor: "rgba(24,27,31,0.96)",
-                  borderRadius: 18,
-                  padding: 16,
-                  shadowColor: "#000",
-                  shadowOpacity: 0.35,
-                  shadowRadius: 18,
-                  elevation: 18,
-                }}
-              >
-                {/* Header */}
-                <Text
-                  style={{
-                    color: "#FFFFFF",
-                    fontSize: 15,
-                    fontWeight: "600",
-                    marginBottom: 6,
-                  }}
-                >
-                  📍 Custom routes & camera
-                </Text>
-
-                {/* Body */}
-                <Text
-                  style={{
-                    color: "#9CA3AF",
-                    fontSize: 13.5,
-                    lineHeight: 18,
-                  }}
-                >
-                  Use the plus button to build custom routes, or tap the camera to take photos of receipts and screenshots.
-                </Text>
-
-                {/* Footer */}
-                <View style={{ marginTop: 12, alignItems: "flex-end" }}>
-                  <Pressable onPress={dismissHeroPopover}>
-                    <Text style={{ color: "#60A5FA", fontSize: 13.5, fontWeight: "500" }}>
-                      Got it
-                    </Text>
-                  </Pressable>
-                </View>
-              </View>
-
-              {/* Flipped triangle pointer (top-left) */}
-              <View
-                style={{
-                  position: "absolute",
-                  top: -8,
-                  left: 33, // moved farther outward by 10px
-                  width: 16,
-                  height: 16,
-                  backgroundColor: "rgba(24,27,31,0.96)",
-                  transform: [{ rotate: "225deg" }],
-                }}
-              />
-              {/* Flipped triangle pointer (top-right) */}
-              <View
-                style={{
-                  position: "absolute",
-                  top: -8,
-                  right: 38, // moved farther outward by 10px
-                  width: 16,
-                  height: 16,
-                  backgroundColor: "rgba(24,27,31,0.96)",
-                  transform: [{ rotate: "225deg" }],
-                }}
-              />
-            </Animated.View>
-          )}
-        </Modal>
-      )}
       {/* Animated Grid Background */}
       <Animated.View
         style={{
@@ -2268,7 +2037,6 @@ export default function HomeScreen() {
               >
                 {/* Container for hero circle and action buttons */}
                 <View
-                  ref={heroButtonRef}
                   style={{ position: 'relative', width: 315, height: 315 }}
                 >
                   {/* Dashed circular border - outside blue border, linked to hero button animation */}

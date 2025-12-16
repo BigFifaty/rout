@@ -44,6 +44,7 @@ export default function SettingsScreen() {
     speakNotesEnabled,
     hapticsEnabled,
     autoStartRoute,
+    autoSelectLastScreenshot,
     storeAddress,
     dummyDataEnabled,
     dummyRouteOnOCR,
@@ -55,6 +56,7 @@ export default function SettingsScreen() {
     setSpeakNotes,
     setHaptics,
     setAutoStartRoute,
+    setAutoSelectLastScreenshot,
     setStoreAddress,
     setDummyDataEnabled,
     setDummyRouteOnOCR,
@@ -660,6 +662,16 @@ export default function SettingsScreen() {
             value={autoStartRoute}
             onValueChange={setAutoStartRoute}
           />
+
+          {Platform.OS === "ios" && (
+            <SettingRow
+              icon="image-outline"
+              title="Auto-select last screenshot"
+              description="Automatically use your most recent screenshot when scanning."
+              value={autoSelectLastScreenshot}
+              onValueChange={setAutoSelectLastScreenshot}
+            />
+          )}
 
           <SettingRow
             icon="cash"

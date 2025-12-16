@@ -28,6 +28,7 @@ interface SettingsState {
   hapticsEnabled: boolean;
   geofenceRadius: number; // in meters
   autoStartRoute: boolean; // Bypass route details and auto-start navigation
+  autoSelectLastScreenshot: boolean; // Automatically pick the most recent screenshot when scanning
   storeAddress: string; // Store address for return stop and ETA calculations
   nightlyGoal: number | null; // Optional nightly goal for pace-to-goal notifications
   hasBeenAskedAboutStoreAddress: boolean; // Track if user has been asked about store address
@@ -50,6 +51,7 @@ interface SettingsState {
   setHaptics: (enabled: boolean) => void;
   setGeofenceRadius: (radius: number) => void;
   setAutoStartRoute: (enabled: boolean) => void;
+  setAutoSelectLastScreenshot: (enabled: boolean) => void;
   setStoreAddress: (address: string) => void;
   setNightlyGoal: (goal: number | null) => void;
   setHasBeenAskedAboutStoreAddress: (asked: boolean) => void;
@@ -79,6 +81,7 @@ export const useSettingsStore = create<SettingsState>()(
       hapticsEnabled: true,
       geofenceRadius: 200,
       autoStartRoute: false,
+      autoSelectLastScreenshot: false,
       storeAddress: "", // Empty by default, will fallback to DEFAULT_STORE_ADDRESS
       nightlyGoal: null, // No goal by default
       hasBeenAskedAboutStoreAddress: false, // Hasn't been asked yet
@@ -100,6 +103,7 @@ export const useSettingsStore = create<SettingsState>()(
       setHaptics: (enabled) => set({ hapticsEnabled: enabled }),
       setGeofenceRadius: (radius) => set({ geofenceRadius: radius }),
       setAutoStartRoute: (enabled) => set({ autoStartRoute: enabled }),
+      setAutoSelectLastScreenshot: (enabled) => set({ autoSelectLastScreenshot: enabled }),
       setStoreAddress: (address) => set({ storeAddress: address }),
       setNightlyGoal: (goal) => set({ nightlyGoal: goal }),
       setHasBeenAskedAboutStoreAddress: (asked) => set({ hasBeenAskedAboutStoreAddress: asked }),
