@@ -831,11 +831,11 @@ export default function RouteDetailsScreen() {
               {address.total !== undefined && address.total !== null && (
                 <>
                   <Text style={{
-                    color: '#9CA3AF',
-                    fontWeight: '400',
+                    color: address.isCash ? '#6B9BD4' : '#9CA3AF',
+                    fontWeight: address.isCash ? '700' : '400',
                     fontSize: 12, // Match avg/visits text size (text-xs)
                   }}>
-                    Total:
+                    {address.isCash ? 'DUE:' : 'Total:'}
                   </Text>{' '}
                   <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 12, marginRight: 8 }}>
                     {formatMoney(address.total)}
@@ -881,7 +881,7 @@ export default function RouteDetailsScreen() {
               {instructionEmoji && (
                 <Text
                   style={{
-                    fontSize: 26,
+                    fontSize: 19.5, // 25% smaller: 26 * 0.75 = 19.5
                     textShadowColor: "rgba(0, 0, 0, 0.5)",
                     textShadowOffset: { width: 0, height: 1 },
                     textShadowRadius: 2,
@@ -893,7 +893,7 @@ export default function RouteDetailsScreen() {
               {address.isCash && (
                 <Text
                   style={{
-                    fontSize: 26,
+                    fontSize: 19.5, // 25% smaller: 26 * 0.75 = 19.5
                     textShadowColor: "rgba(0, 0, 0, 0.5)",
                     textShadowOffset: { width: 0, height: 1 },
                     textShadowRadius: 2,

@@ -5,8 +5,8 @@
   },
   "build": {
     "development": {
-      "developmentClient": false,
-      "distribution": "store",
+      "developmentClient": true,
+      "distribution": "internal",
       "ios": {
         "simulator": false
       },

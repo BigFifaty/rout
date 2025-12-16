@@ -127,6 +127,10 @@ export default function HomeScreen() {
   // Fade-in animation for roads texture
   const roadsTextureOpacity = useRef(new Animated.Value(0)).current;
   const hasAnimatedTexture = useRef(false);
+
+  // Fade-in animation for vignette overlays
+  const vignetteOpacity = useRef(new Animated.Value(0)).current;
+  const hasAnimatedVignette = useRef(false);
   
   // Fade-in animation for upload button container
   const uploadButtonOpacity = useRef(new Animated.Value(0)).current;
@@ -270,6 +274,20 @@ export default function HomeScreen() {
         }).start();
       }, 1000); // 1s delay (0.5s + 0.5s)
     }
+  }, []);
+
+  // Fade in vignette overlays with 1.5s delay
+  useEffect(() => {
+    if (hasAnimatedVignette.current) return;
+    hasAnimatedVignette.current = true;
+
+    setTimeout(() => {
+      Animated.timing(vignetteOpacity, {
+        toValue: 1,
+        duration: 600,
+        useNativeDriver: true,
+      }).start();
+    }, 700); // 1.5s delay
   }, []);
 
   // Fade in and slide up upload button icon on first load with 0.8s delay
@@ -1558,138 +1576,142 @@ export default function HomeScreen() {
         const vignetteHeight = SCREEN_HEIGHT - navbarHeight; // Full height minus navbar
         
         return (
-          <View
+          <Animated.View style={{ opacity: vignetteOpacity }}>
+            <View
+              style={{
+                position: "absolute",
+                top: 0,
+                left: 0,
+                right: 0,
+                height: vignetteHeight, // Explicit height to reach navbar
+                pointerEvents: "none",
+              }}
+            >
+              {/* Top edge vignette - more spread out */}
+              <LinearGradient
+                colors={["rgba(8, 12, 20, 0.42)", "transparent"]}
+                locations={[0, 0.6]}
+                style={{
+                  position: "absolute",
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: vignetteHeight * 0.5, // More spread out - covers 50% of height
+                }}
+              />
+              {/* Bottom edge vignette - more spread out, extends to navbar */}
+              <LinearGradient
+                colors={["transparent", "rgba(8, 12, 20, 0.42)"]}
+                locations={[0.4, 1]}
+                style={{
+                  position: "absolute",
+                  bottom: 0,
+                  left: 0,
+                  right: 0,
+                  height: vignetteHeight * 0.5, // More spread out - covers 50% of height
+                }}
+              />
+              {/* Left edge vignette - more spread out */}
+              <LinearGradient
+                colors={["rgba(8, 12, 20, 0.42)", "transparent"]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0 }}
+                locations={[0, 0.6]}
+                style={{
+                  position: "absolute",
+                  top: 0,
+                  left: 0,
+                  bottom: 0,
+                  width: SCREEN_WIDTH * 0.5, // More spread out - covers 50% of width
+                  height: vignetteHeight,
+                }}
+              />
+              {/* Right edge vignette - more spread out */}
+              <LinearGradient
+                colors={["transparent", "rgba(8, 12, 20, 0.42)"]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0 }}
+                locations={[0.4, 1]}
+                style={{
+                  position: "absolute",
+                  top: 0,
+                  right: 0,
+                  bottom: 0,
+                  width: SCREEN_WIDTH * 0.5, // More spread out - covers 50% of width
+                  height: vignetteHeight,
+                }}
+              />
+            </View>
+          </Animated.View>
+        );
+      })()}
+
+      {/* Edge-to-edge dark vignette - radial from center */}
+      <Animated.View style={{ opacity: vignetteOpacity }}>
+        <View
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            pointerEvents: "none",
+          }}
+        >
+          {/* Top edge vignette */}
+          <LinearGradient
+            colors={["rgba(0, 0, 0, 0.07)", "transparent"]}
+            locations={[0, 0.4]}
             style={{
               position: "absolute",
               top: 0,
               left: 0,
               right: 0,
-              height: vignetteHeight, // Explicit height to reach navbar
-              pointerEvents: "none",
+              height: SCREEN_HEIGHT * 0.3,
             }}
-          >
-            {/* Top edge vignette - more spread out */}
-            <LinearGradient
-              colors={["rgba(8, 12, 20, 0.42)", "transparent"]}
-              locations={[0, 0.6]}
-              style={{
-                position: "absolute",
-                top: 0,
-                left: 0,
-                right: 0,
-                height: vignetteHeight * 0.5, // More spread out - covers 50% of height
-              }}
-            />
-            {/* Bottom edge vignette - more spread out, extends to navbar */}
-            <LinearGradient
-              colors={["transparent", "rgba(8, 12, 20, 0.42)"]}
-              locations={[0.4, 1]}
-              style={{
-                position: "absolute",
-                bottom: 0,
-                left: 0,
-                right: 0,
-                height: vignetteHeight * 0.5, // More spread out - covers 50% of height
-              }}
-            />
-            {/* Left edge vignette - more spread out */}
-            <LinearGradient
-              colors={["rgba(8, 12, 20, 0.42)", "transparent"]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0 }}
-              locations={[0, 0.6]}
-              style={{
-                position: "absolute",
-                top: 0,
-                left: 0,
-                bottom: 0,
-                width: SCREEN_WIDTH * 0.5, // More spread out - covers 50% of width
-                height: vignetteHeight,
-              }}
-            />
-            {/* Right edge vignette - more spread out */}
-            <LinearGradient
-              colors={["transparent", "rgba(8, 12, 20, 0.42)"]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0 }}
-              locations={[0.4, 1]}
-              style={{
-                position: "absolute",
-                top: 0,
-                right: 0,
-                bottom: 0,
-                width: SCREEN_WIDTH * 0.5, // More spread out - covers 50% of width
-                height: vignetteHeight,
-              }}
-            />
-          </View>
-        );
-      })()}
-
-      {/* Edge-to-edge dark vignette - radial from center */}
-      <View
-        style={{
-          position: "absolute",
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          pointerEvents: "none",
-        }}
-      >
-        {/* Top edge vignette */}
-        <LinearGradient
-          colors={["rgba(0, 0, 0, 0.07)", "transparent"]}
-          locations={[0, 0.4]}
-          style={{
-            position: "absolute",
-            top: 0,
-            left: 0,
-            right: 0,
-            height: SCREEN_HEIGHT * 0.3,
-          }}
-        />
-        {/* Bottom edge vignette */}
-        <LinearGradient
-          colors={["transparent", "rgba(0, 0, 0, 0.07)"]}
-          locations={[0.6, 1]}
-          style={{
-            position: "absolute",
-            bottom: 0,
-            left: 0,
-            right: 0,
-            height: SCREEN_HEIGHT * 0.3,
-          }}
-        />
-        {/* Left edge vignette */}
-        <LinearGradient
-          colors={["rgba(0, 0, 0, 0.07)", "transparent"]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 0 }}
-          locations={[0, 0.4]}
-          style={{
-            position: "absolute",
-            top: 0,
-            left: 0,
-            bottom: 0,
-            width: SCREEN_WIDTH * 0.3,
-          }}
-        />
-        {/* Right edge vignette */}
-        <LinearGradient
-          colors={["transparent", "rgba(0, 0, 0, 0.07)"]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 0 }}
-          locations={[0.6, 1]}
-          style={{
-            position: "absolute",
-            top: 0,
-            right: 0,
-            bottom: 0,
-            width: SCREEN_WIDTH * 0.3,
-          }}
-        />
-      </View>
+          />
+          {/* Bottom edge vignette */}
+          <LinearGradient
+            colors={["transparent", "rgba(0, 0, 0, 0.07)"]}
+            locations={[0.6, 1]}
+            style={{
+              position: "absolute",
+              bottom: 0,
+              left: 0,
+              right: 0,
+              height: SCREEN_HEIGHT * 0.3,
+            }}
+          />
+          {/* Left edge vignette */}
+          <LinearGradient
+            colors={["rgba(0, 0, 0, 0.07)", "transparent"]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            locations={[0, 0.4]}
+            style={{
+              position: "absolute",
+              top: 0,
+              left: 0,
+              bottom: 0,
+              width: SCREEN_WIDTH * 0.3,
+            }}
+          />
+          {/* Right edge vignette */}
+          <LinearGradient
+            colors={["transparent", "rgba(0, 0, 0, 0.07)"]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            locations={[0.6, 1]}
+            style={{
+              position: "absolute",
+              top: 0,
+              right: 0,
+              bottom: 0,
+              width: SCREEN_WIDTH * 0.3,
+            }}
+          />
+        </View>
+      </Animated.View>
 
       {/* Top Linear Gradient - From top going down */}
       <LinearGradient
@@ -2215,26 +2237,28 @@ export default function HomeScreen() {
                       // Play animation when pressed (iOS only - Android uses static icon)
                       if (Platform.OS === "ios") {
                         bottomPlusButtonLottieRef.current?.play();
-                      }
-                      // Add 0.3s delay to haptic feedback (2 vibrations)
-                      setTimeout(async () => {
-                        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                        // Second vibration after short delay
+                        // Add 0.3s delay to haptic feedback (2 vibrations) - iOS only
                         setTimeout(async () => {
                           await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                        }, 50);
-                      }, 300);
-                      // Add 0.6s delay before navigating to custom route screen
-                      setTimeout(() => {
-                        (navigation as any).navigate("ManualAddStop");
-                        // Reset animation after navigation (iOS only)
-                        if (Platform.OS === "ios") {
+                          // Second vibration after short delay
+                          setTimeout(async () => {
+                            await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                          }, 50);
+                        }, 300);
+                        // Add 0.6s delay before navigating to custom route screen (iOS only - needed for Lottie animation)
+                        setTimeout(() => {
+                          (navigation as any).navigate("ManualAddStop");
+                          // Reset animation after navigation
                           setTimeout(() => {
                             bottomPlusButtonLottieRef.current?.reset();
                             bottomPlusButtonLottieRef.current?.pause();
                           }, 200);
-                        }
-                      }, 600);
+                        }, 600);
+                      } else {
+                        // Android: Navigate immediately (no delay needed for static image)
+                        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                        (navigation as any).navigate("ManualAddStop");
+                      }
                     }}
                     style={{
                       position: 'absolute',
@@ -2251,9 +2275,15 @@ export default function HomeScreen() {
                     {/* Android: Use static icon since Lottie colorFilters don't work reliably */}
                     {/* iOS: Use Lottie with colorFilters */}
                     {Platform.OS === "android" ? (
-                      <Text style={{ fontSize: 43.840875, color: "#7A7F8A", fontWeight: "900", lineHeight: 43.840875 }}>
-                        +
-                      </Text>
+                      <Image
+                        source={require("../../assets/plus.png")}
+                        style={{
+                          width: 32.88065625, // 25% smaller: 43.840875 * 0.75 = 32.88065625
+                          height: 32.88065625, // 25% smaller: 43.840875 * 0.75 = 32.88065625
+                          tintColor: "#7A7F8A",
+                        }}
+                        resizeMode="contain"
+                      />
                     ) : (
                       <AppLottie
                         ref={bottomPlusButtonLottieRef}

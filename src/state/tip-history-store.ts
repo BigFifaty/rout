@@ -990,14 +990,16 @@ export const useTipHistoryStore = create<TipHistoryState>()(
           const nowTs = now.getTime();
           
           // Get current Monday at 3am
+          // Weeks start on Monday at 3am
           const currentMonday = new Date(now);
-          const dayOfWeek = currentMonday.getDay();
-          const daysFromMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
+          const dayOfWeek = currentMonday.getDay(); // 0 = Sunday, 1 = Monday, etc.
+          const daysFromMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1; // Days to subtract to get to Monday
           currentMonday.setDate(currentMonday.getDate() - daysFromMonday);
           currentMonday.setHours(3, 0, 0, 0);
           
           // If current time is before 3am, use previous Monday
-          if (now.getHours() < 3 && dayOfWeek === 1) {
+          // This applies to any day, not just Monday
+          if (now.getHours() < 3) {
             currentMonday.setDate(currentMonday.getDate() - 7);
           }
           
@@ -1009,15 +1011,13 @@ export const useTipHistoryStore = create<TipHistoryState>()(
             weekStart.setDate(weekStart.getDate() - (weekOffset * 7));
             const weekStartTs = weekStart.getTime();
 
-            // For current week (weekOffset === 0), only include tips up to NOW
+            // For current week (weekOffset === 0), only include tips from weekStart (Monday 3am) up to NOW
             // For past weeks, include the full 7 days (Monday 3am to next Monday 3am)
-            // This ensures Monday is included in each week
             const weekEndTs = weekOffset === 0
               ? nowTs  // Current week: only up to now
-              : weekStartTs + (7 * 24 * 60 * 60 * 1000);  // Past weeks: full 7 days (includes Monday through Sunday)
+              : weekStartTs + (7 * 24 * 60 * 60 * 1000);  // Past weeks: full 7 days
 
             // Include entries from weekStart (Monday 3am) up to but not including weekEnd
-            // This ensures Monday 3am is included in the week
             const weekEntries = entries.filter(
               (entry) => entry.timestamp >= weekStartTs && entry.timestamp < weekEndTs
             );
@@ -1040,19 +1040,11 @@ export const useTipHistoryStore = create<TipHistoryState>()(
             const day = weekStart.getDate();
             const weekLabel = `${month}/${day}`;
 
-            // Inject dummy placeholder data if no entries exist for this week
-            let finalTotal = Math.round(total * 100) / 100;
-            let finalCount = uniqueVisits.length;
-            // If no data exists for this week, inject dummy totals for chart visibility
-            if (finalCount === 0) {
-              finalTotal = Math.floor(Math.random() * 181) + 270; // 270–450 realistic range
-              finalCount = Math.floor(Math.random() * 4) + 1; // 1–4 visits
-            }
-
+            // Use actual totals - no dummy data
             result.push({
               week: weekLabel,
-              total: finalTotal,
-              count: finalCount,
+              total: Math.round(total * 100) / 100,
+              count: uniqueVisits.length,
             });
           }
           
