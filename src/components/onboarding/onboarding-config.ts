@@ -1,6 +1,6 @@
 // FLAG: Set to false to make onboarding first-launch-only
 // When false, will check AsyncStorage for "rout-onboarding-completed"
-export const SHOW_ONBOARDING_ALWAYS = true;
+export const SHOW_ONBOARDING_ALWAYS = false;
 
 // AsyncStorage key for tracking onboarding completion
 export const ONBOARDING_COMPLETED_KEY = "rout-onboarding-completed";
