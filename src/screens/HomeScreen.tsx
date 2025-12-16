@@ -1,6 +1,6 @@
 import { requestLocationPermissions } from "../utils/permissions-helper";
-import React, { useState, useRef, useEffect } from "react";
-import { View, Text, Pressable, Image, Alert, Animated, Platform, AppState, AccessibilityInfo, Dimensions, Easing, Modal, TextInput, KeyboardAvoidingView, Switch, Linking, InteractionManager } from "react-native";
+import React, { useState, useRef, useEffect, useCallback } from "react";
+import { View, Text, Image, Animated, Pressable, Platform, Dimensions, Modal, TextInput, Linking, Easing, KeyboardAvoidingView, AccessibilityInfo, Alert, AppState, Switch, InteractionManager } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import Svg, { Circle } from "react-native-svg";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -231,32 +231,38 @@ export default function HomeScreen() {
   }, [reduceMotionEnabled]);
 
   // Marching ants animation for dashed border
-  useEffect(() => {
-    if (reduceMotionEnabled || !marchingAntsEnabled || !isProUser) {
-      // Reset rotation when disabled
-      borderRotation.setValue(0);
-      return; // Don't animate if Reduce Motion is enabled, setting is off, or user is not Pro
-    }
+  // Marching ants animation for dashed border - controlled by focus
+  useFocusEffect(
+    useCallback(() => {
+      // Reset hero button scale on focus to fix "stuck" state
+      heroButtonScale.setValue(1);
 
-    // Reset to 0 to ensure seamless loop
-    borderRotation.setValue(0);
+      if (reduceMotionEnabled || !marchingAntsEnabled || !isProUser) {
+        // Reset rotation when disabled
+        borderRotation.setValue(0);
+        return; // Don't animate if Reduce Motion is enabled, setting is off, or user is not Pro
+      }
 
-    // Rotate 360 degrees continuously to create marching ants effect
-    // We animate 0->1 and interpolate to 0deg->360deg
-    const marchingAntsAnimation = Animated.loop(
-      Animated.timing(borderRotation, {
-        toValue: 1,
-        duration: 52000, // 52 seconds (30% slower than 40s)
-        useNativeDriver: true, // Native driver works for rotation
-        easing: Easing.linear,
-      })
-    );
-    marchingAntsAnimation.start();
+      // Reset to 0 to ensure seamless loop
+      // borderRotation.setValue(0); // Optional: resetting every time might jump, but good for sync. 
+      // Actually, let's keep it continuous if possible, but setValue(0) handles the restart case best.
 
-    return () => {
-      marchingAntsAnimation.stop();
-    };
-  }, [reduceMotionEnabled, marchingAntsEnabled, isProUser]);
+      // Rotate 360 degrees continuously to create marching ants effect
+      const marchingAntsAnimation = Animated.loop(
+        Animated.timing(borderRotation, {
+          toValue: 1,
+          duration: 52000, // 52 seconds (30% slower than 40s)
+          useNativeDriver: true, // Native driver works for rotation
+          easing: Easing.linear,
+        })
+      );
+      marchingAntsAnimation.start();
+
+      return () => {
+        marchingAntsAnimation.stop();
+      };
+    }, [reduceMotionEnabled, marchingAntsEnabled, isProUser])
+  );
 
   // Pulse animation removed - keeping static glow only
 
