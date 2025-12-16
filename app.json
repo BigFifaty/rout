@@ -8,7 +8,7 @@
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
-      "bundleIdentifier": "com.fifty.rout.dev",
+      "bundleIdentifier": "com.fifty.rout",
       "buildNumber": "98",
       "supportsTablet": false,
       "requiresFullScreen": true,
