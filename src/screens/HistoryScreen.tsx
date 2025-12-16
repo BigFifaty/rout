@@ -11,7 +11,7 @@ import StatsScreen from "./StatsScreen";
 import { RouteHistory, DeliveryAddress } from "../types/delivery";
 import { format, isThisWeek, differenceInDays, startOfWeek, isToday } from "date-fns";
 import * as Linking from "expo-linking";
-import { startNavigation } from "../utils/maps";
+import { startNavigation, buildGoogleMapsUrl } from "../utils/maps";
 import { markStopCompleted } from "../services/geofence-service";
 import * as Haptics from "expo-haptics";
 import { calculateRouteETA, formatEstimatedDuration } from "../utils/eta-calculator";
@@ -466,16 +466,41 @@ export default function HistoryScreen() {
     };
   }, [reduceMotionEnabled]);
 
-  const handleOpenRoute = async (mapUrl: string) => {
+  const handleOpenRoute = async (mapUrl: string, addresses?: DeliveryAddress[]) => {
     try {
-      const canOpen = await Linking.canOpenURL(mapUrl);
-      if (canOpen) {
-        await Linking.openURL(mapUrl);
+      let urlToOpen: string;
+      
+      if (Platform.OS === "android") {
+        // Android: Use Google Maps
+        if (addresses && addresses.length > 0) {
+          // Generate Google Maps URL from addresses
+          urlToOpen = buildGoogleMapsUrl(addresses);
+        } else {
+          // Fallback: Try to use the stored mapUrl (might be Apple Maps, but we'll try)
+          // This shouldn't happen in practice, but handle it gracefully
+          Alert.alert("Error", "Route addresses not available");
+          return;
+        }
       } else {
-        Alert.alert("Error", "Cannot open Apple Maps");
+        // iOS: Use the stored Apple Maps URL
+        urlToOpen = mapUrl;
+      }
+      
+      if (!urlToOpen) {
+        Alert.alert("Error", "No valid route URL available");
+        return;
+      }
+      
+      const canOpen = await Linking.canOpenURL(urlToOpen);
+      if (canOpen) {
+        await Linking.openURL(urlToOpen);
+      } else {
+        const mapApp = Platform.OS === "android" ? "Google Maps" : "Apple Maps";
+        Alert.alert("Error", `Cannot open ${mapApp}`);
       }
     } catch (error) {
-      Alert.alert("Error", "Failed to open route in Maps");
+      const mapApp = Platform.OS === "android" ? "Google Maps" : "Apple Maps";
+      Alert.alert("Error", `Failed to open route in ${mapApp}`);
     }
   };
 
@@ -1612,7 +1637,7 @@ export default function HistoryScreen() {
                           onPress={async (e: GestureResponderEvent) => {
                             e.stopPropagation();
                             await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                            handleOpenRoute(route.mapUrl);
+                            handleOpenRoute(route.mapUrl, route.addresses);
                           }}
                           className="rounded-full w-11 h-11 items-center justify-center active:opacity-70"
                           style={{

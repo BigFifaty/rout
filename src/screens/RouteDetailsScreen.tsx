@@ -1038,42 +1038,43 @@ export default function RouteDetailsScreen() {
             </Text>
           </View>
 
-          {/* Map Preview Section */}
-          <View className="bg-[#0F1112] border-b border-[#6B9BD4]/20" style={{ 
-            height: (() => {
-              // Use default height initially to prevent layout shifts during navigation
-              if (!currentRoute) return 200;
-              const stopCount = currentRoute.addresses.length;
-              if (stopCount === 2) return 270; // 230px base + ~0.5 inch (40px) = 270px
-              if (stopCount === 3) return 250; // 230px base + ~0.25 inch (20px) = 250px
-              if (stopCount === 1) return 230; // 15% taller for 1 stop
-              return 200; // Default height for 4+ stops
-            })(),
-            position: "relative" 
-          }}>
-            {isGeocodingMap ? (
-              <View className="flex-1 items-center justify-center">
-                <ActivityIndicator size="small" color="#6B9BD4" />
-                <Text className="text-[#9CA3AF] text-xs mt-2">Loading map...</Text>
-              </View>
-            ) : mapMarkers.length > 0 ? (
-              <MapView
-                ref={mapPreviewRef}
-                provider={Platform.OS === "ios" ? PROVIDER_DEFAULT : undefined}
-                style={{ flex: 1 }}
-                scrollEnabled={true}
-                zoomEnabled={true}
-                pitchEnabled={false}
-                rotateEnabled={false}
-                showsUserLocation={false}
-                showsMyLocationButton={false}
-                initialRegion={{
-                  latitude: mapMarkers.reduce((sum, m) => sum + m.latitude, 0) / mapMarkers.length,
-                  longitude: mapMarkers.reduce((sum, m) => sum + m.longitude, 0) / mapMarkers.length,
-                  latitudeDelta: 0.05,
-                  longitudeDelta: 0.05,
-                }}
-              >
+          {/* Map Preview Section - iOS only (Android requires Google Maps API key) */}
+          {Platform.OS === "ios" && (
+            <View className="bg-[#0F1112] border-b border-[#6B9BD4]/20" style={{ 
+              height: (() => {
+                // Use default height initially to prevent layout shifts during navigation
+                if (!currentRoute) return 200;
+                const stopCount = currentRoute.addresses.length;
+                if (stopCount === 2) return 270; // 230px base + ~0.5 inch (40px) = 270px
+                if (stopCount === 3) return 250; // 230px base + ~0.25 inch (20px) = 250px
+                if (stopCount === 1) return 230; // 15% taller for 1 stop
+                return 200; // Default height for 4+ stops
+              })(),
+              position: "relative" 
+            }}>
+              {isGeocodingMap ? (
+                <View className="flex-1 items-center justify-center">
+                  <ActivityIndicator size="small" color="#6B9BD4" />
+                  <Text className="text-[#9CA3AF] text-xs mt-2">Loading map...</Text>
+                </View>
+              ) : mapMarkers.length > 0 ? (
+                <MapView
+                  ref={mapPreviewRef}
+                  provider={PROVIDER_DEFAULT}
+                  style={{ flex: 1 }}
+                  scrollEnabled={true}
+                  zoomEnabled={true}
+                  pitchEnabled={false}
+                  rotateEnabled={false}
+                  showsUserLocation={false}
+                  showsMyLocationButton={false}
+                  initialRegion={{
+                    latitude: mapMarkers.reduce((sum, m) => sum + m.latitude, 0) / mapMarkers.length,
+                    longitude: mapMarkers.reduce((sum, m) => sum + m.longitude, 0) / mapMarkers.length,
+                    latitudeDelta: 0.05,
+                    longitudeDelta: 0.05,
+                  }}
+                >
                 {/* Route Polyline - Gradient from blue to turquoise green */}
                 {mapMarkers.length > 1 && (() => {
                   // Helper function to interpolate between two hex colors
@@ -1149,74 +1150,124 @@ export default function RouteDetailsScreen() {
                     </Marker>
                   );
                 })}
-              </MapView>
-            ) : (
-              <View className="flex-1 items-center justify-center">
-                <Ionicons name="map-outline" size={32} color="#6B9BD4" />
-                <Text className="text-[#9CA3AF] text-xs mt-2">Map unavailable</Text>
-              </View>
-            )}
+                </MapView>
+              ) : (
+                <View className="flex-1 items-center justify-center">
+                  <Ionicons name="map-outline" size={32} color="#6B9BD4" />
+                  <Text className="text-[#9CA3AF] text-xs mt-2">Map unavailable</Text>
+                </View>
+              )}
 
-            {/* HUD Overlay - Trip + ETA chips (top-left, aligned with header) */}
-            <View
-              style={{
-                position: "absolute",
-                top: 12,
-                left: 24, // Match header px-6 padding (24px)
-                zIndex: 10,
-                flexDirection: "row",
-                gap: 8,
-                paddingRight: 20, // ~60%+ more padding than paddingHorizontal (10 * 2 = 20)
-              }}
-            >
-              {/* Trip Chip */}
+              {/* HUD Overlay - Trip + ETA chips (top-left, aligned with header) */}
               <View
                 style={{
-                  backgroundColor: Platform.OS === "ios" ? "rgba(15, 17, 18, 0.75)" : "rgba(15, 17, 18, 0.9)",
-                  borderRadius: 1000, // Very large value to ensure fully rounded pill shape
-                  paddingLeft: 8.4, // Reduced by 30%: 12 * 0.7 = 8.4
-                  paddingRight: 12,
-                  paddingVertical: 8,
+                  position: "absolute",
+                  top: 12,
+                  left: 24, // Match header px-6 padding (24px)
+                  zIndex: 10,
                   flexDirection: "row",
-                  alignItems: "center",
-                  overflow: "hidden", // Ensure rounded corners are visible
+                  gap: 8,
+                  paddingRight: 20, // ~60%+ more padding than paddingHorizontal (10 * 2 = 20)
                 }}
               >
-                {Platform.OS === "ios" && (
-                  <BlurView intensity={60} tint="dark" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderRadius: 1000, overflow: "hidden" }} />
-                )}
-                <Ionicons name="car-outline" size={12} color="#6B9BD4" style={{ marginRight: 6 }} />
-                <Text className="text-[#6B9BD4] text-xs font-bold">
-                  {totalTripMiles !== null && totalTripMiles > 0 && !isNaN(totalTripMiles)
-                    ? `${totalTripMiles.toFixed(1)}mi`
-                    : "--"}
-                </Text>
-              </View>
-
-              {/* ETA Chip */}
-              {estimatedDuration !== null && (
+                {/* Trip Chip */}
                 <View
                   style={{
-                    backgroundColor: Platform.OS === "ios" ? "rgba(15, 17, 18, 0.75)" : "rgba(15, 17, 18, 0.9)",
+                    backgroundColor: "rgba(15, 17, 18, 0.75)",
                     borderRadius: 1000, // Very large value to ensure fully rounded pill shape
-                    paddingHorizontal: 12,
+                    paddingLeft: 8.4, // Reduced by 30%: 12 * 0.7 = 8.4
+                    paddingRight: 12,
                     paddingVertical: 8,
                     flexDirection: "row",
                     alignItems: "center",
                     overflow: "hidden", // Ensure rounded corners are visible
                   }}
                 >
-                  {Platform.OS === "ios" && (
-                    <BlurView intensity={60} tint="dark" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderRadius: 1000, overflow: "hidden" }} />
-                  )}
-                  <Ionicons name="time-outline" size={12} color="#7A7F8A" style={{ marginRight: 6 }} />
-                  <Text className="text-xs font-bold" style={{ color: "#7A7F8A" }}>
-                    {formatEstimatedDuration(estimatedDuration)}
+                  <BlurView intensity={60} tint="dark" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderRadius: 1000, overflow: "hidden" }} />
+                  <Ionicons name="car-outline" size={12} color="#6B9BD4" style={{ marginRight: 6 }} />
+                  <Text className="text-[#6B9BD4] text-xs font-bold">
+                    {totalTripMiles !== null && totalTripMiles > 0 && !isNaN(totalTripMiles)
+                      ? `${totalTripMiles.toFixed(1)}mi`
+                      : "--"}
                   </Text>
                 </View>
-              )}
+
+                {/* ETA Chip */}
+                {estimatedDuration !== null && (
+                  <View
+                    style={{
+                      backgroundColor: "rgba(15, 17, 18, 0.75)",
+                      borderRadius: 1000, // Very large value to ensure fully rounded pill shape
+                      paddingHorizontal: 12,
+                      paddingVertical: 8,
+                      flexDirection: "row",
+                      alignItems: "center",
+                      overflow: "hidden", // Ensure rounded corners are visible
+                    }}
+                  >
+                    <BlurView intensity={60} tint="dark" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderRadius: 1000, overflow: "hidden" }} />
+                    <Ionicons name="time-outline" size={12} color="#7A7F8A" style={{ marginRight: 6 }} />
+                    <Text className="text-xs font-bold" style={{ color: "#7A7F8A" }}>
+                      {formatEstimatedDuration(estimatedDuration)}
+                    </Text>
+                  </View>
+                )}
+              </View>
             </View>
-          </View>
+          )}
+          
+          {/* Android: Show Trip + ETA chips without map preview */}
+          {Platform.OS === "android" && (
+            <View className="bg-[#0F1112] border-b border-[#6B9BD4]/20 px-6 py-4">
+              <View
+                style={{
+                  flexDirection: "row",
+                  gap: 8,
+                }}
+              >
+                {/* Trip Chip */}
+                <View
+                  style={{
+                    backgroundColor: "rgba(15, 17, 18, 0.9)",
+                    borderRadius: 1000,
+                    paddingLeft: 8.4,
+                    paddingRight: 12,
+                    paddingVertical: 8,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    overflow: "hidden",
+                  }}
+                >
+                  <Ionicons name="car-outline" size={12} color="#6B9BD4" style={{ marginRight: 6 }} />
+                  <Text className="text-[#6B9BD4] text-xs font-bold">
+                    {totalTripMiles !== null && totalTripMiles > 0 && !isNaN(totalTripMiles)
+                      ? `${totalTripMiles.toFixed(1)}mi`
+                      : "--"}
+                  </Text>
+                </View>
+
+                {/* ETA Chip */}
+                {estimatedDuration !== null && (
+                  <View
+                    style={{
+                      backgroundColor: "rgba(15, 17, 18, 0.9)",
+                      borderRadius: 1000,
+                      paddingHorizontal: 12,
+                      paddingVertical: 8,
+                      flexDirection: "row",
+                      alignItems: "center",
+                      overflow: "hidden",
+                    }}
+                  >
+                    <Ionicons name="time-outline" size={12} color="#7A7F8A" style={{ marginRight: 6 }} />
+                    <Text className="text-xs font-bold" style={{ color: "#7A7F8A" }}>
+                      {formatEstimatedDuration(estimatedDuration)}
+                    </Text>
+                  </View>
+                )}
+              </View>
+            </View>
+          )}
 
           {/* Delivery List */}
           <ScrollView
