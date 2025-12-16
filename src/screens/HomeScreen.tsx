@@ -232,10 +232,10 @@ export default function HomeScreen() {
 
   // Marching ants animation for dashed border
   useEffect(() => {
-    if (reduceMotionEnabled || !marchingAntsEnabled) {
+    if (reduceMotionEnabled || !marchingAntsEnabled || !isProUser) {
       // Reset rotation when disabled
       borderRotation.setValue(0);
-      return; // Don't animate if Reduce Motion is enabled or setting is off
+      return; // Don't animate if Reduce Motion is enabled, setting is off, or user is not Pro
     }
 
     // Reset to 0 to ensure seamless loop
@@ -256,7 +256,7 @@ export default function HomeScreen() {
     return () => {
       marchingAntsAnimation.stop();
     };
-  }, [reduceMotionEnabled, marchingAntsEnabled]);
+  }, [reduceMotionEnabled, marchingAntsEnabled, isProUser]);
 
   // Pulse animation removed - keeping static glow only
 
