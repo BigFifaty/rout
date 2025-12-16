@@ -144,23 +144,49 @@ export default function App() {
 
   // Check if onboarding should be shown
   useEffect(() => {
+    let timeoutId: NodeJS.Timeout | null = null;
+    let isCancelled = false;
+
     const checkOnboardingStatus = async () => {
       try {
+        // Set timeout to prevent getting stuck in checking state
+        timeoutId = setTimeout(() => {
+          if (!isCancelled) {
+            console.warn("Onboarding check timed out, defaulting to not showing onboarding");
+            setShowOnboarding(false);
+          }
+        }, 2000); // 2 second timeout
+
         if (SHOW_ONBOARDING_ALWAYS) {
           // Always show onboarding when flag is true
-          setShowOnboarding(true);
+          if (!isCancelled) {
+            if (timeoutId) clearTimeout(timeoutId);
+            setShowOnboarding(true);
+          }
         } else {
           // Check AsyncStorage for completion status
           const hasCompleted = await AsyncStorage.getItem(ONBOARDING_COMPLETED_KEY);
-          setShowOnboarding(hasCompleted !== "true");
+          if (!isCancelled) {
+            if (timeoutId) clearTimeout(timeoutId);
+            setShowOnboarding(hasCompleted !== "true");
+          }
         }
       } catch (error) {
         console.error("Error checking onboarding status:", error);
-        // Default to showing onboarding on error
-        setShowOnboarding(true);
+        // Default to not showing onboarding on error (assume already completed)
+        if (!isCancelled) {
+          if (timeoutId) clearTimeout(timeoutId);
+          setShowOnboarding(false);
+        }
       }
     };
+
     checkOnboardingStatus();
+
+    return () => {
+      isCancelled = true;
+      if (timeoutId) clearTimeout(timeoutId);
+    };
   }, []);
 
   // Handle onboarding completion
@@ -297,16 +323,36 @@ export default function App() {
   }
 
   // Show loading state while checking onboarding status
+  // Render navigation container even while checking to prevent blank screen
   if (showOnboarding === null) {
     return (
       <ErrorBoundary>
         <GestureHandlerRootView style={{ flex: 1, backgroundColor: "#0B0F14" }}>
-          <SafeAreaProvider>
-            <StartupGuard ready={appReady}>
-              {/* Show splash while checking */}
-              {showSplash && <FirstLaunchSplash />}
-            </StartupGuard>
-          </SafeAreaProvider>
+          <BottomSheetModalProvider>
+            <SafeAreaProvider>
+              <StartupGuard ready={appReady}>
+                <NavigationContainer
+                  ref={navigationRef}
+                  theme={{
+                    ...DarkTheme,
+                    colors: {
+                      ...DarkTheme.colors,
+                      primary: "#6B9BD4",
+                      background: "#0B0F14",
+                      card: "#0B0F14",
+                      border: "#0B0F14",
+                      notification: "#6B9BD4",
+                    },
+                  }}
+                >
+                  <RootNavigator />
+                  <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
+                </NavigationContainer>
+                {/* Show splash overlay while checking */}
+                {showSplash && <FirstLaunchSplash />}
+              </StartupGuard>
+            </SafeAreaProvider>
+          </BottomSheetModalProvider>
         </GestureHandlerRootView>
       </ErrorBoundary>
     );

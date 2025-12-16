@@ -3,11 +3,15 @@ import { View, Image, StyleSheet } from "react-native";
 import OnboardingScreen from "./OnboardingScreen";
 import { ONBOARDING_SCREENS } from "./onboarding-config";
 
-export default function WelcomeScreen() {
+interface WelcomeScreenProps {
+  isActive?: boolean;
+}
+
+export default function WelcomeScreen({ isActive }: WelcomeScreenProps) {
   const screenData = ONBOARDING_SCREENS[0];
 
   return (
-    <OnboardingScreen screenData={screenData}>
+    <OnboardingScreen screenData={screenData} isActive={isActive}>
       <View style={styles.logoContainer}>
         <Image
           source={require("../../../assets/rout-logo-blue-png.png")}

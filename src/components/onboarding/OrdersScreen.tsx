@@ -5,11 +5,15 @@ import OnboardingScreen from "./OnboardingScreen";
 import { ONBOARDING_SCREENS } from "./onboarding-config";
 import ordersScreenImage from "../../../assets/orders-screen.png";
 
-export default function OrdersScreen() {
+interface OrdersScreenProps {
+  isActive?: boolean;
+}
+
+export default function OrdersScreen({ isActive }: OrdersScreenProps) {
   const screenData = ONBOARDING_SCREENS[3];
 
   return (
-    <OnboardingScreen screenData={screenData}>
+    <OnboardingScreen screenData={screenData} isActive={isActive}>
       <View style={styles.container}>
         <Image
           source={ordersScreenImage}

@@ -5,11 +5,15 @@ import OnboardingScreen from "./OnboardingScreen";
 import { ONBOARDING_SCREENS } from "./onboarding-config";
 import heroButtonGlow from "../../../assets/hero-button-glow.png";
 
-export default function HeroButtonScreen() {
+interface HeroButtonScreenProps {
+  isActive?: boolean;
+}
+
+export default function HeroButtonScreen({ isActive }: HeroButtonScreenProps) {
   const screenData = ONBOARDING_SCREENS[1];
 
   return (
-    <OnboardingScreen screenData={screenData}>
+    <OnboardingScreen screenData={screenData} isActive={isActive}>
       <View style={styles.buttonContainer}>
         <Image
           source={heroButtonGlow}

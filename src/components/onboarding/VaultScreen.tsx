@@ -5,11 +5,15 @@ import OnboardingScreen from "./OnboardingScreen";
 import { ONBOARDING_SCREENS } from "./onboarding-config";
 import vaultScreenImage from "../../../assets/vaultscreen.png";
 
-export default function VaultScreen() {
+interface VaultScreenProps {
+  isActive?: boolean;
+}
+
+export default function VaultScreen({ isActive }: VaultScreenProps) {
   const screenData = ONBOARDING_SCREENS[4];
 
   return (
-    <OnboardingScreen screenData={screenData}>
+    <OnboardingScreen screenData={screenData} isActive={isActive}>
       <View style={styles.container}>
         <Image
           source={vaultScreenImage}

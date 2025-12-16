@@ -5,11 +5,15 @@ import OnboardingScreen from "./OnboardingScreen";
 import { ONBOARDING_SCREENS } from "./onboarding-config";
 import routeButtons from "../../../assets/route-buttons.png";
 
-export default function RouteCreationScreen() {
+interface RouteCreationScreenProps {
+  isActive?: boolean;
+}
+
+export default function RouteCreationScreen({ isActive }: RouteCreationScreenProps) {
   const screenData = ONBOARDING_SCREENS[2];
 
   return (
-    <OnboardingScreen screenData={screenData}>
+    <OnboardingScreen screenData={screenData} isActive={isActive}>
       <View style={styles.container}>
         <Image
           source={routeButtons}

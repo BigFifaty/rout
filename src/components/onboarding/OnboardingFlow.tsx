@@ -135,7 +135,7 @@ export default function OnboardingFlow({ onComplete }: OnboardingFlowProps) {
         >
           {SCREENS.map((ScreenComponent, index) => (
             <View key={index} style={styles.page}>
-              <ScreenComponent />
+              <ScreenComponent isActive={currentPage === index} />
             </View>
           ))}
         </PagerView>

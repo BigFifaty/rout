@@ -1,5 +1,5 @@
-import React from "react";
-import { View, Text, StyleSheet, Dimensions } from "react-native";
+import React, { useEffect, useRef } from "react";
+import { View, Text, StyleSheet, Dimensions, Animated } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { OnboardingScreenData } from "./onboarding-config";
 
@@ -8,9 +8,31 @@ const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 interface OnboardingScreenProps {
   screenData: OnboardingScreenData;
   children?: React.ReactNode; // Allow custom content per screen
+  isActive?: boolean; // Whether this screen is currently active
 }
 
-export default function OnboardingScreen({ screenData, children }: OnboardingScreenProps) {
+export default function OnboardingScreen({ screenData, children, isActive }: OnboardingScreenProps) {
+  const colorAnim = useRef(new Animated.Value(0)).current;
+  const hasAnimated = useRef(false);
+
+  useEffect(() => {
+    // Only animate when this screen becomes active for the first time
+    if (isActive && !hasAnimated.current) {
+      hasAnimated.current = true;
+      colorAnim.setValue(0);
+      Animated.timing(colorAnim, {
+        toValue: 1,
+        duration: 800,
+        useNativeDriver: false,
+      }).start();
+    }
+  }, [isActive, colorAnim]);
+
+  // Interpolate color from white to blue
+  const animatedColor = colorAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: ["#FFFFFF", "#6B9BD4"], // white to blue
+  });
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.content}>
@@ -25,8 +47,34 @@ export default function OnboardingScreen({ screenData, children }: OnboardingScr
 
         {/* Text content */}
         <View style={styles.textContainer}>
-          <Text style={styles.headline}>{screenData.headline}</Text>
-          <Text style={styles.description}>{screenData.description}</Text>
+          <Text style={styles.headline}>
+            {screenData.headlineParts
+              ? screenData.headlineParts.map((part, index) =>
+                part.animated ? (
+                  <Animated.Text
+                    key={index}
+                    style={[styles.headline, { color: animatedColor }]}
+                  >
+                    {part.text}
+                  </Animated.Text>
+                ) : (
+                  <Text key={index}>{part.text}</Text>
+                )
+              )
+              : screenData.headline}
+          </Text>
+          <Text style={styles.description}>
+            {screenData.descriptionParts
+              ? screenData.descriptionParts.map((part, index) => (
+                <Text
+                  key={index}
+                  style={part.bold ? styles.boldText : undefined}
+                >
+                  {part.text}
+                </Text>
+              ))
+              : screenData.description}
+          </Text>
         </View>
       </View>
     </SafeAreaView>
@@ -87,5 +135,9 @@ const styles = StyleSheet.create({
     color: "#9CA3AF",
     textAlign: "center",
     lineHeight: 24,
+  },
+  boldText: {
+    fontWeight: "700",
+    color: "#9CA3AF",
   },
 });

@@ -28,7 +28,7 @@
         <key>CFBundleURLSchemes</key>
         <array>
           <string>rout</string>
-          <string>com.fifty.rout</string>
+          <string>com.fifty.rout.dev</string>
         </array>
       </dict>
       <dict>
