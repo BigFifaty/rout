@@ -42,6 +42,7 @@ interface SettingsState {
   freeRouteCountToday: number; // Number of free routes used today (0-3)
   freeRouteCountDate: string | null; // Date for which freeRouteCountToday applies (YYYY-MM-DD)
   forceProDevMode: boolean; // Developer override for Pro mode
+  marchingAntsEnabled: boolean; // Toggle for hero button animation
 
   // Actions
   setProximityAlerts: (enabled: boolean) => void;
@@ -66,6 +67,7 @@ interface SettingsState {
   setFreeRouteCountToday: (count: number) => void;
   setFreeRouteCountDate: (dateString: string | null) => void;
   resetFreeDailyUsage: () => void; // Sets lastFreeRouteDate = null and resets count
+  setMarchingAntsEnabled: (enabled: boolean) => void;
 }
 
 // Default store address (fallback if user hasn't set one)
@@ -95,6 +97,7 @@ export const useSettingsStore = create<SettingsState>()(
       freeRouteCountToday: 0, // Number of free routes used today
       freeRouteCountDate: null, // Date for which freeRouteCountToday applies
       forceProDevMode: true, // TEMP: Dev mode enabled by default for TestFlight build
+      marchingAntsEnabled: false, // Default off as requested
 
       setProximityAlerts: (enabled) => set({ proximityAlertsEnabled: enabled }),
       setBackgroundGeofencing: (enabled) => set({ backgroundGeofencingEnabled: enabled }),
@@ -148,6 +151,7 @@ export const useSettingsStore = create<SettingsState>()(
       setFreeRouteCountToday: (count) => set({ freeRouteCountToday: count }),
       setFreeRouteCountDate: (dateString) => set({ freeRouteCountDate: dateString }),
       resetFreeDailyUsage: () => set({ lastFreeRouteDate: null, freeRouteCountToday: 0, freeRouteCountDate: null }),
+      setMarchingAntsEnabled: (enabled) => set({ marchingAntsEnabled: enabled }),
     }),
     {
       name: "rout-settings-storage",

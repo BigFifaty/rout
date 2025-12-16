@@ -67,6 +67,8 @@ export default function SettingsScreen() {
     setProUser,
     setForceProDevMode,
     resetFreeDailyUsage,
+    marchingAntsEnabled,
+    setMarchingAntsEnabled,
   } = useSettingsStore();
 
   const { debugEnabled, setDebugEnabled, setLastError, lastError } =
@@ -167,11 +169,11 @@ export default function SettingsScreen() {
       const deliveryStore = useDeliveryStore.getState();
       const tipStore = useTipHistoryStore.getState();
       const vaultStore = useVaultStore.getState();
-      
+
       const hasDummyRoutes = deliveryStore.routeHistory.some(route => route.id.startsWith("dummy-route-"));
       const hasDummyTips = tipStore.entries.some(tip => tip.orderKey?.startsWith("dummy-tip-"));
       const hasDummyVault = vaultStore.entries.some(entry => entry.id.startsWith("dummy-vault-"));
-      
+
       // Only add if missing
       if (!hasDummyRoutes || !hasDummyTips || !hasDummyVault) {
         addDummyData();
@@ -316,13 +318,13 @@ export default function SettingsScreen() {
             setIsResettingAppState(true);
             try {
               await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-              
+
               // Clear all AsyncStorage
               await AsyncStorage.clear();
-              
+
               // Clear geocoding cache (memory and AsyncStorage)
               await clearGeocodingCache();
-              
+
               // Reset all Zustand stores to default state
               // Note: Clearing AsyncStorage already clears persisted state, but we'll reset in-memory state too
               deliveryStore.resetUsageData();
@@ -344,9 +346,9 @@ export default function SettingsScreen() {
                 showTips: true,
                 trackMileage: true,
               });
-              
+
               await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-              
+
               // Show success message - app will be fresh on next launch
               Alert.alert(
                 "Reset Complete",
@@ -360,7 +362,7 @@ export default function SettingsScreen() {
                   },
                 ]
               );
-              
+
               // Reset the loading state after a delay
               setTimeout(() => {
                 setIsResettingAppState(false);
@@ -422,7 +424,7 @@ export default function SettingsScreen() {
       if (currentStatus === "granted") {
         return true;
       }
-      
+
       const { status: finalStatus } = await Notifications.requestPermissionsAsync();
       return finalStatus === "granted";
     } catch (error) {
@@ -435,7 +437,7 @@ export default function SettingsScreen() {
     if (value) {
       // When turning ON, check and request permission first
       const hasPermission = await checkAndRequestNotificationPermission();
-      
+
       if (!hasPermission) {
         // Permission not granted - show alert and turn toggle back OFF
         setNotifications(false);
@@ -444,8 +446,8 @@ export default function SettingsScreen() {
           "Please enable notifications in Settings to receive delivery updates and app reminders.",
           [
             { text: "Cancel", style: "cancel" },
-            { 
-              text: "Open Settings", 
+            {
+              text: "Open Settings",
               onPress: () => {
                 if (Platform.OS === "ios") {
                   Linking.openURL("app-settings:");
@@ -458,7 +460,7 @@ export default function SettingsScreen() {
         );
         return;
       }
-      
+
       // Permission granted - persist the setting
       setNotifications(true);
     } else {
@@ -474,6 +476,8 @@ export default function SettingsScreen() {
     value,
     onValueChange,
     warningMessage,
+    isLocked,
+    onLockedPress,
   }: {
     icon: keyof typeof Ionicons.glyphMap;
     title: string;
@@ -481,6 +485,8 @@ export default function SettingsScreen() {
     value: boolean;
     onValueChange: (value: boolean) => void;
     warningMessage?: string;
+    isLocked?: boolean;
+    onLockedPress?: () => void;
   }) => (
     <View className="bg-white/5 rounded-md p-4 mb-3">
       <View className="flex-row items-start">
@@ -511,14 +517,19 @@ export default function SettingsScreen() {
             </Pressable>
           )}
         </View>
-        <Switch
-          value={value}
-          onValueChange={onValueChange}
-          trackColor={{ false: "#374151", true: "#6B9BD4" }}
-          thumbColor="#FFFFFF"
-          ios_backgroundColor="#374151"
-          style={{ transform: [{ scale: 0.9 }] }}
-        />
+        {isLocked ? (
+          <Pressable onPress={onLockedPress}>
+            <Ionicons name="lock-closed" size={24} color="#3B82F6" />
+          </Pressable>
+        ) : (
+          <Switch
+            trackColor={{ false: "#374151", true: "#3B82F6" }}
+            thumbColor={value ? "#FFFFFF" : "#9CA3AF"}
+            onValueChange={onValueChange}
+            value={value}
+            style={{ transform: [{ scale: 0.85 }] }}
+          />
+        )}
       </View>
     </View>
   );
@@ -548,355 +559,17 @@ export default function SettingsScreen() {
           </View>
         </View>
 
-      {/* Settings List */}
-      <ScrollView className="flex-1 px-6 pt-5" showsVerticalScrollIndicator={false}>
-        {(__DEV__ || debugEnabled || Constants.appOwnership === "expo") && (
-          <View className="bg-white/5 rounded-md p-4 mb-6 active:opacity-70">
-            <View className="flex-row items-center justify-between">
-              <View className="flex-1 mr-3">
-                <Text className="text-white text-base font-bold mb-1">
-                  Force Pro Mode (Dev)
-                </Text>
-                <Text className="text-[#9CA3AF] text-sm leading-relaxed">
-                  Quickly toggle Pro access for testing
-                </Text>
-              </View>
-              <Switch
-                value={isProUser}
-                onValueChange={(value) => {
-                  setProUser(value);
-                }}
-                trackColor={{ false: "#374151", true: "#6B9BD4" }}
-                thumbColor={isProUser ? "#FFFFFF" : "#9CA3AF"}
-                style={{ transform: [{ scale: 0.9 }] }}
-              />
-            </View>
-          </View>
-        )}
-        {/* ROUT Pro Section at Top (for non-Pro users) */}
-        {!isProActive() && ( // TESTFLIGHT OVERRIDE: Use global Pro check
-          <View className="mb-6">
-            <Text className="text-[#9CA3AF] font-bold mb-3 uppercase tracking-wide" style={{ fontSize: 15 }}>
-              ROUT Pro
-            </Text>
-
-            <Pressable
-              onPress={async () => {
-                await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                setShowPaywall(true);
-              }}
-              className="bg-white/5 rounded-md p-4 mb-3 active:opacity-70"
-            >
-              <View className="flex-row items-center">
-                <View className="bg-[#6B9BD4]/20 w-10 h-10 rounded-full items-center justify-center mr-3">
-                  <Image
-                    source={require("../../assets/R-no-border-1080.png")}
-                    style={{ width: 20, height: 20 }}
-                    resizeMode="contain"
-                  />
-                </View>
-                <View className="flex-1">
-                  <View className="flex-row items-center mb-1">
-                    <Text className="text-white text-base font-bold">
-                      ROUT Pro
-                    </Text>
-                    {isProActive() && ( // TESTFLIGHT OVERRIDE: Use global Pro check
-                      <View className="ml-2 bg-[#6B9BD4] px-2 py-0.5 rounded-full">
-                        <Text className="text-[#0F1112] text-xs font-bold">ACTIVE</Text>
-                      </View>
-                    )}
-                  </View>
-                  <Text className="text-[#9CA3AF] text-sm leading-relaxed">
-                    Unlimited routes + all features
-                  </Text>
-                </View>
-              </View>
-            </Pressable>
-          </View>
-        )}
-        {/* General Section */}
-        <View className="mb-6">
-          <Text className="text-[#9CA3AF] font-bold mb-3 uppercase tracking-wide" style={{ fontSize: 15 }}>
-            General
-          </Text>
-
-          {/* Store Location Field */}
-          <View className="bg-white/5 rounded-md p-4 mb-3">
-            <View className="flex-row items-center mb-2">
-              <View className="bg-[#6B9BD4]/20 w-10 h-10 rounded-full items-center justify-center mr-3">
-                <Ionicons name="storefront-outline" size={20} color="#6B9BD4" />
-              </View>
-              <View className="flex-1">
-                <Text className="text-white text-base font-bold mb-1">
-                  Store Location
-                </Text>
-                <Text className="text-[#9CA3AF] text-sm leading-relaxed mb-3">
-                  Used as your return stop and for ETA calculations.
-                </Text>
-                <TextInput
-                  value={storeAddress}
-                  onChangeText={setStoreAddress}
-                  placeholder="Enter store address"
-                  placeholderTextColor="#7A7F8A"
-                  className="bg-white/5 rounded-md px-4 py-3 text-white text-base"
-                  style={{ color: "#FFFFFF" }}
-                  keyboardAppearance={colorScheme === "dark" ? "dark" : "light"}
-                  multiline={false}
-                />
-              </View>
-            </View>
-          </View>
-
-          <SettingRow
-            icon="phone-portrait"
-            title="Haptic Feedback"
-            description="Feel a subtle vibration when approaching stops or completing actions"
-            value={hapticsEnabled}
-            onValueChange={setHaptics}
-          />
-
-          <SettingRow
-            icon="play-circle"
-            title="Auto-Start Route"
-            description="Automatically start navigation when uploading a route, skipping the edit screen"
-            value={autoStartRoute}
-            onValueChange={setAutoStartRoute}
-          />
-
-          {Platform.OS === "ios" && (
-            <SettingRow
-              icon="image-outline"
-              title="Auto-select last screenshot"
-              description="Automatically use your most recent screenshot when scanning."
-              value={autoSelectLastScreenshot}
-              onValueChange={setAutoSelectLastScreenshot}
-            />
-          )}
-
-          <SettingRow
-            icon="cash"
-            title="Show Tips"
-            description="Display tip amounts on order cards and the Today's Tips header"
-            value={showTips}
-            onValueChange={setShowTips}
-          />
-
-          <SettingRow
-            icon="car"
-            title="Track Mileage"
-            description="Record mileage for routes and stops automatically"
-            value={trackMileage}
-            onValueChange={setTrackMileage}
-          />
-        </View>
-
-        {/* Alerts & Notifications Section */}
-        <View className="mb-6">
-          <Text className="text-[#9CA3AF] font-bold mb-3 uppercase tracking-wide" style={{ fontSize: 15 }}>
-            Alerts & Notifications
-          </Text>
-
-          <SettingRow
-            icon="notifications"
-            title="Notifications"
-            description="Receive general alerts like delivery updates and app reminders"
-            value={notificationsEnabled}
-            onValueChange={handleNotificationsToggle}
-            warningMessage={
-              notificationsEnabled && !permissionStatus.notifications.granted
-                ? "Notifications are disabled in Settings. Tap to enable."
-                : undefined
-            }
-          />
-
-          <SettingRow
-            icon="location"
-            title="Proximity Alerts"
-            description="Get notified when you approach delivery stops within 60 meters. Background geofencing is automatically enabled."
-            value={proximityAlertsEnabled}
-            onValueChange={handleProximityAlertsToggle}
-            warningMessage={
-              proximityAlertsEnabled && !permissionStatus.location.hasAlways
-                ? "Requires Always Location permission. Tap to upgrade."
-                : undefined
-            }
-          />
-        </View>
-
-        {/* Data Management Section */}
-        <View className="mb-6">
-          <Text className="text-[#9CA3AF] font-bold mb-3 uppercase tracking-wide" style={{ fontSize: 15 }}>
-            Data Management
-          </Text>
-
-          <Pressable
-            onPress={handleClearTodayTips}
-            disabled={isResetting}
-            className="bg-white/5 rounded-md p-4 mb-3 active:opacity-70"
-          >
-            <View className="flex-row items-center">
-              <View className="bg-[#6B9BD4]/20 w-10 h-10 rounded-full items-center justify-center mr-3">
-                <Ionicons name="calendar-outline" size={20} color="#6B9BD4" />
-              </View>
-              <View className="flex-1">
-                <Text className="text-white text-base font-bold mb-1">
-                  Clear Today's Tips
-                </Text>
-                <Text className="text-[#9CA3AF] text-sm leading-relaxed">
-                  Remove all tips added today (after 3am)
-                </Text>
-              </View>
-            </View>
-          </Pressable>
-
-          <Pressable
-            onPress={handleClearRoutesOnly}
-            disabled={isResetting}
-            className="bg-white/5 rounded-md p-4 mb-3 active:opacity-70"
-          >
-            <View className="flex-row items-center">
-              <View className="bg-[#6B9BD4]/20 w-10 h-10 rounded-full items-center justify-center mr-3">
-                <Ionicons name="trash-outline" size={20} color="#6B9BD4" />
-              </View>
-              <View className="flex-1">
-                <Text className="text-white text-base font-bold mb-1">
-                  Clear Routes Only
-                </Text>
-                <Text className="text-[#9CA3AF] text-sm leading-relaxed">
-                  Remove all completed routes from history
-                </Text>
-              </View>
-            </View>
-          </Pressable>
-
-          <Pressable
-            onPress={handleResetUsageData}
-            disabled={isResetting}
-            className="bg-white/5 rounded-md p-4 mb-3 active:opacity-70"
-          >
-            <View className="flex-row items-center">
-              <View className="bg-red-500/20 w-10 h-10 rounded-full items-center justify-center mr-3">
-                {isResetting ? (
-                  <ActivityIndicator size="small" color="#EF4444" />
-                ) : (
-                  <Ionicons name="trash" size={20} color="#EF4444" />
-                )}
-              </View>
-              <View className="flex-1">
-                <Text className="text-white text-base font-bold mb-1">
-                  Reset Usage Data
-                </Text>
-                <Text className="text-[#9CA3AF] text-sm leading-relaxed">
-                  Clear all route history, visit counts, and statistics
-                </Text>
-              </View>
-            </View>
-          </Pressable>
-        </View>
-
-        {/* ROUT Pro Section (for Pro users only) */}
-        {isProActive() && ( // TESTFLIGHT OVERRIDE: Use global Pro check
-          <View className="mb-6">
-            <Text className="text-[#9CA3AF] font-bold mb-3 uppercase tracking-wide" style={{ fontSize: 15 }}>
-              ROUT Pro
-            </Text>
-
-            <Pressable
-              onPress={async () => {
-                await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                setShowPaywall(true);
-              }}
-              className="bg-white/5 rounded-md p-4 mb-3 active:opacity-70"
-            >
-              <View className="flex-row items-center">
-                <View className="bg-[#6B9BD4]/20 w-10 h-10 rounded-full items-center justify-center mr-3">
-                  <Image
-                    source={require("../../assets/R-no-border-1080.png")}
-                    style={{ width: 20, height: 20 }}
-                    resizeMode="contain"
-                  />
-                </View>
-                <View className="flex-1">
-                  <View className="flex-row items-center mb-1">
-                    <Text className="text-white text-base font-bold">
-                      ROUT Pro
-                    </Text>
-                    {isProActive() && ( // TESTFLIGHT OVERRIDE: Use global Pro check
-                      <View className="ml-2 bg-[#6B9BD4] px-2 py-0.5 rounded-full">
-                        <Text className="text-[#0F1112] text-xs font-bold">ACTIVE</Text>
-                      </View>
-                    )}
-                  </View>
-                  <Text className="text-[#9CA3AF] text-sm leading-relaxed">
-                    Unlimited routes + all features
-                  </Text>
-                </View>
-              </View>
-            </Pressable>
-          </View>
-        )}
-
-        {/* Mileage Export Section */}
-        <View className="mb-6">
-          <Text className="text-[#9CA3AF] font-bold mb-3 uppercase tracking-wide" style={{ fontSize: 15 }}>
-            Mileage Export
-          </Text>
-
-          <Pressable
-            onPress={async () => {
-              await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              setShowMonthPicker(true);
-            }}
-            className="bg-white/5 rounded-md p-4 mb-3 active:opacity-70"
-          >
-            <View className="flex-row items-center">
-              <View className="bg-[#6B9BD4]/20 w-10 h-10 rounded-full items-center justify-center mr-3">
-                <Ionicons name="document-text-outline" size={20} color="#6B9BD4" />
-              </View>
-              <View className="flex-1">
-                <Text className="text-white text-base font-bold mb-1">
-                  Export Mileage (CSV)
-                </Text>
-                <Text className="text-[#9CA3AF] text-sm leading-relaxed">
-                  Export mileage data as a CSV file
-                </Text>
-              </View>
-            </View>
-          </Pressable>
-        </View>
-
-        {/* Background Location Info Section */}
-        <View className="bg-[#6B9BD4]/10 rounded-md p-4 mb-6">
-          <View className="flex-row items-start">
-            <Ionicons name="information-circle" size={20} color="#6B9BD4" />
-            <View className="flex-1 ml-3">
-              <Text className="text-white text-sm font-bold mb-1">
-                Background Location
-              </Text>
-              <Text className="text-[#9CA3AF] text-xs leading-relaxed">
-                Proximity alerts require background location access to work
-                while the app is in the background or when your screen is
-                locked. You can manage this in Settings → Rout → Location.
-              </Text>
-            </View>
-          </View>
-        </View>
-
-        {/* Developer Options Section - Visible in TestFlight and dev builds */}
-        {(Constants.appOwnership === "expo" || __DEV__) && (
-          <View className="mb-6">
-            <Text className="text-[#9CA3AF] font-bold mb-3 uppercase tracking-wide" style={{ fontSize: 15 }}>
-              Developer Options
-            </Text>
-
-            <View className="bg-white/5 rounded-md p-4 mb-3">
-              <View className="flex-row items-center justify-between mb-4">
-                <View className="flex-1">
+        {/* Settings List */}
+        <ScrollView className="flex-1 px-6 pt-5" showsVerticalScrollIndicator={false}>
+          {(__DEV__ || debugEnabled || Constants.appOwnership === "expo") && (
+            <View className="bg-white/5 rounded-md p-4 mb-6 active:opacity-70">
+              <View className="flex-row items-center justify-between">
+                <View className="flex-1 mr-3">
                   <Text className="text-white text-base font-bold mb-1">
-                    Force Pro Mode
+                    Force Pro Mode (Dev)
                   </Text>
-                  <Text className="text-[#9CA3AF] text-sm">
-                    Treat user as Pro (updates isProUser)
+                  <Text className="text-[#9CA3AF] text-sm leading-relaxed">
+                    Quickly toggle Pro access for testing
                   </Text>
                 </View>
                 <Switch
@@ -906,254 +579,604 @@ export default function SettingsScreen() {
                   }}
                   trackColor={{ false: "#374151", true: "#6B9BD4" }}
                   thumbColor={isProUser ? "#FFFFFF" : "#9CA3AF"}
+                  style={{ transform: [{ scale: 0.9 }] }}
                 />
               </View>
-
-              <View className="flex-row items-center justify-between mb-4">
-                <View className="flex-1">
-                  <Text className="text-white text-base font-bold mb-1">
-                    Enable Pro Mode (Dev Only)
-                  </Text>
-                  <Text className="text-[#9CA3AF] text-sm">
-                    Override Pro restrictions for testing
-                  </Text>
-                </View>
-                <Switch
-                  value={forceProDevMode}
-                  onValueChange={(value) => {
-                    setForceProDevMode(value);
-                    setProUser(value); // Also set isProUser when dev mode is toggled
-                  }}
-                  trackColor={{ false: "#374151", true: "#6B9BD4" }}
-                  thumbColor={forceProDevMode ? "#FFFFFF" : "#9CA3AF"}
-                />
-              </View>
-
-              <Pressable
-                onPress={async () => {
-                  await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                  resetFreeDailyUsage();
-                  Alert.alert("Success", "Free usage counter reset.");
-                }}
-                className="bg-white/5 rounded-md p-3 mb-3 active:opacity-70"
-              >
-                <Text className="text-white text-base font-bold text-center">
-                  Reset Free Usage Counter
-                </Text>
-              </Pressable>
+            </View>
+          )}
+          {/* ROUT Pro Section at Top (for non-Pro users) */}
+          {!isProActive() && ( // TESTFLIGHT OVERRIDE: Use global Pro check
+            <View className="mb-6">
+              <Text className="text-[#9CA3AF] font-bold mb-3 uppercase tracking-wide" style={{ fontSize: 15 }}>
+                ROUT Pro
+              </Text>
 
               <Pressable
                 onPress={async () => {
                   await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                   setShowPaywall(true);
                 }}
-                className="bg-white/5 rounded-md p-3 active:opacity-70"
+                className="bg-white/5 rounded-md p-4 mb-3 active:opacity-70"
               >
-                <Text className="text-white text-base font-bold text-center">
-                  Show Paywall
-                </Text>
+                <View className="flex-row items-center">
+                  <View className="bg-[#6B9BD4]/20 w-10 h-10 rounded-full items-center justify-center mr-3">
+                    <Image
+                      source={require("../../assets/R-no-border-1080.png")}
+                      style={{ width: 20, height: 20 }}
+                      resizeMode="contain"
+                    />
+                  </View>
+                  <View className="flex-1">
+                    <View className="flex-row items-center mb-1">
+                      <Text className="text-white text-base font-bold">
+                        ROUT Pro
+                      </Text>
+                      {isProActive() && ( // TESTFLIGHT OVERRIDE: Use global Pro check
+                        <View className="ml-2 bg-[#6B9BD4] px-2 py-0.5 rounded-full">
+                          <Text className="text-[#0F1112] text-xs font-bold">ACTIVE</Text>
+                        </View>
+                      )}
+                    </View>
+                    <Text className="text-[#9CA3AF] text-sm leading-relaxed">
+                      Unlimited routes + all features
+                    </Text>
+                  </View>
+                </View>
               </Pressable>
             </View>
-          </View>
-        )}
-
-        {/* Developer Tools Accordion - Collapsed by default, at bottom */}
-        {/* Visible in dev, debug, and TestFlight (runtime check) */}
-        {(__DEV__ || debugEnabled || Constants.appOwnership === "expo") && (
+          )}
+          {/* General Section */}
           <View className="mb-6">
+            <Text className="text-[#9CA3AF] font-bold mb-3 uppercase tracking-wide" style={{ fontSize: 15 }}>
+              General
+            </Text>
+
+            {/* Store Location Field */}
+            <View className="bg-white/5 rounded-md p-4 mb-3">
+              <View className="flex-row items-center mb-2">
+                <View className="bg-[#6B9BD4]/20 w-10 h-10 rounded-full items-center justify-center mr-3">
+                  <Ionicons name="storefront-outline" size={20} color="#6B9BD4" />
+                </View>
+                <View className="flex-1">
+                  <Text className="text-white text-base font-bold mb-1">
+                    Store Location
+                  </Text>
+                  <Text className="text-[#9CA3AF] text-sm leading-relaxed mb-3">
+                    Used as your return stop and for ETA calculations.
+                  </Text>
+                  <TextInput
+                    value={storeAddress}
+                    onChangeText={setStoreAddress}
+                    placeholder="Enter store address"
+                    placeholderTextColor="#7A7F8A"
+                    className="bg-white/5 rounded-md px-4 py-3 text-white text-base"
+                    style={{ color: "#FFFFFF" }}
+                    keyboardAppearance={colorScheme === "dark" ? "dark" : "light"}
+                    multiline={false}
+                  />
+                </View>
+              </View>
+            </View>
+
+            <SettingRow
+              icon="phone-portrait"
+              title="Haptic Feedback"
+              description="Feel a subtle vibration when approaching stops or completing actions"
+              value={hapticsEnabled}
+              onValueChange={setHaptics}
+            />
+
+            <SettingRow
+              icon="navigate"
+              title="Auto-start Route"
+              description="Skip the route preview and start navigation immediately"
+              value={autoStartRoute}
+              onValueChange={setAutoStartRoute}
+              isLocked={!isProActive()}
+              onLockedPress={() => setShowPaywall(true)}
+            />
+
+            <SettingRow
+              icon="image"
+              title="Auto-select Last Screenshot"
+              description="Automatically select the most recent screenshot when scanning"
+              value={autoSelectLastScreenshot}
+              onValueChange={setAutoSelectLastScreenshot}
+              isLocked={!isProActive()}
+              onLockedPress={() => setShowPaywall(true)}
+            />
+
+            <SettingRow
+              icon="cash"
+              title="Show Tips"
+              description="Display tip amounts on order cards and the Today's Tips header"
+              value={showTips}
+              onValueChange={setShowTips}
+            />
+
+            <SettingRow
+              icon="car"
+              title="Track Mileage"
+              description="Record mileage for routes and stops automatically"
+              value={trackMileage}
+              onValueChange={setTrackMileage}
+            />
+
+            <SettingRow
+              icon="infinite"
+              title="Marching Ants Animation"
+              description="Show moving dashed border animation on the upload button"
+              value={marchingAntsEnabled}
+              onValueChange={setMarchingAntsEnabled}
+              isLocked={!isProActive()}
+              onLockedPress={() => setShowPaywall(true)}
+            />
+          </View>
+
+          {/* Alerts & Notifications Section */}
+          <View className="mb-6">
+            <Text className="text-[#9CA3AF] font-bold mb-3 uppercase tracking-wide" style={{ fontSize: 15 }}>
+              Alerts & Notifications
+            </Text>
+
+            <SettingRow
+              icon="notifications"
+              title="Notifications"
+              description="Receive general alerts like delivery updates and app reminders"
+              value={notificationsEnabled}
+              onValueChange={handleNotificationsToggle}
+              warningMessage={
+                notificationsEnabled && !permissionStatus.notifications.granted
+                  ? "Notifications are disabled in Settings. Tap to enable."
+                  : undefined
+              }
+            />
+
+            <SettingRow
+              icon="location"
+              title="Proximity Alerts"
+              description="Get notified when you approach delivery stops within 60 meters. Background geofencing is automatically enabled."
+              value={proximityAlertsEnabled}
+              onValueChange={handleProximityAlertsToggle}
+              warningMessage={
+                proximityAlertsEnabled && !permissionStatus.location.hasAlways
+                  ? "Requires Always Location permission. Tap to upgrade."
+                  : undefined
+              }
+            />
+          </View>
+
+          {/* Data Management Section */}
+          <View className="mb-6">
+            <Text className="text-[#9CA3AF] font-bold mb-3 uppercase tracking-wide" style={{ fontSize: 15 }}>
+              Data Management
+            </Text>
+
             <Pressable
-              onPress={toggleDevTools}
+              onPress={handleClearTodayTips}
+              disabled={isResetting}
               className="bg-white/5 rounded-md p-4 mb-3 active:opacity-70"
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
-              <View className="flex-row items-center justify-between">
-                <View className="flex-row items-center flex-1">
-                  <View className="bg-[#6B9BD4] w-10 h-10 rounded-full items-center justify-center mr-3">
-                    <Ionicons name="code-slash" size={20} color="#0F1112" />
-                  </View>
-                  <Text className="text-white text-base font-bold">
-                    Developer Tools
+              <View className="flex-row items-center">
+                <View className="bg-[#6B9BD4]/20 w-10 h-10 rounded-full items-center justify-center mr-3">
+                  <Ionicons name="calendar-outline" size={20} color="#6B9BD4" />
+                </View>
+                <View className="flex-1">
+                  <Text className="text-white text-base font-bold mb-1">
+                    Clear Today's Tips
+                  </Text>
+                  <Text className="text-[#9CA3AF] text-sm leading-relaxed">
+                    Remove all tips added today (after 3am)
                   </Text>
                 </View>
-                <Animated.View style={{ transform: [{ rotate: chevronRotate }] }}>
-                  <Ionicons name="chevron-down" size={20} color="#6B9BD4" />
-                </Animated.View>
               </View>
             </Pressable>
 
-            {devToolsOpen && (
-              <>
-                {/* Debug Mode Toggle */}
-                <SettingRow
-                  icon="bug"
-                  title="Debug Mode"
-                  description="Show detailed error messages and debug information"
-                  value={debugEnabled}
-                  onValueChange={setDebugEnabled}
-                />
+            <Pressable
+              onPress={handleClearRoutesOnly}
+              disabled={isResetting}
+              className="bg-white/5 rounded-md p-4 mb-3 active:opacity-70"
+            >
+              <View className="flex-row items-center">
+                <View className="bg-[#6B9BD4]/20 w-10 h-10 rounded-full items-center justify-center mr-3">
+                  <Ionicons name="trash-outline" size={20} color="#6B9BD4" />
+                </View>
+                <View className="flex-1">
+                  <Text className="text-white text-base font-bold mb-1">
+                    Clear Routes Only
+                  </Text>
+                  <Text className="text-[#9CA3AF] text-sm leading-relaxed">
+                    Remove all completed routes from history
+                  </Text>
+                </View>
+              </View>
+            </Pressable>
 
-                {/* Dummy Data Toggle */}
-                <SettingRow
-                  icon="cube"
-                  title="Dummy Data"
-                  description="Add placeholder order cards, stats, and vault addresses for testing"
-                  value={dummyDataEnabled}
-                  onValueChange={async (value) => {
-                    setDummyDataEnabled(value);
-                    if (value) {
-                      // Add dummy data when enabled
-                      addDummyData();
-                    } else {
-                      // Remove dummy data when disabled
-                      removeDummyData();
-                    }
-                  }}
-                />
-
-                {/* Dummy Route on OCR Toggle */}
-                <SettingRow
-                  icon="camera"
-                  title="Dummy Route on OCR"
-                  description="Generate a random dummy route when tapping the OCR hero button (no API key needed)"
-                  value={dummyRouteOnOCR}
-                  onValueChange={setDummyRouteOnOCR}
-                />
-
-                {/* Debug Info Card */}
-                <View className="bg-white/5 rounded-md p-4 mb-3">
-                  <Text className="text-white text-base font-bold mb-3">Debug Info</Text>
-
-                  <View className="mb-2">
-                    <Text className="text-[#9CA3AF] text-xs mb-1">API URL</Text>
-                    <Pressable onPress={() => copyToClipboard(API_URL)}>
-                      <Text className="text-white text-sm">{API_URL}</Text>
-                    </Pressable>
-                  </View>
-
-                  <View className="mb-2">
-                    <Text className="text-[#9CA3AF] text-xs mb-1">Upload Mode</Text>
-                    <Text className="text-white text-sm">{UPLOAD_MODE}</Text>
-                  </View>
-
-                  {lastError && (
-                    <View className="mt-2 pt-2">
-                      <Text className="text-red-400 text-xs font-bold mb-1">Last Error</Text>
-                      <Pressable
-                        onPress={() =>
-                          copyToClipboard(
-                            `Status: ${lastError.status}\nEndpoint: ${lastError.endpoint || "N/A"}\nBytes: ${lastError.bytesBase64 || 0}\nImage: ${lastError.imageMeta || "N/A"}\nMessage: ${lastError.message}`
-                          )
-                        }
-                        className="active:opacity-60"
-                      >
-                        <Text className="text-red-400 text-xs">
-                          Status: {lastError.status}
-                        </Text>
-                        {lastError.endpoint && (
-                          <Text className="text-yellow-400 text-xs">
-                            Endpoint: {lastError.endpoint}
-                          </Text>
-                        )}
-                        {lastError.bytesBase64 !== undefined && (
-                          <Text className="text-yellow-400 text-xs">
-                            Bytes: {lastError.bytesBase64.toLocaleString()}
-                          </Text>
-                        )}
-                        {lastError.imageMeta && (
-                          <Text className="text-yellow-400 text-xs">
-                            Image: {lastError.imageMeta}
-                          </Text>
-                        )}
-                        <Text className="text-red-400 text-xs">
-                          Msg: {lastError.message.substring(0, 100)}
-                        </Text>
-                        <Text className="text-gray-400 text-xs mt-1">Tap to copy</Text>
-                      </Pressable>
-                    </View>
+            <Pressable
+              onPress={handleResetUsageData}
+              disabled={isResetting}
+              className="bg-white/5 rounded-md p-4 mb-3 active:opacity-70"
+            >
+              <View className="flex-row items-center">
+                <View className="bg-red-500/20 w-10 h-10 rounded-full items-center justify-center mr-3">
+                  {isResetting ? (
+                    <ActivityIndicator size="small" color="#EF4444" />
+                  ) : (
+                    <Ionicons name="trash" size={20} color="#EF4444" />
                   )}
                 </View>
+                <View className="flex-1">
+                  <Text className="text-white text-base font-bold mb-1">
+                    Reset Usage Data
+                  </Text>
+                  <Text className="text-[#9CA3AF] text-sm leading-relaxed">
+                    Clear all route history, visit counts, and statistics
+                  </Text>
+                </View>
+              </View>
+            </Pressable>
+          </View>
 
-                {/* Diagnostics Button */}
-                <Pressable
-                  onPress={() => (navigation as any).navigate("Diagnostics")}
-                  className="bg-white/5 rounded-md p-4 mb-3 active:opacity-70"
-                >
-                  <View className="flex-row items-center">
-                    <View className="bg-[#6B9BD4] w-10 h-10 rounded-full items-center justify-center mr-3">
-                      <Ionicons name="medical" size={20} color="#0F1112" />
-                    </View>
-                    <View className="flex-1">
-                      <Text className="text-white text-base font-bold mb-1">
-                        Diagnostics
-                      </Text>
-                      <Text className="text-[#9CA3AF] text-sm leading-relaxed">
-                        View system information and debug logs
-                      </Text>
-                    </View>
-                    <Ionicons name="chevron-forward" size={20} color="#6B9BD4" />
+          {/* ROUT Pro Section (for Pro users only) */}
+          {isProActive() && ( // TESTFLIGHT OVERRIDE: Use global Pro check
+            <View className="mb-6">
+              <Text className="text-[#9CA3AF] font-bold mb-3 uppercase tracking-wide" style={{ fontSize: 15 }}>
+                ROUT Pro
+              </Text>
+
+              <Pressable
+                onPress={async () => {
+                  await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  setShowPaywall(true);
+                }}
+                className="bg-white/5 rounded-md p-4 mb-3 active:opacity-70"
+              >
+                <View className="flex-row items-center">
+                  <View className="bg-[#6B9BD4]/20 w-10 h-10 rounded-full items-center justify-center mr-3">
+                    <Image
+                      source={require("../../assets/R-no-border-1080.png")}
+                      style={{ width: 20, height: 20 }}
+                      resizeMode="contain"
+                    />
                   </View>
-                </Pressable>
-
-                {/* Reset App State Button */}
-                <Pressable
-                  onPress={handleResetAppState}
-                  disabled={isResettingAppState}
-                  className="bg-white/5 rounded-md p-4 mb-3 active:opacity-70"
-                >
-                  <View className="flex-row items-center">
-                    <View className="bg-red-500/20 w-10 h-10 rounded-full items-center justify-center mr-3">
-                      {isResettingAppState ? (
-                        <ActivityIndicator size="small" color="#EF4444" />
-                      ) : (
-                        <Ionicons name="refresh" size={20} color="#EF4444" />
+                  <View className="flex-1">
+                    <View className="flex-row items-center mb-1">
+                      <Text className="text-white text-base font-bold">
+                        ROUT Pro
+                      </Text>
+                      {isProActive() && ( // TESTFLIGHT OVERRIDE: Use global Pro check
+                        <View className="ml-2 bg-[#6B9BD4] px-2 py-0.5 rounded-full">
+                          <Text className="text-[#0F1112] text-xs font-bold">ACTIVE</Text>
+                        </View>
                       )}
                     </View>
-                    <View className="flex-1">
-                      <Text className="text-white text-base font-bold mb-1">
-                        Reset App State (Fresh Install Mode)
-                      </Text>
-                      <Text className="text-[#9CA3AF] text-sm leading-relaxed">
-                        Clear all data and restart the app
-                      </Text>
-                    </View>
+                    <Text className="text-[#9CA3AF] text-sm leading-relaxed">
+                      Unlimited routes + all features
+                    </Text>
                   </View>
+                </View>
+              </Pressable>
+            </View>
+          )}
+
+          {/* Mileage Export Section */}
+          <View className="mb-6">
+            <Text className="text-[#9CA3AF] font-bold mb-3 uppercase tracking-wide" style={{ fontSize: 15 }}>
+              Mileage Export
+            </Text>
+
+            <Pressable
+              onPress={async () => {
+                await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                setShowMonthPicker(true);
+              }}
+              className="bg-white/5 rounded-md p-4 mb-3 active:opacity-70"
+            >
+              <View className="flex-row items-center">
+                <View className="bg-[#6B9BD4]/20 w-10 h-10 rounded-full items-center justify-center mr-3">
+                  <Ionicons name="document-text-outline" size={20} color="#6B9BD4" />
+                </View>
+                <View className="flex-1">
+                  <Text className="text-white text-base font-bold mb-1">
+                    Export Mileage (CSV)
+                  </Text>
+                  <Text className="text-[#9CA3AF] text-sm leading-relaxed">
+                    Export mileage data as a CSV file
+                  </Text>
+                </View>
+              </View>
+            </Pressable>
+          </View>
+
+          {/* Background Location Info Section */}
+          <View className="bg-[#6B9BD4]/10 rounded-md p-4 mb-6">
+            <View className="flex-row items-start">
+              <Ionicons name="information-circle" size={20} color="#6B9BD4" />
+              <View className="flex-1 ml-3">
+                <Text className="text-white text-sm font-bold mb-1">
+                  Background Location
+                </Text>
+                <Text className="text-[#9CA3AF] text-xs leading-relaxed">
+                  Proximity alerts require background location access to work
+                  while the app is in the background or when your screen is
+                  locked. You can manage this in Settings → Rout → Location.
+                </Text>
+              </View>
+            </View>
+          </View>
+
+          {/* Developer Options Section - Visible in TestFlight and dev builds */}
+          {(Constants.appOwnership === "expo" || __DEV__) && (
+            <View className="mb-6">
+              <Text className="text-[#9CA3AF] font-bold mb-3 uppercase tracking-wide" style={{ fontSize: 15 }}>
+                Developer Options
+              </Text>
+
+              <View className="bg-white/5 rounded-md p-4 mb-3">
+                <View className="flex-row items-center justify-between mb-4">
+                  <View className="flex-1">
+                    <Text className="text-white text-base font-bold mb-1">
+                      Force Pro Mode
+                    </Text>
+                    <Text className="text-[#9CA3AF] text-sm">
+                      Treat user as Pro (updates isProUser)
+                    </Text>
+                  </View>
+                  <Switch
+                    value={isProUser}
+                    onValueChange={(value) => {
+                      setProUser(value);
+                    }}
+                    trackColor={{ false: "#374151", true: "#6B9BD4" }}
+                    thumbColor={isProUser ? "#FFFFFF" : "#9CA3AF"}
+                  />
+                </View>
+
+                <View className="flex-row items-center justify-between mb-4">
+                  <View className="flex-1">
+                    <Text className="text-white text-base font-bold mb-1">
+                      Enable Pro Mode (Dev Only)
+                    </Text>
+                    <Text className="text-[#9CA3AF] text-sm">
+                      Override Pro restrictions for testing
+                    </Text>
+                  </View>
+                  <Switch
+                    value={forceProDevMode}
+                    onValueChange={(value) => {
+                      setForceProDevMode(value);
+                      setProUser(value); // Also set isProUser when dev mode is toggled
+                    }}
+                    trackColor={{ false: "#374151", true: "#6B9BD4" }}
+                    thumbColor={forceProDevMode ? "#FFFFFF" : "#9CA3AF"}
+                  />
+                </View>
+
+                <Pressable
+                  onPress={async () => {
+                    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    resetFreeDailyUsage();
+                    Alert.alert("Success", "Free usage counter reset.");
+                  }}
+                  className="bg-white/5 rounded-md p-3 mb-3 active:opacity-70"
+                >
+                  <Text className="text-white text-base font-bold text-center">
+                    Reset Free Usage Counter
+                  </Text>
                 </Pressable>
-              </>
-            )}
+
+                <Pressable
+                  onPress={async () => {
+                    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    setShowPaywall(true);
+                  }}
+                  className="bg-white/5 rounded-md p-3 active:opacity-70"
+                >
+                  <Text className="text-white text-base font-bold text-center">
+                    Show Paywall
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+          )}
+
+          {/* Developer Tools Accordion - Collapsed by default, at bottom */}
+          {/* Visible in dev, debug, and TestFlight (runtime check) */}
+          {(__DEV__ || debugEnabled || Constants.appOwnership === "expo") && (
+            <View className="mb-6">
+              <Pressable
+                onPress={toggleDevTools}
+                className="bg-white/5 rounded-md p-4 mb-3 active:opacity-70"
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <View className="flex-row items-center justify-between">
+                  <View className="flex-row items-center flex-1">
+                    <View className="bg-[#6B9BD4] w-10 h-10 rounded-full items-center justify-center mr-3">
+                      <Ionicons name="code-slash" size={20} color="#0F1112" />
+                    </View>
+                    <Text className="text-white text-base font-bold">
+                      Developer Tools
+                    </Text>
+                  </View>
+                  <Animated.View style={{ transform: [{ rotate: chevronRotate }] }}>
+                    <Ionicons name="chevron-down" size={20} color="#6B9BD4" />
+                  </Animated.View>
+                </View>
+              </Pressable>
+
+              {devToolsOpen && (
+                <>
+                  {/* Debug Mode Toggle */}
+                  <SettingRow
+                    icon="bug"
+                    title="Debug Mode"
+                    description="Show detailed error messages and debug information"
+                    value={debugEnabled}
+                    onValueChange={setDebugEnabled}
+                  />
+
+                  {/* Dummy Data Toggle */}
+                  <SettingRow
+                    icon="cube"
+                    title="Dummy Data"
+                    description="Add placeholder order cards, stats, and vault addresses for testing"
+                    value={dummyDataEnabled}
+                    onValueChange={async (value) => {
+                      setDummyDataEnabled(value);
+                      if (value) {
+                        // Add dummy data when enabled
+                        addDummyData();
+                      } else {
+                        // Remove dummy data when disabled
+                        removeDummyData();
+                      }
+                    }}
+                  />
+
+                  {/* Dummy Route on OCR Toggle */}
+                  <SettingRow
+                    icon="camera"
+                    title="Dummy Route on OCR"
+                    description="Generate a random dummy route when tapping the OCR hero button (no API key needed)"
+                    value={dummyRouteOnOCR}
+                    onValueChange={setDummyRouteOnOCR}
+                  />
+
+                  {/* Debug Info Card */}
+                  <View className="bg-white/5 rounded-md p-4 mb-3">
+                    <Text className="text-white text-base font-bold mb-3">Debug Info</Text>
+
+                    <View className="mb-2">
+                      <Text className="text-[#9CA3AF] text-xs mb-1">API URL</Text>
+                      <Pressable onPress={() => copyToClipboard(API_URL)}>
+                        <Text className="text-white text-sm">{API_URL}</Text>
+                      </Pressable>
+                    </View>
+
+                    <View className="mb-2">
+                      <Text className="text-[#9CA3AF] text-xs mb-1">Upload Mode</Text>
+                      <Text className="text-white text-sm">{UPLOAD_MODE}</Text>
+                    </View>
+
+                    {lastError && (
+                      <View className="mt-2 pt-2">
+                        <Text className="text-red-400 text-xs font-bold mb-1">Last Error</Text>
+                        <Pressable
+                          onPress={() =>
+                            copyToClipboard(
+                              `Status: ${lastError.status}\nEndpoint: ${lastError.endpoint || "N/A"}\nBytes: ${lastError.bytesBase64 || 0}\nImage: ${lastError.imageMeta || "N/A"}\nMessage: ${lastError.message}`
+                            )
+                          }
+                          className="active:opacity-60"
+                        >
+                          <Text className="text-red-400 text-xs">
+                            Status: {lastError.status}
+                          </Text>
+                          {lastError.endpoint && (
+                            <Text className="text-yellow-400 text-xs">
+                              Endpoint: {lastError.endpoint}
+                            </Text>
+                          )}
+                          {lastError.bytesBase64 !== undefined && (
+                            <Text className="text-yellow-400 text-xs">
+                              Bytes: {lastError.bytesBase64.toLocaleString()}
+                            </Text>
+                          )}
+                          {lastError.imageMeta && (
+                            <Text className="text-yellow-400 text-xs">
+                              Image: {lastError.imageMeta}
+                            </Text>
+                          )}
+                          <Text className="text-red-400 text-xs">
+                            Msg: {lastError.message.substring(0, 100)}
+                          </Text>
+                          <Text className="text-gray-400 text-xs mt-1">Tap to copy</Text>
+                        </Pressable>
+                      </View>
+                    )}
+                  </View>
+
+                  {/* Diagnostics Button */}
+                  <Pressable
+                    onPress={() => (navigation as any).navigate("Diagnostics")}
+                    className="bg-white/5 rounded-md p-4 mb-3 active:opacity-70"
+                  >
+                    <View className="flex-row items-center">
+                      <View className="bg-[#6B9BD4] w-10 h-10 rounded-full items-center justify-center mr-3">
+                        <Ionicons name="medical" size={20} color="#0F1112" />
+                      </View>
+                      <View className="flex-1">
+                        <Text className="text-white text-base font-bold mb-1">
+                          Diagnostics
+                        </Text>
+                        <Text className="text-[#9CA3AF] text-sm leading-relaxed">
+                          View system information and debug logs
+                        </Text>
+                      </View>
+                      <Ionicons name="chevron-forward" size={20} color="#6B9BD4" />
+                    </View>
+                  </Pressable>
+
+                  {/* Reset App State Button */}
+                  <Pressable
+                    onPress={handleResetAppState}
+                    disabled={isResettingAppState}
+                    className="bg-white/5 rounded-md p-4 mb-3 active:opacity-70"
+                  >
+                    <View className="flex-row items-center">
+                      <View className="bg-red-500/20 w-10 h-10 rounded-full items-center justify-center mr-3">
+                        {isResettingAppState ? (
+                          <ActivityIndicator size="small" color="#EF4444" />
+                        ) : (
+                          <Ionicons name="refresh" size={20} color="#EF4444" />
+                        )}
+                      </View>
+                      <View className="flex-1">
+                        <Text className="text-white text-base font-bold mb-1">
+                          Reset App State (Fresh Install Mode)
+                        </Text>
+                        <Text className="text-[#9CA3AF] text-sm leading-relaxed">
+                          Clear all data and restart the app
+                        </Text>
+                      </View>
+                    </View>
+                  </Pressable>
+                </>
+              )}
+            </View>
+          )}
+
+
+          {/* App Info */}
+          <View className="items-center py-8">
+            <View className="bg-[#6B9BD4] w-16 h-16 rounded-xl items-center justify-center mb-3">
+              <Image
+                source={require("../../assets/rout-logo-blue-png.png")}
+                style={{ width: 40, height: 40, tintColor: "#0F1112" }}
+                resizeMode="contain"
+              />
+            </View>
+            <Text className="text-white text-lg font-bold mb-1">Rout</Text>
+            <Text className="text-[#9CA3AF] text-sm mb-1">
+              Your route, remembered
+            </Text>
+            <Pressable
+              onPress={() => {
+                const newCount = versionTapCount + 1;
+                setVersionTapCount(newCount);
+                if (newCount >= 5) {
+                  setShowDevOptions(true);
+                  setVersionTapCount(0);
+                  Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                }
+              }}
+            >
+              <Text className="text-[#9CA3AF]/60 text-xs">Version 1.0.0</Text>
+            </Pressable>
           </View>
-        )}
 
-
-        {/* App Info */}
-        <View className="items-center py-8">
-          <View className="bg-[#6B9BD4] w-16 h-16 rounded-xl items-center justify-center mb-3">
-            <Image
-              source={require("../../assets/rout-logo-blue-png.png")}
-              style={{ width: 40, height: 40, tintColor: "#0F1112" }}
-              resizeMode="contain"
-            />
-          </View>
-          <Text className="text-white text-lg font-bold mb-1">Rout</Text>
-          <Text className="text-[#9CA3AF] text-sm mb-1">
-            Your route, remembered
-          </Text>
-          <Pressable
-            onPress={() => {
-              const newCount = versionTapCount + 1;
-              setVersionTapCount(newCount);
-              if (newCount >= 5) {
-                setShowDevOptions(true);
-                setVersionTapCount(0);
-                Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-              }
-            }}
-          >
-            <Text className="text-[#9CA3AF]/60 text-xs">Version 1.0.0</Text>
-          </Pressable>
-        </View>
-
-        <View className="h-6" />
-      </ScrollView>
+          <View className="h-6" />
+        </ScrollView>
 
         {/* Always Location Prompt Modal */}
         <AlwaysLocationPrompt
