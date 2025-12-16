@@ -100,11 +100,17 @@ const collectMileageData = (year?: number, month?: number): MileageEntry[] => {
         route.addresses.forEach((addr, idx) => {
           let perStopMileage = 0;
           
-          // Try to get actual stop distance from route distances
-          if (routeDistances && routeDistances.distances && routeDistances.distances[addr.id] !== undefined) {
+          // Priority 1: Use real segmented mileage from MileageStore (actual driven distance)
+          const segmentMiles = mileageStore.getStopMiles(addr.id);
+          if (segmentMiles > 0) {
+            perStopMileage = segmentMiles;
+          }
+          // Priority 2: Use route distances (pre-calculated distances)
+          else if (routeDistances && routeDistances.distances && routeDistances.distances[addr.id] !== undefined) {
             perStopMileage = routeDistances.distances[addr.id];
-          } else if (routeMiles > 0 && route.addresses.length > 0) {
-            // Fallback: divide route miles by number of stops if no per-stop data
+          }
+          // Priority 3: Fallback to even division (only if no other data exists)
+          else if (routeMiles > 0 && route.addresses.length > 0) {
             perStopMileage = routeMiles / route.addresses.length;
           }
 

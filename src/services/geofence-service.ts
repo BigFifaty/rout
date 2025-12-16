@@ -153,6 +153,9 @@ let geofenceState: GeofenceState = {
 let locationPollingInterval: NodeJS.Timeout | null = null;
 const LOCATION_UPDATE_INTERVAL_MS = 30000; // 30 seconds - modest frequency
 
+// Segment mileage accumulator (tracks miles driven since last stop)
+let currentSegmentMiles = 0; // Accumulator for current stop segment
+
 /**
  * Load geofence state from AsyncStorage
  */
@@ -211,6 +214,7 @@ const clearGeofenceState = async (): Promise<void> => {
       lastTriggered: {},
       currentRouteId: null,
     };
+    currentSegmentMiles = 0; // Reset segment accumulator
   } catch (error) {
     console.error("[Proximity] Error clearing geofence state:", error);
   }
@@ -523,6 +527,9 @@ const handleGeofenceEnter = async (stopId: string): Promise<void> => {
             if (geofenceState.currentRouteId) {
               mileageStore.addRouteMiles(geofenceState.currentRouteId, distanceMiles);
             }
+            
+            // Increment segment accumulator (tracks miles for current stop segment)
+            currentSegmentMiles += distanceMiles;
             
             // Update last point to current stop
             mileageStore.setLastMileagePoint({
@@ -865,6 +872,7 @@ export const startProximityTracking = async (
     }));
     geofenceState.activeFences = [];
     geofenceState.lastTriggered = {};
+    currentSegmentMiles = 0; // Initialize segment accumulator for new route
 
     await saveGeofenceState();
 
@@ -952,6 +960,17 @@ export const stopGeofencing = async (): Promise<void> => {
     // Stop location polling
     stopLocationPolling();
 
+    // Save final segment if route ends mid-segment
+    await loadGeofenceState();
+    const currentStop = getCurrentStop();
+    if (currentStop && currentSegmentMiles > 0) {
+      const { trackMileage } = useSettingsStore.getState();
+      if (trackMileage) {
+        useMileageStore.getState().setStopMiles(currentStop.id, currentSegmentMiles);
+        console.log(`[Mileage] Saved final ${currentSegmentMiles.toFixed(2)} miles segment for stop: ${currentStop.id.substring(0, 8)}`);
+      }
+    }
+
     // End Live Activity when geofencing stops (route completed)
     await endRouteLiveActivity();
 
@@ -967,6 +986,16 @@ export const stopGeofencing = async (): Promise<void> => {
 export const markStopCompleted = async (stopId: string): Promise<void> => {
   try {
     await loadGeofenceState();
+
+    // Persist segment mileage for completed stop
+    if (geofenceState.currentRouteId) {
+      const { trackMileage } = useSettingsStore.getState();
+      if (trackMileage && currentSegmentMiles > 0) {
+        useMileageStore.getState().setStopMiles(stopId, currentSegmentMiles);
+        console.log(`[Mileage] Saved ${currentSegmentMiles.toFixed(2)} miles segment for stop: ${stopId.substring(0, 8)}`);
+      }
+      currentSegmentMiles = 0; // Reset for next segment
+    }
 
     // Mark stop as completed
     geofenceState.pendingStops = geofenceState.pendingStops.map((s) =>

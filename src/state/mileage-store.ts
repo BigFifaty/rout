@@ -12,6 +12,7 @@ interface MileageState {
   dailyTotals: Record<string, number>; // date string (YYYY-MM-DD) -> miles
   weeklyTotals: Record<string, number>; // week start timestamp -> miles
   routeMilesById: Record<string, number>; // routeId -> miles
+  stopMilesById: Record<string, number>; // stopId -> miles (segmented per-stop mileage)
   lastMileagePoint: MileagePoint | null;
   currentLocation: MileagePoint | null; // Driver's current location (updated during active routes)
 
@@ -21,6 +22,8 @@ interface MileageState {
   getTodayMiles: () => number;
   getWeeklyMiles: () => number;
   getRouteMiles: (routeId: string) => number;
+  setStopMiles: (stopId: string, miles: number) => void;
+  getStopMiles: (stopId: string) => number;
   setLastMileagePoint: (point: MileagePoint) => void;
   getLastMileagePoint: () => MileagePoint | null;
   setCurrentLocation: (point: MileagePoint | null) => void;
@@ -66,6 +69,7 @@ export const useMileageStore = create<MileageState>()(
       dailyTotals: {},
       weeklyTotals: {},
       routeMilesById: {},
+      stopMilesById: {},
       lastMileagePoint: null,
       currentLocation: null,
 
@@ -112,6 +116,24 @@ export const useMileageStore = create<MileageState>()(
         return get().routeMilesById[routeId] || 0;
       },
 
+      setStopMiles: (stopId: string, miles: number) => {
+        if (miles <= 0 || !stopId) return; // Don't store zero or negative mileage
+        
+        set((state) => {
+          const newStopMilesById = { ...state.stopMilesById };
+          newStopMilesById[stopId] = miles; // Store exact segment value (don't accumulate)
+          
+          return {
+            stopMilesById: newStopMilesById,
+          };
+        });
+      },
+
+      getStopMiles: (stopId: string) => {
+        if (!stopId) return 0;
+        return get().stopMilesById[stopId] || 0;
+      },
+
       getTodayMiles: () => {
         const now = Date.now();
         const dateString = getDateString(now);
@@ -146,6 +168,7 @@ export const useMileageStore = create<MileageState>()(
           dailyTotals: {},
           weeklyTotals: {},
           routeMilesById: {},
+          stopMilesById: {},
           lastMileagePoint: null,
           currentLocation: null,
         });
@@ -158,6 +181,7 @@ export const useMileageStore = create<MileageState>()(
         dailyTotals: state.dailyTotals,
         weeklyTotals: state.weeklyTotals,
         routeMilesById: state.routeMilesById,
+        stopMilesById: state.stopMilesById,
         lastMileagePoint: state.lastMileagePoint,
         // Exclude currentLocation from persistence (ephemeral, only relevant during active routes)
       }),
