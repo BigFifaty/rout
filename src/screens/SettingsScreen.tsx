@@ -76,6 +76,10 @@ export default function SettingsScreen() {
     setHeroThemeId,
   } = useSettingsStore();
 
+  // THEME RULE:
+  // All accent / interactive colors must come from HERO_THEMES (theme colors).
+  // Do NOT introduce new hardcoded accent colors in screens or components.
+  // Neutral surfaces and text may remain static unless explicitly promoted to theme-aware.
   // Theme integration
   const effectiveThemeId = isProActive() ? heroThemeId : "rout-blue";
   const currentTheme = HERO_THEMES.find(t => t.id === effectiveThemeId) || HERO_THEMES[0];
@@ -740,46 +744,56 @@ export default function SettingsScreen() {
             />
 
             {/* Hero Button Theme Selector */}
-            <View className="bg-[#1A1D20] rounded-md p-4 mb-3">
-              <View className="flex-row items-center justify-between mb-3">
-                <View className="flex-row items-center">
-                  <View className="w-10 h-10 rounded-full items-center justify-center mr-3" style={{ backgroundColor: activeColor }}>
-                    <Ionicons name="color-palette" size={20} color="#0F1112" />
-                  </View>
-                  <View>
-                    <View className="flex-row items-center">
-                      <Text className="text-white text-base font-bold mr-2">Hero Button Theme</Text>
-                      {!isProActive() && <ProPill />}
+            <Pressable 
+              onPress={() => {
+                if (!isProActive()) {
+                  setShowPaywall(true);
+                }
+              }}
+              disabled={isProActive()}
+            >
+              <View className="bg-[#1A1D20] rounded-md p-4 mb-3" style={{ opacity: isProActive() ? 1 : 0.5 }}>
+                <View className="flex-row items-center justify-between mb-3">
+                  <View className="flex-row items-center">
+                    <View className="w-10 h-10 rounded-full items-center justify-center mr-3" style={{ backgroundColor: activeColor }}>
+                      <Ionicons name="color-palette" size={20} color="#0F1112" />
                     </View>
-                    <Text className="text-[#9CA3AF] text-sm">Customize the main action button</Text>
+                    <View>
+                      <View className="flex-row items-center">
+                        <Text className="text-white text-base font-bold mr-2">App Theme</Text>
+                        {!isProActive() && <ProPill />}
+                      </View>
+                      <Text className="text-[#9CA3AF] text-sm">Customize the main action button</Text>
+                    </View>
                   </View>
-                </View>
-                {!isProActive() && (
-                  <Pressable onPress={() => setShowPaywall(true)}>
+                  {!isProActive() && (
                     <Ionicons name="lock-closed" size={24} color={activeColor} />
-                  </Pressable>
-                )}
-              </View>
-              
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mt-2">
-                {HERO_THEMES.map((theme) => {
-                  const isSelected = heroThemeId === theme.id;
-                  const isLocked = !isProActive() && theme.id !== "rout-blue";
-                  
-                  return (
-                    <Pressable
-                      key={theme.id}
-                      onPress={() => {
-                        if (isLocked) {
-                          setShowPaywall(true);
-                        } else {
-                          setHeroThemeId(theme.id);
-                          Haptics.selectionAsync();
-                        }
-                      }}
-                      className={`mr-4 items-center ${isSelected ? 'opacity-100' : 'opacity-70'}`}
-                      style={{ opacity: isLocked ? 0.5 : (isSelected ? 1 : 0.7) }}
-                    >
+                  )}
+                </View>
+                
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mt-2" pointerEvents={isProActive() ? "auto" : "none"}>
+                  {HERO_THEMES.map((theme) => {
+                    const isSelected = heroThemeId === theme.id;
+                    const isLocked = !isProActive() && theme.id !== "rout-blue";
+                    
+                    return (
+                      <Pressable
+                        key={theme.id}
+                        onPress={() => {
+                          if (!isProActive()) {
+                            setShowPaywall(true);
+                            return;
+                          }
+                          if (isLocked) {
+                            setShowPaywall(true);
+                          } else {
+                            setHeroThemeId(theme.id);
+                            Haptics.selectionAsync();
+                          }
+                        }}
+                        className={`mr-4 items-center ${isSelected ? 'opacity-100' : 'opacity-70'}`}
+                        style={{ opacity: isLocked ? 0.5 : (isSelected ? 1 : 0.7) }}
+                      >
                       <View 
                         style={{ 
                           width: 48, 
@@ -811,7 +825,8 @@ export default function SettingsScreen() {
                   );
                 })}
               </ScrollView>
-            </View>
+              </View>
+            </Pressable>
           </View>
 
           {/* Alerts & Notifications Section */}

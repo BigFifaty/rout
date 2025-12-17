@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, Modal, Animated, Easing } from "react-native";
 import { BlurView } from "expo-blur";
 import * as Haptics from "expo-haptics";
 import AppLottie from "./ui/app-lottie";
+import { useSettingsStore, isProActive, HERO_THEMES } from "../state/settings-store";
 
 interface LoadingOverlayProps {
   visible: boolean;

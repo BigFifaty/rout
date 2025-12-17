@@ -132,7 +132,7 @@ export default function HomeScreen() {
   const dashedLineOffset = useRef(new Animated.Value(982)).current;
   const hasAnimatedDashedBorder = useRef(false);
 
-  // Wipe reveal dashed border on first launch with 1s delay
+  // Wipe reveal dashed border on first launch with 2s delay
   useEffect(() => {
     if (hasAnimatedDashedBorder.current) return;
     hasAnimatedDashedBorder.current = true;
@@ -144,7 +144,7 @@ export default function HomeScreen() {
         useNativeDriver: false, // SVG props require JS driver
         easing: Easing.out(Easing.cubic),
       }).start();
-    }, 1000);
+    }, 1500);
   }, []);
 
   // Pro button press animations
@@ -275,7 +275,7 @@ export default function HomeScreen() {
       const marchingAntsAnimation = Animated.loop(
         Animated.timing(borderRotation, {
           toValue: 1,
-          duration: 52000, // 52 seconds (30% slower than 40s)
+          duration: 44200, // 44.2 seconds (15% faster than 52s: 52000 * 0.85)
           useNativeDriver: true, // Native driver works for rotation
           easing: Easing.linear,
         })

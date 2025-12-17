@@ -46,10 +46,18 @@ export const HERO_THEMES: HeroTheme[] = [
     id: "ghost",
     name: "Ghost",
     colors: {
-      gradient: ['#9CA3AF', '#9CA3AF', '#D1D5DB', '#F3F4F6', '#FFFFFF', '#9CA3AF', '#9CA3AF'],
-      shadow: '#D1D5DB',
-      dash: 'rgba(255, 255, 255, 0.3)',
-      iconGlow: '#E5E7EB',
+      gradient: [
+        '#8F98A3', // blue-grey base
+        '#8F98A3',
+        '#A5AFBA', // mid blue-grey
+        '#B8C2CC', // light blue-grey
+        '#CDD5DD', // soft highlight (not white)
+        '#8F98A3',
+        '#8F98A3'
+      ],
+      shadow: '#A5AFBA',
+      dash: 'rgba(184, 194, 204, 0.35)',
+      iconGlow: '#B8C2CC',
     }
   },
   {
@@ -63,23 +71,165 @@ export const HERO_THEMES: HeroTheme[] = [
     }
   },
   {
-    id: "midnight",
-    name: "Midnight",
+    id: "sage",
+    name: "Sage",
     colors: {
-      gradient: ['#1A1A29', '#1A1A29', '#30304D', '#484875', '#6565A3', '#1A1A29', '#1A1A29'],
-      shadow: '#484875',
-      dash: 'rgba(101, 101, 163, 0.4)',
-      iconGlow: '#7D7DB5',
+      gradient: [
+        '#413C58', // Vintage Grape (base)
+        '#413C58',
+        '#A3C4BC', // Ash Grey
+        '#BFD7B5', // Tea Green
+        '#E7EFC5', // Cream highlight
+        '#413C58',
+        '#413C58'
+      ],
+      shadow: '#A3C4BC',
+      dash: 'rgba(191, 215, 181, 0.4)',
+      iconGlow: '#BFD7B5',
     }
   },
   {
-    id: "ice",
-    name: "Ice",
+    id: "terrain",
+    name: "Terrain",
     colors: {
-      gradient: ['#112429', '#112429', '#24454D', '#3C6C78', '#5E94A1', '#112429', '#112429'],
-      shadow: '#3C6C78',
-      dash: 'rgba(94, 148, 161, 0.4)',
-      iconGlow: '#75AAB5',
+      gradient: [
+        '#584D3D', // Stone Brown (base)
+        '#584D3D',
+        '#BD9391', // Rosy Taupe
+        '#BFD7B5', // Tea Green
+        '#6CBEED', // Maya Blue highlight
+        '#584D3D',
+        '#584D3D'
+      ],
+      shadow: '#BD9391',
+      dash: 'rgba(108, 190, 237, 0.35)',
+      iconGlow: '#6CBEED',
+    }
+  },
+  {
+    id: "tide",
+    name: "Tide",
+    colors: {
+      gradient: [
+        '#172A3A', // Deep Space Blue (base)
+        '#172A3A',
+        '#004346', // Dark Teal
+        '#508991', // Pacific Cyan
+        '#75DDDD', // Pearl Aqua highlight
+        '#172A3A',
+        '#172A3A'
+      ],
+      shadow: '#004346',
+      dash: 'rgba(117, 221, 221, 0.4)',
+      iconGlow: '#75DDDD',
+    }
+  },
+  {
+    id: "steel",
+    name: "Steel",
+    colors: {
+      gradient: [
+        '#2C423F', // Dark Slate Grey (base)
+        '#2C423F',
+        '#4C5B61', // Iron Grey
+        '#829191', // Grey Olive
+        '#949B96', // Soft Olive highlight
+        '#2C423F',
+        '#2C423F'
+      ],
+      shadow: '#4C5B61',
+      dash: 'rgba(148, 155, 150, 0.4)',
+      iconGlow: '#829191',
+    }
+  },
+  {
+    id: "glacier",
+    name: "Glacier",
+    colors: {
+      gradient: [
+        '#171A21', // Ink Black (base)
+        '#171A21',
+        '#617073', // Blue Slate
+        '#7A93AC', // Steel Blue
+        '#92BCEA', // Baby Blue Ice highlight
+        '#171A21',
+        '#171A21'
+      ],
+      shadow: '#617073',
+      dash: 'rgba(146, 188, 234, 0.4)',
+      iconGlow: '#AFB3F7',
+    }
+  },
+  {
+    id: "mist",
+    name: "Dusk",
+    colors: {
+      gradient: [
+        '#4C3957', // Vintage Grape (base)
+        '#4C3957',
+        '#414073', // Twilight Indigo
+        '#41658A', // Baltic Blue
+        '#70A37F', // Muted Teal highlight
+        '#4C3957',
+        '#4C3957'
+      ],
+      shadow: '#414073',
+      dash: 'rgba(112, 163, 127, 0.4)',
+      iconGlow: '#70A37F',
+    }
+  },
+  {
+    id: "tech",
+    name: "Tech",
+    colors: {
+      gradient: [
+        '#71697A',   // Dim Grey (base)
+        '#71697A',
+        '#D9D2B6',   // Sand Dune
+        '#E4BE9E',   // Desert Sand
+        '#F2F6D0',   // Cream highlight
+        '#71697A',
+        '#71697A'
+      ],
+      shadow: '#D9D2B6',
+      dash: 'rgba(228, 190, 158, 0.4)',
+      iconGlow: '#E4BE9E',
+    }
+  },
+  {
+    id: "orchid",
+    name: "Orchid",
+    colors: {
+      gradient: [
+        '#7D5C65', // Smoky Rose (base)
+        '#7D5C65',
+        '#736B92', // Vintage Lavender
+        '#7C90DB', // Wisteria Blue
+        '#E5BEED', // Pink Orchid highlight
+        '#7D5C65',
+        '#7D5C65'
+      ],
+      shadow: '#736B92',
+      dash: 'rgba(229, 190, 237, 0.4)',
+      iconGlow: '#9593D9',
+    }
+  },
+  {
+    id: "canary",
+    name: "Canary",
+    colors: {
+      gradient: [
+        '#2D2A32',   // Shadow Grey (base)
+        '#2D2A32',
+        '#DDD92A',   // Golden Glow
+        '#EAE151',   // Banana Cream
+        '#EEEFA8',   // Vanilla Custard highlight
+        '#2D2A32',
+        '#2D2A32'
+      ],
+      shadow: '#DDD92A',
+      dash: 'rgba(234, 225, 81, 0.4)',
+      iconGlow: '#EAE151',
     }
   }
 ];

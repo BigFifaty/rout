@@ -1,7 +1,15 @@
 import React, { useEffect, useRef } from "react";
 import { View, Image, StyleSheet, Animated } from "react-native";
+import { useSettingsStore, isProActive, HERO_THEMES } from "../state/settings-store";
 
 export default function FirstLaunchSplash() {
+  // Theme integration
+  const { heroThemeId } = useSettingsStore();
+  const isPro = isProActive();
+  const effectiveThemeId = isPro ? heroThemeId : "rout-blue";
+  const currentTheme = HERO_THEMES.find(t => t.id === effectiveThemeId) || HERO_THEMES[0];
+  const activeColor = currentTheme.colors.iconGlow;
+  
   const scaleAnim = useRef(new Animated.Value(0.94)).current; // Start slightly smaller (reduced zoom by 60%)
 
   useEffect(() => {
@@ -22,7 +30,7 @@ export default function FirstLaunchSplash() {
       >
         <Image
           source={require("../../assets/rout-logo-blue-png.png")}
-          style={styles.icon}
+          style={[styles.icon, { tintColor: activeColor }]}
           resizeMode="contain"
         />
       </Animated.View>
