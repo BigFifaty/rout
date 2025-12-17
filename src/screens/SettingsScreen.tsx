@@ -3,7 +3,8 @@ import Constants from "expo-constants";
 import React, { useState, useRef, useEffect } from "react";
 import { View, Text, Pressable, ScrollView, Switch, Alert, ActivityIndicator, Animated, LayoutAnimation, UIManager, Platform, PanResponder, Dimensions, Linking, TextInput, useColorScheme, Image } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useSettingsStore, isProActive } from "../state/settings-store";
+import { useSettingsStore, isProActive, HERO_THEMES } from "../state/settings-store";
+import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useDebugStore } from "../state/debug-store";
 import { API_URL } from "../utils/api-config";
@@ -71,7 +72,14 @@ export default function SettingsScreen() {
     setMarchingAntsEnabled,
     gateCodePreAlertEnabled,
     setGateCodePreAlert,
+    heroThemeId,
+    setHeroThemeId,
   } = useSettingsStore();
+
+  // Theme integration
+  const effectiveThemeId = isProActive() ? heroThemeId : "rout-blue";
+  const currentTheme = HERO_THEMES.find(t => t.id === effectiveThemeId) || HERO_THEMES[0];
+  const activeColor = currentTheme.colors.iconGlow;
 
   const { debugEnabled, setDebugEnabled, setLastError, lastError } =
     useDebugStore();
@@ -473,7 +481,7 @@ export default function SettingsScreen() {
 
   // ProPill badge for Pro-locked features
   const ProPill = () => (
-    <View className="ml-2 bg-[#3B82F6] px-2 py-0.5 rounded-full">
+    <View className="ml-2 px-2 py-0.5 rounded-full" style={{ backgroundColor: activeColor }}>
       <Text className="text-[#0F1112] text-[10px] font-bold tracking-wide">
         PRO
       </Text>
@@ -501,9 +509,9 @@ export default function SettingsScreen() {
     onLockedPress?: () => void;
     badge?: React.ReactNode;
   }) => (
-    <View className="bg-white/5 rounded-md p-4 mb-3">
+    <View className="bg-[#1A1D20] rounded-md p-4 mb-3">
       <View className="flex-row items-start">
-        <View className="bg-[#6B9BD4] w-10 h-10 rounded-full items-center justify-center mr-3">
+        <View className="w-10 h-10 rounded-full items-center justify-center mr-3" style={{ backgroundColor: activeColor }}>
           <Ionicons name={icon} size={20} color="#0F1112" />
         </View>
         <View className="flex-1 mr-3">
@@ -535,11 +543,11 @@ export default function SettingsScreen() {
         </View>
         {isLocked ? (
           <Pressable onPress={onLockedPress}>
-            <Ionicons name="lock-closed" size={24} color="#3B82F6" />
+            <Ionicons name="lock-closed" size={24} color={activeColor} />
           </Pressable>
         ) : (
           <Switch
-            trackColor={{ false: "#374151", true: "#3B82F6" }}
+            trackColor={{ false: "#374151", true: activeColor }}
             thumbColor={value ? "#FFFFFF" : "#9CA3AF"}
             onValueChange={onValueChange}
             value={value}
@@ -578,7 +586,7 @@ export default function SettingsScreen() {
         {/* Settings List */}
         <ScrollView className="flex-1 px-6 pt-5" showsVerticalScrollIndicator={false}>
           {(__DEV__ || debugEnabled || Constants.appOwnership === "expo") && (
-            <View className="bg-white/5 rounded-md p-4 mb-6 active:opacity-70">
+            <View className="bg-[#1A1D20] rounded-md p-4 mb-6 active:opacity-70">
               <View className="flex-row items-center justify-between">
                 <View className="flex-1 mr-3">
                   <Text className="text-white text-base font-bold mb-1">
@@ -593,7 +601,7 @@ export default function SettingsScreen() {
                   onValueChange={(value) => {
                     setProUser(value);
                   }}
-                  trackColor={{ false: "#374151", true: "#6B9BD4" }}
+                  trackColor={{ false: "#374151", true: activeColor }}
                   thumbColor={isProUser ? "#FFFFFF" : "#9CA3AF"}
                   style={{ transform: [{ scale: 0.9 }] }}
                 />
@@ -612,10 +620,10 @@ export default function SettingsScreen() {
                   await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                   setShowPaywall(true);
                 }}
-                className="bg-white/5 rounded-md p-4 mb-3 active:opacity-70"
+                className="bg-[#1A1D20] rounded-md p-4 mb-3 active:opacity-70"
               >
                 <View className="flex-row items-center">
-                  <View className="bg-[#6B9BD4]/20 w-10 h-10 rounded-full items-center justify-center mr-3">
+                  <View className="w-10 h-10 rounded-full items-center justify-center mr-3" style={{ backgroundColor: `${activeColor}33` }}>
                     <Image
                       source={require("../../assets/R-no-border-1080.png")}
                       style={{ width: 20, height: 20 }}
@@ -628,7 +636,7 @@ export default function SettingsScreen() {
                         ROUT Pro
                       </Text>
                       {isProActive() && ( // TESTFLIGHT OVERRIDE: Use global Pro check
-                        <View className="ml-2 bg-[#6B9BD4] px-2 py-0.5 rounded-full">
+                        <View className="ml-2 px-2 py-0.5 rounded-full" style={{ backgroundColor: activeColor }}>
                           <Text className="text-[#0F1112] text-xs font-bold">ACTIVE</Text>
                         </View>
                       )}
@@ -648,10 +656,10 @@ export default function SettingsScreen() {
             </Text>
 
             {/* Store Location Field */}
-            <View className="bg-white/5 rounded-md p-4 mb-3">
+            <View className="bg-[#1A1D20] rounded-md p-4 mb-3">
               <View className="flex-row items-center mb-2">
-                <View className="bg-[#6B9BD4]/20 w-10 h-10 rounded-full items-center justify-center mr-3">
-                  <Ionicons name="storefront-outline" size={20} color="#6B9BD4" />
+                <View className="w-10 h-10 rounded-full items-center justify-center mr-3" style={{ backgroundColor: activeColor }}>
+                  <Ionicons name="storefront-outline" size={20} color="#0F1112" />
                 </View>
                 <View className="flex-1">
                   <Text className="text-white text-base font-bold mb-1">
@@ -660,16 +668,16 @@ export default function SettingsScreen() {
                   <Text className="text-[#9CA3AF] text-sm leading-relaxed mb-3">
                     Used as your return stop and for ETA calculations.
                   </Text>
-                  <TextInput
-                    value={storeAddress}
-                    onChangeText={setStoreAddress}
-                    placeholder="Enter store address"
-                    placeholderTextColor="#7A7F8A"
-                    className="bg-white/5 rounded-md px-4 py-3 text-white text-base"
-                    style={{ color: "#FFFFFF" }}
-                    keyboardAppearance={colorScheme === "dark" ? "dark" : "light"}
-                    multiline={false}
-                  />
+                    <TextInput
+                      value={storeAddress}
+                      onChangeText={setStoreAddress}
+                      placeholder="Enter store address"
+                      placeholderTextColor="#7A7F8A"
+                      className="bg-white/10 rounded-xl px-4 py-3 text-white text-base"
+                      style={{ color: "#FFFFFF" }}
+                      keyboardAppearance={colorScheme === "dark" ? "dark" : "light"}
+                      multiline={false}
+                    />
                 </View>
               </View>
             </View>
@@ -730,6 +738,80 @@ export default function SettingsScreen() {
               onLockedPress={() => setShowPaywall(true)}
               badge={!isProActive() ? <ProPill /> : undefined}
             />
+
+            {/* Hero Button Theme Selector */}
+            <View className="bg-[#1A1D20] rounded-md p-4 mb-3">
+              <View className="flex-row items-center justify-between mb-3">
+                <View className="flex-row items-center">
+                  <View className="w-10 h-10 rounded-full items-center justify-center mr-3" style={{ backgroundColor: activeColor }}>
+                    <Ionicons name="color-palette" size={20} color="#0F1112" />
+                  </View>
+                  <View>
+                    <View className="flex-row items-center">
+                      <Text className="text-white text-base font-bold mr-2">Hero Button Theme</Text>
+                      {!isProActive() && <ProPill />}
+                    </View>
+                    <Text className="text-[#9CA3AF] text-sm">Customize the main action button</Text>
+                  </View>
+                </View>
+                {!isProActive() && (
+                  <Pressable onPress={() => setShowPaywall(true)}>
+                    <Ionicons name="lock-closed" size={24} color={activeColor} />
+                  </Pressable>
+                )}
+              </View>
+              
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mt-2">
+                {HERO_THEMES.map((theme) => {
+                  const isSelected = heroThemeId === theme.id;
+                  const isLocked = !isProActive() && theme.id !== "rout-blue";
+                  
+                  return (
+                    <Pressable
+                      key={theme.id}
+                      onPress={() => {
+                        if (isLocked) {
+                          setShowPaywall(true);
+                        } else {
+                          setHeroThemeId(theme.id);
+                          Haptics.selectionAsync();
+                        }
+                      }}
+                      className={`mr-4 items-center ${isSelected ? 'opacity-100' : 'opacity-70'}`}
+                      style={{ opacity: isLocked ? 0.5 : (isSelected ? 1 : 0.7) }}
+                    >
+                      <View 
+                        style={{ 
+                          width: 48, 
+                          height: 48, 
+                          borderRadius: 24, 
+                          borderWidth: 2, 
+                          borderColor: isSelected ? activeColor : 'transparent',
+                          padding: 2,
+                          marginBottom: 4,
+                          position: 'relative'
+                        }}
+                      >
+                        <LinearGradient
+                          colors={theme.colors.gradient}
+                          style={{ flex: 1, borderRadius: 20 }}
+                          start={{ x: 0, y: 0 }}
+                          end={{ x: 1, y: 1 }}
+                        />
+                        {isLocked && (
+                          <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}>
+                            <Ionicons name="lock-closed" size={12} color="white" />
+                          </View>
+                        )}
+                      </View>
+                      <Text className={`text-xs ${isSelected ? 'font-bold' : 'text-[#9CA3AF]'}`} style={isSelected ? { color: activeColor } : {}}>
+                        {theme.name}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            </View>
           </View>
 
           {/* Alerts & Notifications Section */}
@@ -784,11 +866,11 @@ export default function SettingsScreen() {
             <Pressable
               onPress={handleClearTodayTips}
               disabled={isResetting}
-              className="bg-white/5 rounded-md p-4 mb-3 active:opacity-70"
+              className="bg-[#1A1D20] rounded-md p-4 mb-3 active:opacity-70"
             >
               <View className="flex-row items-center">
-                <View className="bg-[#6B9BD4]/20 w-10 h-10 rounded-full items-center justify-center mr-3">
-                  <Ionicons name="calendar-outline" size={20} color="#6B9BD4" />
+                <View className="w-10 h-10 rounded-full items-center justify-center mr-3" style={{ backgroundColor: `${activeColor}33` }}>
+                  <Ionicons name="calendar-outline" size={20} color={activeColor} />
                 </View>
                 <View className="flex-1">
                   <Text className="text-white text-base font-bold mb-1">
@@ -804,11 +886,11 @@ export default function SettingsScreen() {
             <Pressable
               onPress={handleClearRoutesOnly}
               disabled={isResetting}
-              className="bg-white/5 rounded-md p-4 mb-3 active:opacity-70"
+              className="bg-[#1A1D20] rounded-md p-4 mb-3 active:opacity-70"
             >
               <View className="flex-row items-center">
-                <View className="bg-[#6B9BD4]/20 w-10 h-10 rounded-full items-center justify-center mr-3">
-                  <Ionicons name="trash-outline" size={20} color="#6B9BD4" />
+                <View className="w-10 h-10 rounded-full items-center justify-center mr-3" style={{ backgroundColor: `${activeColor}33` }}>
+                  <Ionicons name="trash-outline" size={20} color={activeColor} />
                 </View>
                 <View className="flex-1">
                   <Text className="text-white text-base font-bold mb-1">
@@ -824,7 +906,7 @@ export default function SettingsScreen() {
             <Pressable
               onPress={handleResetUsageData}
               disabled={isResetting}
-              className="bg-white/5 rounded-md p-4 mb-3 active:opacity-70"
+              className="bg-[#1A1D20] rounded-md p-4 mb-3 active:opacity-70"
             >
               <View className="flex-row items-center">
                 <View className="bg-red-500/20 w-10 h-10 rounded-full items-center justify-center mr-3">
@@ -858,10 +940,10 @@ export default function SettingsScreen() {
                   await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                   setShowPaywall(true);
                 }}
-                className="bg-white/5 rounded-md p-4 mb-3 active:opacity-70"
+                className="bg-[#1A1D20] rounded-md p-4 mb-3 active:opacity-70"
               >
                 <View className="flex-row items-center">
-                  <View className="bg-[#6B9BD4]/20 w-10 h-10 rounded-full items-center justify-center mr-3">
+                  <View className="w-10 h-10 rounded-full items-center justify-center mr-3" style={{ backgroundColor: `${activeColor}33` }}>
                     <Image
                       source={require("../../assets/R-no-border-1080.png")}
                       style={{ width: 20, height: 20 }}
@@ -874,7 +956,7 @@ export default function SettingsScreen() {
                         ROUT Pro
                       </Text>
                       {isProActive() && ( // TESTFLIGHT OVERRIDE: Use global Pro check
-                        <View className="ml-2 bg-[#6B9BD4] px-2 py-0.5 rounded-full">
+                        <View className="ml-2 px-2 py-0.5 rounded-full" style={{ backgroundColor: activeColor }}>
                           <Text className="text-[#0F1112] text-xs font-bold">ACTIVE</Text>
                         </View>
                       )}
@@ -899,11 +981,11 @@ export default function SettingsScreen() {
                 await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                 setShowMonthPicker(true);
               }}
-              className="bg-white/5 rounded-md p-4 mb-3 active:opacity-70"
+              className="bg-[#1A1D20] rounded-md p-4 mb-3 active:opacity-70"
             >
               <View className="flex-row items-center">
-                <View className="bg-[#6B9BD4]/20 w-10 h-10 rounded-full items-center justify-center mr-3">
-                  <Ionicons name="document-text-outline" size={20} color="#6B9BD4" />
+                <View className="w-10 h-10 rounded-full items-center justify-center mr-3" style={{ backgroundColor: `${activeColor}33` }}>
+                  <Ionicons name="document-text-outline" size={20} color={activeColor} />
                 </View>
                 <View className="flex-1">
                   <Text className="text-white text-base font-bold mb-1">
@@ -918,9 +1000,9 @@ export default function SettingsScreen() {
           </View>
 
           {/* Background Location Info Section */}
-          <View className="bg-[#6B9BD4]/10 rounded-md p-4 mb-6">
+          <View className="rounded-md p-4 mb-6" style={{ backgroundColor: `${activeColor}1A` }}>
             <View className="flex-row items-start">
-              <Ionicons name="information-circle" size={20} color="#6B9BD4" />
+              <Ionicons name="information-circle" size={20} color={activeColor} />
               <View className="flex-1 ml-3">
                 <Text className="text-white text-sm font-bold mb-1">
                   Background Location
@@ -941,7 +1023,7 @@ export default function SettingsScreen() {
                 Developer Options
               </Text>
 
-              <View className="bg-white/5 rounded-md p-4 mb-3">
+              <View className="bg-[#1A1D20] rounded-md p-4 mb-3">
                 <View className="flex-row items-center justify-between mb-4">
                   <View className="flex-1">
                     <Text className="text-white text-base font-bold mb-1">
@@ -956,7 +1038,7 @@ export default function SettingsScreen() {
                     onValueChange={(value) => {
                       setProUser(value);
                     }}
-                    trackColor={{ false: "#374151", true: "#6B9BD4" }}
+                    trackColor={{ false: "#374151", true: activeColor }}
                     thumbColor={isProUser ? "#FFFFFF" : "#9CA3AF"}
                   />
                 </View>
@@ -976,7 +1058,7 @@ export default function SettingsScreen() {
                       setForceProDevMode(value);
                       setProUser(value); // Also set isProUser when dev mode is toggled
                     }}
-                    trackColor={{ false: "#374151", true: "#6B9BD4" }}
+                    trackColor={{ false: "#374151", true: activeColor }}
                     thumbColor={forceProDevMode ? "#FFFFFF" : "#9CA3AF"}
                   />
                 </View>
@@ -987,7 +1069,7 @@ export default function SettingsScreen() {
                     resetFreeDailyUsage();
                     Alert.alert("Success", "Free usage counter reset.");
                   }}
-                  className="bg-white/5 rounded-md p-3 mb-3 active:opacity-70"
+                  className="bg-[#1A1D20] rounded-md p-3 mb-3 active:opacity-70"
                 >
                   <Text className="text-white text-base font-bold text-center">
                     Reset Free Usage Counter
@@ -999,7 +1081,7 @@ export default function SettingsScreen() {
                     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                     setShowPaywall(true);
                   }}
-                  className="bg-white/5 rounded-md p-3 active:opacity-70"
+                  className="bg-[#1A1D20] rounded-md p-3 active:opacity-70"
                 >
                   <Text className="text-white text-base font-bold text-center">
                     Show Paywall
@@ -1015,12 +1097,12 @@ export default function SettingsScreen() {
             <View className="mb-6">
               <Pressable
                 onPress={toggleDevTools}
-                className="bg-white/5 rounded-md p-4 mb-3 active:opacity-70"
+                className="bg-[#1A1D20] rounded-md p-4 mb-3 active:opacity-70"
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               >
                 <View className="flex-row items-center justify-between">
                   <View className="flex-row items-center flex-1">
-                    <View className="bg-[#6B9BD4] w-10 h-10 rounded-full items-center justify-center mr-3">
+                    <View className="w-10 h-10 rounded-full items-center justify-center mr-3" style={{ backgroundColor: activeColor }}>
                       <Ionicons name="code-slash" size={20} color="#0F1112" />
                     </View>
                     <Text className="text-white text-base font-bold">
@@ -1028,7 +1110,7 @@ export default function SettingsScreen() {
                     </Text>
                   </View>
                   <Animated.View style={{ transform: [{ rotate: chevronRotate }] }}>
-                    <Ionicons name="chevron-down" size={20} color="#6B9BD4" />
+                    <Ionicons name="chevron-down" size={20} color={activeColor} />
                   </Animated.View>
                 </View>
               </Pressable>
@@ -1072,7 +1154,7 @@ export default function SettingsScreen() {
                   />
 
                   {/* Debug Info Card */}
-                  <View className="bg-white/5 rounded-md p-4 mb-3">
+                  <View className="bg-[#1A1D20] rounded-md p-4 mb-3">
                     <Text className="text-white text-base font-bold mb-3">Debug Info</Text>
 
                     <View className="mb-2">
@@ -1128,10 +1210,10 @@ export default function SettingsScreen() {
                   {/* Diagnostics Button */}
                   <Pressable
                     onPress={() => (navigation as any).navigate("Diagnostics")}
-                    className="bg-white/5 rounded-md p-4 mb-3 active:opacity-70"
+                    className="bg-[#1A1D20] rounded-md p-4 mb-3 active:opacity-70"
                   >
                     <View className="flex-row items-center">
-                      <View className="bg-[#6B9BD4] w-10 h-10 rounded-full items-center justify-center mr-3">
+                      <View className="w-10 h-10 rounded-full items-center justify-center mr-3" style={{ backgroundColor: activeColor }}>
                         <Ionicons name="medical" size={20} color="#0F1112" />
                       </View>
                       <View className="flex-1">
@@ -1142,7 +1224,7 @@ export default function SettingsScreen() {
                           View system information and debug logs
                         </Text>
                       </View>
-                      <Ionicons name="chevron-forward" size={20} color="#6B9BD4" />
+                      <Ionicons name="chevron-forward" size={20} color={activeColor} />
                     </View>
                   </Pressable>
 
@@ -1150,7 +1232,7 @@ export default function SettingsScreen() {
                   <Pressable
                     onPress={handleResetAppState}
                     disabled={isResettingAppState}
-                    className="bg-white/5 rounded-md p-4 mb-3 active:opacity-70"
+                    className="bg-[#1A1D20] rounded-md p-4 mb-3 active:opacity-70"
                   >
                     <View className="flex-row items-center">
                       <View className="bg-red-500/20 w-10 h-10 rounded-full items-center justify-center mr-3">
@@ -1178,7 +1260,7 @@ export default function SettingsScreen() {
 
           {/* App Info */}
           <View className="items-center py-8">
-            <View className="bg-[#6B9BD4] w-16 h-16 rounded-xl items-center justify-center mb-3">
+            <View className="w-16 h-16 rounded-xl items-center justify-center mb-3" style={{ backgroundColor: activeColor }}>
               <Image
                 source={require("../../assets/rout-logo-blue-png.png")}
                 style={{ width: 40, height: 40, tintColor: "#0F1112" }}

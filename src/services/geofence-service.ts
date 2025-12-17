@@ -9,6 +9,7 @@ import { geocodeAddress as geocodeAddressService } from "../utils/geocoding-serv
 import { useMileageStore } from "../state/mileage-store";
 import { getStoreAddress, useSettingsStore } from "../state/settings-store";
 import { updateRouteLiveActivity, endRouteLiveActivity } from "../utils/liveActivity";
+import { checkAndTriggerPreAlert } from "./gate-code-pre-alert";
 
 const GEOFENCE_TASK_NAME = "ROUT_GEOFENCE_TASK";
 const ARRIVAL_RADIUS_HOUSE = 80; // 80 meters for houses (increased by 20m)
@@ -78,6 +79,13 @@ const updateCurrentLocation = async (): Promise<void> => {
       latitude: location.coords.latitude,
       longitude: location.coords.longitude,
     });
+
+    // Check gate code pre-alerts on location update (Pro-only, distance-based)
+    try {
+      await checkAndTriggerPreAlert();
+    } catch (e) {
+      console.warn("[GateCodePreAlert] Error during pre-alert check:", e);
+    }
   } catch (error) {
     // Silently fail - location updates are optional
     console.warn("[Location] Error updating current location:", error);

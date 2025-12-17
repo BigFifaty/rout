@@ -10,6 +10,7 @@ import MapScreen from "../screens/MapScreen";
 import HistoryScreen from "../screens/HistoryScreen";
 import VaultScreen from "../screens/VaultScreen";
 import SettingsScreen from "../screens/SettingsScreen";
+import { useSettingsStore, HERO_THEMES, isProActive } from "../state/settings-store";
 import DrivingModeScreen from "../screens/DrivingModeScreen";
 import DiagnosticsScreen from "../screens/DiagnosticsScreen";
 import ManualAddStopScreen from "../screens/ManualAddStopScreen";
@@ -18,8 +19,16 @@ const RootStack = createNativeStackNavigator();
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 
+// Helper to convert hex to rgba for inactive state
+const hexToRgba = (hex: string, alpha: number) => {
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+};
+
 // Home icon component with fade animation
-function AnimatedHomeIcon({ size, focused }: { size: number; focused: boolean }) {
+function AnimatedHomeIcon({ size, focused, activeColor, inactiveColor }: { size: number; focused: boolean; activeColor: string; inactiveColor: string }) {
   const opacityAnim = useRef(new Animated.Value(focused ? 1 : 0)).current;
 
   useEffect(() => {
@@ -41,7 +50,7 @@ function AnimatedHomeIcon({ size, focused }: { size: number; focused: boolean })
 
   return (
     <View style={{ position: "relative" }}>
-      {/* Grey tinted image (unfocused) */}
+      {/* Tinted image (unfocused) */}
       <Animated.View
         style={{
           position: "absolute",
@@ -55,12 +64,12 @@ function AnimatedHomeIcon({ size, focused }: { size: number; focused: boolean })
           source={require("../../assets/rout-logo-blue-png.png")}
           style={{
             ...iconStyle,
-            tintColor: "#9CA3AF",
+            tintColor: inactiveColor,
           }}
           resizeMode="contain"
         />
       </Animated.View>
-      {/* Original blue image (focused) */}
+      {/* Tinted image (focused) */}
       <Animated.View
         style={{
           opacity: opacityAnim,
@@ -68,7 +77,10 @@ function AnimatedHomeIcon({ size, focused }: { size: number; focused: boolean })
       >
         <Image
           source={require("../../assets/rout-logo-blue-png.png")}
-          style={iconStyle}
+          style={{
+            ...iconStyle,
+            tintColor: activeColor,
+          }}
           resizeMode="contain"
         />
       </Animated.View>
@@ -113,6 +125,18 @@ function HomeStack() {
 
 function TabNavigator() {
   const insets = useSafeAreaInsets();
+  
+  // Theme integration
+  const { heroThemeId, isProUser, forceProDevMode } = useSettingsStore();
+  // We subscribe to store updates, but check effective pro status via helper (which handles overrides)
+  // Note: isProActive() reads current state, so it will be accurate during render
+  const proActive = isProActive();
+  const effectiveThemeId = proActive ? heroThemeId : "rout-blue";
+  
+  const currentTheme = HERO_THEMES.find(t => t.id === effectiveThemeId) || HERO_THEMES[0];
+  const activeColor = currentTheme.colors.iconGlow;
+  // Use 50% opacity for inactive state to ensure good contrast on dark background
+  const inactiveColor = hexToRgba(activeColor, 0.5);
 
   // Default tab bar style - stored as constant
   const DEFAULT_TAB_BAR_STYLE = {
@@ -140,7 +164,7 @@ function TabNavigator() {
         tabBarIcon: ({ focused, color, size }) => {
           // Center tab uses new cropped logo - larger and moved down slightly
           if (route.name === "RouteTab") {
-            return <AnimatedHomeIcon size={size} focused={focused} />;
+            return <AnimatedHomeIcon size={size} focused={focused} activeColor={activeColor} inactiveColor={inactiveColor} />;
           }
 
           let iconName: keyof typeof Ionicons.glyphMap = "home";
@@ -153,8 +177,8 @@ function TabNavigator() {
 
           return <Ionicons name={iconName} size={size} color={color} style={{ marginTop: 2 }} />;
         },
-        tabBarActiveTintColor: "#6B9BD4",
-        tabBarInactiveTintColor: "#9CA3AF",
+        tabBarActiveTintColor: activeColor,
+        tabBarInactiveTintColor: inactiveColor,
         tabBarStyle: DEFAULT_TAB_BAR_STYLE,
         tabBarItemStyle: {
           paddingVertical: 2,

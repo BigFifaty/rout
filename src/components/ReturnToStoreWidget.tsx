@@ -3,7 +3,7 @@ import { View, Text, Pressable, Linking, Platform, Alert } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
 import * as Location from "expo-location";
-import { getStoreAddress } from "../state/settings-store";
+import { getStoreAddress, useSettingsStore, HERO_THEMES, isProActive } from "../state/settings-store";
 import { geocodeAddress } from "../utils/geocoding-service";
 
 interface StoreData {
@@ -171,6 +171,13 @@ export default function ReturnToStoreWidget() {
     }
   };
 
+  // Theme integration
+  const { heroThemeId } = useSettingsStore();
+  const proActive = isProActive();
+  const effectiveThemeId = proActive ? heroThemeId : "rout-blue";
+  const currentTheme = HERO_THEMES.find(t => t.id === effectiveThemeId) || HERO_THEMES[0];
+  const activeColor = currentTheme.colors.iconGlow;
+
   return (
     <View
       style={{
@@ -189,8 +196,8 @@ export default function ReturnToStoreWidget() {
             <View
               style={{
                 backgroundColor: "#1A1B1D",
-                borderWidth: 1,
-                borderColor: "#6B9BD4",
+                borderWidth: 0.5,
+                borderColor: activeColor,
                 borderRadius: 8,
                 paddingHorizontal: 8,
                 paddingVertical: 6,
@@ -206,8 +213,8 @@ export default function ReturnToStoreWidget() {
           <View
             style={{
               backgroundColor: "#1A1B1D",
-              borderWidth: 1,
-              borderColor: "#6B9BD4",
+              borderWidth: 0.5,
+              borderColor: activeColor,
               borderRadius: 8,
               paddingHorizontal: 8,
               paddingVertical: 6,
@@ -235,8 +242,6 @@ export default function ReturnToStoreWidget() {
                 <View
                   style={{
                     backgroundColor: "rgba(18, 24, 18, 0.5)",
-                    borderWidth: 1,
-                    borderColor: "rgba(107, 155, 212, 0.12)",
                     borderRadius: 8,
                     paddingHorizontal: 6,
                     paddingVertical: 4,
@@ -251,8 +256,6 @@ export default function ReturnToStoreWidget() {
               <View
                 style={{
                   backgroundColor: "rgba(18, 24, 18, 0.7)",
-                  borderWidth: 1,
-                  borderColor: "rgba(107, 155, 212, 0.12)",
                   borderRadius: 8,
                   paddingHorizontal: 6,
                   paddingVertical: 4,
@@ -272,8 +275,6 @@ export default function ReturnToStoreWidget() {
                 <View
                   style={{
                     backgroundColor: "rgba(18, 24, 18, 0.5)",
-                    borderWidth: 1,
-                    borderColor: "rgba(107, 155, 212, 0.12)",
                     borderRadius: 8,
                     paddingHorizontal: 6,
                     paddingVertical: 4,
@@ -288,8 +289,6 @@ export default function ReturnToStoreWidget() {
               <View
                 style={{
                   backgroundColor: "rgba(18, 24, 18, 0.7)",
-                  borderWidth: 1,
-                  borderColor: "rgba(107, 155, 212, 0.12)",
                   borderRadius: 8,
                   paddingHorizontal: 6,
                   paddingVertical: 4,
@@ -309,8 +308,6 @@ export default function ReturnToStoreWidget() {
                 <View
                   style={{
                     backgroundColor: "rgba(18, 24, 18, 0.5)",
-                    borderWidth: 1,
-                    borderColor: "rgba(107, 155, 212, 0.12)",
                     borderRadius: 8,
                     paddingHorizontal: 6,
                     paddingVertical: 4,
@@ -325,8 +322,6 @@ export default function ReturnToStoreWidget() {
               <View
                 style={{
                   backgroundColor: "rgba(18, 24, 18, 0.7)",
-                  borderWidth: 1,
-                  borderColor: "rgba(107, 155, 212, 0.12)",
                   borderRadius: 8,
                   paddingHorizontal: 6,
                   paddingVertical: 4,

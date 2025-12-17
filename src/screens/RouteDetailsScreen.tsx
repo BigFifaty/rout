@@ -37,7 +37,7 @@ import { useMileageStore } from "../state/mileage-store";
 import { startNavigation, openSingleAddressInMaps } from "../utils/maps";
 import { useNavigation, useFocusEffect } from "@react-navigation/native";
 import { DeliveryAddress } from "../types/delivery";
-import { useSettingsStore, getStoreAddress, isStoreAddressSet } from "../state/settings-store";
+import { useSettingsStore, getStoreAddress, isStoreAddressSet, isProActive, HERO_THEMES } from "../state/settings-store";
 import * as Haptics from "expo-haptics";
 import { startRouteLiveActivity, updateRouteLiveActivity, endRouteLiveActivity } from "../utils/liveActivity";
 import { canAddVaultEntry } from "../utils/pro-gating";
@@ -89,7 +89,13 @@ export default function RouteDetailsScreen() {
     useDeliveryStore();
   const { logLocationToVault, entries: vaultEntries } = useVaultStore();
   const { getTipStats, upsertTip } = useTipHistoryStore();
-  const { proximityAlertsEnabled, geofenceRadius } = useSettingsStore();
+  const { proximityAlertsEnabled, geofenceRadius, heroThemeId } = useSettingsStore();
+  
+  // Theme integration
+  const effectiveThemeId = isProActive() ? heroThemeId : "rout-blue";
+  const currentTheme = HERO_THEMES.find(t => t.id === effectiveThemeId) || HERO_THEMES[0];
+  const activeColor = currentTheme.colors.iconGlow;
+  
   const mileageRouteMilesById = useMileageStore((state) => state.routeMilesById);
   const insets = useSafeAreaInsets();
   const [showDeliveryPicker, setShowDeliveryPicker] = useState<string | null>(null);
@@ -830,7 +836,7 @@ export default function RouteDetailsScreen() {
           className="flex-row items-start p-3.5 active:bg-white/5"
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
-          <View className="bg-[#6B9BD4] w-9 h-9 rounded-full items-center justify-center mr-3 mt-0.5">
+          <View className="w-9 h-9 rounded-full items-center justify-center mr-3 mt-0.5" style={{ backgroundColor: activeColor }}>
             <Text 
               className="text-white font-bold"
               style={{ fontSize: address.orderNumber && String(address.orderNumber).length >= 3 ? 12 : 14 }}
@@ -866,7 +872,7 @@ export default function RouteDetailsScreen() {
                 {instructionSubtitle || ""}
                 {instructionSubtitle && address.apartmentNumber && " • "}
                 {address.apartmentNumber && (
-                  <Text style={{ color: "#6B9BD4", fontWeight: "bold" }}>
+                  <Text style={{ color: activeColor, fontWeight: "bold" }}>
                     {address.apartmentNumber}
                   </Text>
                 )}
@@ -878,7 +884,7 @@ export default function RouteDetailsScreen() {
               {address.total !== undefined && address.total !== null && (
                 <>
                   <Text style={{
-                    color: address.isCash ? '#6B9BD4' : '#9CA3AF',
+                    color: address.isCash ? activeColor : '#9CA3AF',
                     fontWeight: address.isCash ? '700' : '400',
                     fontSize: 12, // Match avg/visits text size (text-xs)
                   }}>
@@ -901,7 +907,7 @@ export default function RouteDetailsScreen() {
                       )}
                       Avg{' '}
                       {avgTip !== null && avgTip !== undefined ? (
-                        <Text style={{ color: '#6B9BD4' }}>{formatMoney(avgTip)}</Text>
+                        <Text style={{ color: activeColor }}>{formatMoney(avgTip)}</Text>
                       ) : (
                         <Text>N/A</Text>
                       )}
@@ -1067,13 +1073,13 @@ export default function RouteDetailsScreen() {
         <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
           <View className="flex-1" style={Platform.OS === "android" ? { flex: 1, width: "100%" } : undefined}>
           {/* Header */}
-          <View className="bg-[#0F1112] pb-3 px-6 border-b border-[#6B9BD4]/20" style={{ paddingTop: 13 }}>
+          <View className="bg-[#0F1112] pb-3 px-6 border-b" style={{ paddingTop: 13, borderBottomColor: `${activeColor}33` }}>
             <View className="flex-row items-center mb-1.5">
               <Pressable
                 onPress={() => navigation.goBack()}
                 className="p-1 -ml-1"
               >
-                <Ionicons name="arrow-back" size={24} color="#6B9BD4" />
+                <Ionicons name="arrow-back" size={24} color={activeColor} />
               </Pressable>
             </View>
             <Text className="text-white font-bold mb-0.5" style={{ fontSize: 16.8 }}> {/* 30% smaller: 24px * 0.7 = 16.8px */}
@@ -1087,7 +1093,7 @@ export default function RouteDetailsScreen() {
 
           {/* Map Preview Section - iOS only (Android requires Google Maps API key) */}
           {Platform.OS === "ios" && (
-            <View className="bg-[#0F1112] border-b border-[#6B9BD4]/20" style={{ 
+            <View className="bg-[#0F1112] border-b" style={{ borderBottomColor: `${activeColor}33`, 
               height: (() => {
                 // Use default height initially to prevent layout shifts during navigation
                 if (!currentRoute) return 200;
@@ -1101,7 +1107,7 @@ export default function RouteDetailsScreen() {
             }}>
               {isGeocodingMap ? (
                 <View className="flex-1 items-center justify-center">
-                  <ActivityIndicator size="small" color="#6B9BD4" />
+                  <ActivityIndicator size="small" color={activeColor} />
                   <Text className="text-[#9CA3AF] text-xs mt-2">Loading map...</Text>
                 </View>
               ) : mapMarkers.length > 0 ? (
@@ -1140,7 +1146,7 @@ export default function RouteDetailsScreen() {
                     return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
                   };
 
-                  const startColor = "#1460AA"; // Highly saturated blue, 8% brighter (matches progress ring)
+                  const startColor = activeColor; // Theme color
                   const endColor = "#40E0D0"; // Turquoise green
                   const totalSegments = mapMarkers.length - 1;
 
@@ -1178,17 +1184,17 @@ export default function RouteDetailsScreen() {
                       title={isStore ? "Return to Store" : `Stop ${marker.index + 1}`}
                     >
                       {isStore ? (
-                        <View className="bg-[#1F2937] w-8 h-8 rounded-full items-center justify-center border border-[#6B9BD4]" style={{ 
-                          shadowColor: "rgba(0, 122, 255, 0.35)", // Blue glow color
+                        <View className="bg-[#1F2937] w-8 h-8 rounded-full items-center justify-center border" style={{ borderColor: activeColor, 
+                          shadowColor: activeColor, // Theme glow color
                           shadowOffset: { width: 0, height: 0 }, // Centered glow
                           shadowOpacity: 1,
                           shadowRadius: 4, // Soft blur radius
                           elevation: 5,
                         }}>
-                          <Ionicons name="storefront" size={12.6} color="#6B9BD4" />
+                          <Ionicons name="storefront" size={12.6} color={activeColor} />
                         </View>
                       ) : (
-                        <View className="bg-[#6B9BD4] w-8 h-8 rounded-full items-center justify-center" style={{ shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.3, shadowRadius: 3, elevation: 5 }}>
+                        <View className="w-8 h-8 rounded-full items-center justify-center" style={{ backgroundColor: activeColor, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.3, shadowRadius: 3, elevation: 5 }}>
                           <Text className="text-white text-xs font-bold">
                             {orderNumber}
                           </Text>
@@ -1200,7 +1206,7 @@ export default function RouteDetailsScreen() {
                 </MapView>
               ) : (
                 <View className="flex-1 items-center justify-center">
-                  <Ionicons name="map-outline" size={32} color="#6B9BD4" />
+                  <Ionicons name="map-outline" size={32} color={activeColor} />
                   <Text className="text-[#9CA3AF] text-xs mt-2">Map unavailable</Text>
                 </View>
               )}
@@ -1231,8 +1237,8 @@ export default function RouteDetailsScreen() {
                   }}
                 >
                   <BlurView intensity={60} tint="dark" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderRadius: 1000, overflow: "hidden" }} />
-                  <Ionicons name="car-outline" size={12} color="#6B9BD4" style={{ marginRight: 6 }} />
-                  <Text className="text-[#6B9BD4] text-xs font-bold">
+                  <Ionicons name="car-outline" size={12} color={activeColor} style={{ marginRight: 6 }} />
+                  <Text className="text-xs font-bold" style={{ color: activeColor }}>
                     {totalTripMiles !== null && totalTripMiles > 0 && !isNaN(totalTripMiles)
                       ? `${totalTripMiles.toFixed(1)}mi`
                       : "--"}
@@ -1265,7 +1271,7 @@ export default function RouteDetailsScreen() {
           
           {/* Android: Show Trip + ETA chips without map preview */}
           {Platform.OS === "android" && (
-            <View className="bg-[#0F1112] border-b border-[#6B9BD4]/20 px-6 py-4">
+            <View className="bg-[#0F1112] border-b px-6 py-4" style={{ borderBottomColor: `${activeColor}33` }}>
               <View
                 style={{
                   flexDirection: "row",
@@ -1285,8 +1291,8 @@ export default function RouteDetailsScreen() {
                     overflow: "hidden",
                   }}
                 >
-                  <Ionicons name="car-outline" size={12} color="#6B9BD4" style={{ marginRight: 6 }} />
-                  <Text className="text-[#6B9BD4] text-xs font-bold">
+                  <Ionicons name="car-outline" size={12} color={activeColor} style={{ marginRight: 6 }} />
+                  <Text className="text-xs font-bold" style={{ color: activeColor }}>
                     {totalTripMiles !== null && totalTripMiles > 0 && !isNaN(totalTripMiles)
                       ? `${totalTripMiles.toFixed(1)}mi`
                       : "--"}
@@ -1365,7 +1371,8 @@ export default function RouteDetailsScreen() {
                             handleDeliveryInstructionChange(showDeliveryPicker, option.label);
                           }
                         }}
-                        className="py-4 border-b border-[#6B9BD4]/20 active:opacity-70 flex-row items-center"
+                        className="py-4 border-b active:opacity-70 flex-row items-center"
+                        style={{ borderBottomColor: `${activeColor}33` }}
                       >
                         <Text className="text-white text-xl mr-3">{option.emoji}</Text>
                         <Text className="text-white text-base">{option.label}</Text>
@@ -1428,9 +1435,9 @@ export default function RouteDetailsScreen() {
                   style={{
                     borderRadius: 64, // Circular border
                     borderWidth: 2.75, // Increased by 2px from 0.75
-                    borderColor: "#6B9BD4",
+                    borderColor: activeColor,
                     backgroundColor: "#1A1A1A", // Dark grey background
-                    shadowColor: "#6B9BD4", // Blue glow
+                    shadowColor: activeColor, // Theme glow
                     shadowOffset: { width: 0, height: 0 },
                     shadowOpacity: 0.35, // Reduced by 30% (0.5 * 0.7 = 0.35)
                     shadowRadius: 20,
@@ -1446,7 +1453,7 @@ export default function RouteDetailsScreen() {
                       cx={64}
                       cy={64}
                       r={58}
-                      stroke="#1460AA" // Highly saturated blue, 8% brighter
+                      stroke={activeColor} // Theme color
                       strokeWidth={4}
                       fill="none"
                       strokeDasharray={2 * Math.PI * 58}
@@ -1506,7 +1513,8 @@ export default function RouteDetailsScreen() {
             right: 20,
             opacity: toastOpacity,
           }}
-          className="bg-[#6B9BD4] rounded-md px-4 py-3 flex-row items-center shadow-lg"
+          className="rounded-md px-4 py-3 flex-row items-center shadow-lg"
+          style={{ backgroundColor: activeColor }}
         >
           <Ionicons name="checkmark-circle" size={20} color="#0F1112" />
           <Text className="text-[#0F1112] text-sm font-bold ml-2">

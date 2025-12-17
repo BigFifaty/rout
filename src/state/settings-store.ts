@@ -20,6 +20,70 @@ export const FORCE_PRO_MODE_TESTFLIGHT = true;
 export const FORCE_PRO_MODE_ANDROID = true;
 // ============================================================================
 
+export interface HeroTheme {
+  id: string;
+  name: string;
+  colors: {
+    gradient: string[];
+    shadow: string;
+    dash: string;
+    iconGlow: string;
+  };
+}
+
+export const HERO_THEMES: HeroTheme[] = [
+  {
+    id: "rout-blue",
+    name: "Rout Blue",
+    colors: {
+      gradient: ['#3B82F6', '#3B82F6', '#60A5FA', '#93C5FD', '#A5D8FF', '#3B82F6', '#3B82F6'],
+      shadow: '#3B82F6',
+      dash: 'rgba(255, 255, 255, 0.15)',
+      iconGlow: '#6B9BD4',
+    }
+  },
+  {
+    id: "ghost",
+    name: "Ghost",
+    colors: {
+      gradient: ['#9CA3AF', '#9CA3AF', '#D1D5DB', '#F3F4F6', '#FFFFFF', '#9CA3AF', '#9CA3AF'],
+      shadow: '#D1D5DB',
+      dash: 'rgba(255, 255, 255, 0.3)',
+      iconGlow: '#E5E7EB',
+    }
+  },
+  {
+    id: "slate",
+    name: "Slate",
+    colors: {
+      gradient: ['#334155', '#334155', '#475569', '#64748B', '#94A3B8', '#334155', '#334155'],
+      shadow: '#475569',
+      dash: 'rgba(148, 163, 184, 0.4)',
+      iconGlow: '#64748B',
+    }
+  },
+  {
+    id: "midnight",
+    name: "Midnight",
+    colors: {
+      gradient: ['#1A1A29', '#1A1A29', '#30304D', '#484875', '#6565A3', '#1A1A29', '#1A1A29'],
+      shadow: '#484875',
+      dash: 'rgba(101, 101, 163, 0.4)',
+      iconGlow: '#7D7DB5',
+    }
+  },
+  {
+    id: "ice",
+    name: "Ice",
+    colors: {
+      gradient: ['#112429', '#112429', '#24454D', '#3C6C78', '#5E94A1', '#112429', '#112429'],
+      shadow: '#3C6C78',
+      dash: 'rgba(94, 148, 161, 0.4)',
+      iconGlow: '#75AAB5',
+    }
+  }
+];
+
 interface SettingsState {
   proximityAlertsEnabled: boolean;
   backgroundGeofencingEnabled: boolean; // NEW: Headless background geofencing
@@ -44,6 +108,7 @@ interface SettingsState {
   forceProDevMode: boolean; // Developer override for Pro mode
   marchingAntsEnabled: boolean; // Toggle for hero button animation
   gateCodePreAlertEnabled: boolean; // Show gate code banner when approaching a delivery
+  heroThemeId: string; // ID of the selected hero button theme
 
   // Actions
   setProximityAlerts: (enabled: boolean) => void;
@@ -70,6 +135,7 @@ interface SettingsState {
   resetFreeDailyUsage: () => void; // Sets lastFreeRouteDate = null and resets count
   setMarchingAntsEnabled: (enabled: boolean) => void;
   setGateCodePreAlert: (enabled: boolean) => void;
+  setHeroThemeId: (id: string) => void;
 }
 
 // Default store address (fallback if user hasn't set one)
@@ -101,6 +167,7 @@ export const useSettingsStore = create<SettingsState>()(
       forceProDevMode: true, // TEMP: Dev mode enabled by default for TestFlight build
       marchingAntsEnabled: false, // Default off as requested
       gateCodePreAlertEnabled: true, // Default ON for Pro users
+      heroThemeId: "rout-blue", // Default theme
 
       setProximityAlerts: (enabled) => set({ proximityAlertsEnabled: enabled }),
       setBackgroundGeofencing: (enabled) => set({ backgroundGeofencingEnabled: enabled }),
@@ -156,6 +223,7 @@ export const useSettingsStore = create<SettingsState>()(
       resetFreeDailyUsage: () => set({ lastFreeRouteDate: null, freeRouteCountToday: 0, freeRouteCountDate: null }),
       setMarchingAntsEnabled: (enabled) => set({ marchingAntsEnabled: enabled }),
       setGateCodePreAlert: (enabled) => set({ gateCodePreAlertEnabled: enabled }),
+      setHeroThemeId: (id) => set({ heroThemeId: id }),
     }),
     {
       name: "rout-settings-storage",

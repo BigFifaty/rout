@@ -844,11 +844,10 @@ export default function ManualAddStopScreen() {
 
         {/* Address field */}
         <View className="mb-4" style={{ position: "relative", zIndex: 10 - stopIndex }}>
-          <Text className="text-[#6B9BD4] font-bold mb-2" style={{ fontSize: 16.8 }}>Address</Text>
           <TextInput
             value={stop.address}
             onChangeText={(value) => handleAddressChange(stopIndex, value)}
-            placeholder="Enter address"
+            placeholder="Street address"
             placeholderTextColor="#7A7F8A"
             className="bg-white/5 rounded-md px-4 py-3 text-white text-base"
             style={{ color: "#FFFFFF" }}
@@ -901,7 +900,6 @@ export default function ManualAddStopScreen() {
         <View className="mb-4 flex-row gap-3">
           {/* Unit/Apt field */}
           <View className="flex-1">
-            <Text className="text-[#9CA3AF] font-bold mb-2" style={{ fontSize: 16.8 }}>Unit / Apt</Text>
             <TextInput
               value={stop.apartmentNumber}
               onChangeText={(value) => {
@@ -919,7 +917,6 @@ export default function ManualAddStopScreen() {
 
           {/* Order Number field */}
           <View className="flex-1">
-            <Text className="text-[#9CA3AF] font-bold mb-2" style={{ fontSize: 16.8 }}>Order #</Text>
             <TextInput
               value={stop.orderNumber}
               onChangeText={(value) => {
@@ -927,7 +924,7 @@ export default function ManualAddStopScreen() {
                 updatedStops[stopIndex].orderNumber = value;
                 setStops(updatedStops);
               }}
-              placeholder="Order number"
+              placeholder="Order #"
               placeholderTextColor="#7A7F8A"
               className="bg-white/5 rounded-md px-4 py-3 text-white text-base"
               style={{ color: "#FFFFFF" }}
@@ -938,44 +935,45 @@ export default function ManualAddStopScreen() {
         </View>
 
         {/* Delivery instructions */}
-        <View className="mb-4">
-          <Text className="text-[#6B9BD4] font-bold mb-2" style={{ fontSize: 16.8 }}>Instruction</Text>
-          <View className="flex-row flex-wrap gap-2 mb-3">
-            {DELIVERY_PRESETS.map((preset) => (
+        <View className="mb-2">
+          <View className="bg-white/5 rounded-md p-3 mb-3">
+            <View className="flex-row flex-wrap gap-2">
+              {DELIVERY_PRESETS.map((preset) => (
+                <Pressable
+                  key={preset.id}
+                  onPress={() => handlePresetSelect(stopIndex, preset.id)}
+                  className={`px-3 py-2 rounded-md ${
+                    stop.selectedPreset === preset.id ? "bg-[#6B9BD4]/90" : "bg-white/10"
+                  }`}
+                >
+                  <Text
+                    className={`text-sm font-medium ${
+                      stop.selectedPreset === preset.id ? "text-[#0F1112]" : "text-white"
+                    }`}
+                  >
+                    {preset.label}
+                  </Text>
+                </Pressable>
+              ))}
               <Pressable
-                key={preset.id}
-                onPress={() => handlePresetSelect(stopIndex, preset.id)}
+                onPress={() => {
+                  const updatedStops = [...stops];
+                  updatedStops[stopIndex].selectedPreset = "custom";
+                  setStops(updatedStops);
+                }}
                 className={`px-3 py-2 rounded-md ${
-                  stop.selectedPreset === preset.id ? "bg-[#6B9BD4]" : "bg-white/10"
+                  stop.selectedPreset === "custom" ? "bg-[#6B9BD4]/90" : "bg-white/10"
                 }`}
               >
                 <Text
                   className={`text-sm font-medium ${
-                    stop.selectedPreset === preset.id ? "text-[#0F1112]" : "text-white"
+                    stop.selectedPreset === "custom" ? "text-[#0F1112]" : "text-[#9CA3AF]"
                   }`}
                 >
-                  {preset.label}
+                  Custom
                 </Text>
               </Pressable>
-            ))}
-            <Pressable
-              onPress={() => {
-                const updatedStops = [...stops];
-                updatedStops[stopIndex].selectedPreset = "custom";
-                setStops(updatedStops);
-              }}
-              className={`px-3 py-2 rounded-md ${
-                stop.selectedPreset === "custom" ? "bg-[#6B9BD4]" : "bg-white/10"
-              }`}
-            >
-              <Text
-                className={`text-sm font-medium ${
-                  stop.selectedPreset === "custom" ? "text-[#0F1112]" : "text-[#9CA3AF]"
-                }`}
-              >
-                Custom
-              </Text>
-            </Pressable>
+            </View>
           </View>
           {/* Custom instructions textarea */}
           {(stop.selectedPreset === "custom" || stop.customInstructions) && (
@@ -993,27 +991,6 @@ export default function ManualAddStopScreen() {
           )}
         </View>
 
-        {/* Tip amount */}
-        <View className="mb-4">
-          <Text className="text-[#6B9BD4] font-bold mb-2" style={{ fontSize: 16.8 }}>Tip</Text>
-          <View className="flex-row items-center bg-white/5 rounded-md px-4 py-3" style={{ width: '30%' }}>
-            <Text className="text-white text-base mr-2">$</Text>
-            <TextInput
-              value={stop.tipAmount}
-              onChangeText={(value) => {
-                const updatedStops = [...stops];
-                updatedStops[stopIndex].tipAmount = value;
-                setStops(updatedStops);
-              }}
-              placeholder="0.00"
-              placeholderTextColor="#7A7F8A"
-              keyboardType="decimal-pad"
-              className="flex-1 text-white text-base"
-              style={{ color: "#FFFFFF" }}
-              keyboardAppearance={colorScheme === "dark" ? "dark" : "light"}
-            />
-          </View>
-        </View>
       </View>
     );
   };
@@ -1042,13 +1019,6 @@ export default function ManualAddStopScreen() {
               </Pressable>
               <Text className="text-white text-3xl font-bold">Custom Route</Text>
             </View>
-            <Pressable
-              onPress={handleCameraPress}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              className="active:opacity-60"
-            >
-              <Ionicons name="camera-outline" size={28} color="#FFFFFF" />
-            </Pressable>
           </View>
         </View>
 
@@ -1066,15 +1036,20 @@ export default function ManualAddStopScreen() {
           >
             {stops.map((_, index) => renderStopForm(index))}
 
-            {/* Add another stop button */}
-            <Pressable
-              onPress={handleAddStop}
-              className="bg-white/5 rounded-md p-4 mb-6 flex-row items-center justify-center active:opacity-70"
-            >
-              <Text className="text-[#6B9BD4] font-bold" style={{ fontSize: 24 }}>+</Text>
-            </Pressable>
           </ScrollView>
         </KeyboardAvoidingView>
+
+        {/* Floating Add Stop pill */}
+        <Pressable
+          onPress={handleAddStop}
+          className="absolute self-center rounded-full px-5 py-3 flex-row items-center bg-[#1A1D20] border border-white/10 active:opacity-80"
+          style={{
+            bottom: 120, // sits above the footer CTA
+          }}
+        >
+          <Text className="text-[#6B9BD4] font-bold text-base mr-2">+</Text>
+          <Text className="text-[#9CA3AF] font-bold text-sm">Add Stop</Text>
+        </Pressable>
 
         {/* Fixed footer button */}
         <View

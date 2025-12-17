@@ -16,6 +16,7 @@ import {
   useColorScheme,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import PlusIcon from "../../assets/plus.png";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { BlurView } from "expo-blur";
 import { useVaultStore, VaultEntry, VaultFilter } from "../state/vault-store";
@@ -28,7 +29,7 @@ import * as Haptics from "expo-haptics";
 import { useNavigation, useRoute, useFocusEffect } from "@react-navigation/native";
 import { canAddVaultEntry } from "../utils/pro-gating";
 import ProPaywallModal from "../components/ProPaywallModal";
-import { useSettingsStore, isProActive } from "../state/settings-store";
+import { useSettingsStore, isProActive, HERO_THEMES } from "../state/settings-store";
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 
@@ -41,6 +42,10 @@ export default function VaultScreen() {
     useVaultStore();
   const { getTipStats } = useTipHistoryStore();
   const isPro = isProActive(); // TESTFLIGHT OVERRIDE: Use global Pro check
+  const { heroThemeId } = useSettingsStore();
+  const effectiveThemeId = isPro ? heroThemeId : "rout-blue";
+  const currentTheme = HERO_THEMES.find(t => t.id === effectiveThemeId) || HERO_THEMES[0];
+  const activeColor = currentTheme.colors.iconGlow;
   const [searchQuery, setSearchQuery] = useState("");
   const [activeFilter, setActiveFilter] = useState<VaultFilter>("all");
   const [showAddModal, setShowAddModal] = useState(false);
@@ -133,6 +138,8 @@ export default function VaultScreen() {
   // Start off-screen to the right (will slide in from right)
   const modalSlideAnim = useRef(new Animated.Value(SCREEN_WIDTH)).current;
   const panX = useRef(new Animated.Value(0)).current;
+  // Animated value for modal blur opacity (iOS only)
+  const modalBlurOpacity = useRef(new Animated.Value(0)).current;
 
   // Pan responder for swipe left to dismiss
   // Only responds when swiping from the header area (top 100px)
@@ -269,6 +276,13 @@ export default function VaultScreen() {
       panX.setValue(0);
       // Set initial position off-screen to the right
       modalSlideAnim.setValue(SCREEN_WIDTH);
+      // Animate blur opacity (fade in)
+      modalBlurOpacity.setValue(0);
+      Animated.timing(modalBlurOpacity, {
+        toValue: 1,
+        duration: 180,
+        useNativeDriver: true,
+      }).start();
       // Animate in from the right (to visible position) with spring for smoothness
       Animated.spring(modalSlideAnim, {
         toValue: 0,
@@ -485,7 +499,7 @@ export default function VaultScreen() {
               >
                 <View
                   style={{
-                    backgroundColor: "#6B9BD4",
+                    backgroundColor: activeColor,
                     borderRadius: 6,
                     padding: 4,
                     marginRight: 6,
@@ -508,13 +522,17 @@ export default function VaultScreen() {
               accessibilityRole="button"
               className="active:opacity-90"
             >
-              <Ionicons name="add" size={36.4} color="#FFFFFF" /> {/* 30% larger: 28 * 1.3 = 36.4 */}
+              <Image
+                source={PlusIcon}
+                style={{ width: 28, height: 28 }}
+                resizeMode="contain"
+              />
             </Pressable>
           </View>
         </View>
 
         {/* Search Bar */}
-        <View className="bg-white/5 border border-[#6B9BD4]/20 rounded-full px-4 py-3 flex-row items-center mb-3">
+        <View className="bg-white/5 border border-white/10 rounded-full px-4 py-3 flex-row items-center mb-3">
           <Ionicons name="search" size={18} color="#9CA3AF" />
           <TextInput
             value={searchQuery}
@@ -537,23 +555,25 @@ export default function VaultScreen() {
             const isSelected = activeFilter === filter.value;
             const animValue = filterAnimations[filter.value];
             
-            // Interpolate background color: match stats button background (rgba(255, 255, 255, 0.05))
+            // Interpolate background color: lighter when selected
             const backgroundColor = animValue.interpolate({
               inputRange: [0, 1],
-              outputRange: ["rgba(255, 255, 255, 0.05)", "rgba(255, 255, 255, 0.05)"], // Same dark grey as stats button
+              outputRange: ["rgba(255, 255, 255, 0.05)", "rgba(255, 255, 255, 0.12)"], // Lighter when selected
             });
             
             // Interpolate border color: 0 = transparent, 1 = blue border for selected
-            const borderColor = animValue.interpolate({
-              inputRange: [0, 1],
-              outputRange: ["transparent", "#6B9BD4"], // Blue border for selected
-            });
+            // (No longer used)
+            // const borderColor = animValue.interpolate({
+            //   inputRange: [0, 1],
+            //   outputRange: ["transparent", "#6B9BD4"], // Blue border for selected
+            // });
             
             // Interpolate border width: 0 = 0, 1 = 1.0
-            const borderWidth = animValue.interpolate({
-              inputRange: [0, 1],
-              outputRange: [0, 1.0],
-            });
+            // (No longer used)
+            // const borderWidth = animValue.interpolate({
+            //   inputRange: [0, 1],
+            //   outputRange: [0, 1.0],
+            // });
             
             // Interpolate icon color: 0 = dark grey (was background), 1 = light grey (was icon color)
             const iconColor = animValue.interpolate({
@@ -598,8 +618,7 @@ export default function VaultScreen() {
                     bottom: 0,
                     borderRadius: 12, // Increased from 8 for more rounded corners
                     backgroundColor: backgroundColor,
-                    borderWidth: borderWidth,
-                    borderColor: borderColor,
+                    // borderWidth and borderColor removed for borderless chips
                     shadowColor: "#6B9BD4",
                     shadowOffset: { width: 0, height: 2 },
                     shadowOpacity: shadowOpacity,
@@ -630,7 +649,7 @@ export default function VaultScreen() {
                       <Ionicons
                         name={filter.icon}
                         size={18}
-                        color="#374151"
+                        color="#6B7280"
                       />
                     </Animated.View>
                     {/* Icon color: white when selected (matches text) */}
@@ -654,7 +673,7 @@ export default function VaultScreen() {
                 <Animated.Text style={{
                   color: animValue.interpolate({
                     inputRange: [0, 1],
-                    outputRange: ["#374151", "#FFFFFF"], // Darker grey when unselected, white when selected
+                    outputRange: ["#6B7280", "#FFFFFF"], // Lighter grey when unselected, white when selected
                   }),
                   fontSize: 14,
                   fontWeight: "600",
@@ -740,10 +759,10 @@ export default function VaultScreen() {
                   style={{ 
                     width: "100%",
                     height: "100%",
-                    borderRadius: 16,
+                    borderRadius: 4,
                     overflow: "hidden",
                     borderWidth: 1,
-                    borderColor: "#2A2A2A",
+                    borderColor: "#1F1F1F",
                     transform: [{ scale: getCardScale(entry.id) }],
                     shadowColor: "#000",
                     shadowOffset: { width: 0, height: 4 },
@@ -784,7 +803,8 @@ export default function VaultScreen() {
                       <Ionicons
                         name={getCategoryIcon(entry.category)}
                         size={48}
-                        color="#30343A"
+                        color={activeColor}
+                        style={{ opacity: 0.2 }}
                       />
                     </View>
                   )}
@@ -859,8 +879,8 @@ export default function VaultScreen() {
                           {/* Gate Code Chip */}
                           <View
                             style={{
-                              backgroundColor: hasCodes ? "#6B9BD4" : "#2A2A2A",
-                              borderRadius: 2,
+                              backgroundColor: hasCodes ? activeColor : "#2A2A2A",
+                              borderRadius: 1.5,
                               paddingHorizontal: 4.83,
                               paddingVertical: 3.45,
                               shadowColor: "#000",
@@ -927,7 +947,7 @@ export default function VaultScreen() {
                           {/* Gate Code Chip */}
                           <View
                             style={{
-                              backgroundColor: hasCodes ? "#6B9BD4" : "#2A2A2A",
+                              backgroundColor: hasCodes ? activeColor : "#2A2A2A",
                               borderRadius: 2,
                               paddingHorizontal: 4.83,
                               paddingVertical: 3.45,
@@ -1017,7 +1037,18 @@ export default function VaultScreen() {
           }}
         >
           {Platform.OS === "ios" ? (
-            <BlurView intensity={20} tint="dark" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} />
+            <Animated.View
+              style={{
+                position: "absolute",
+                top: 0,
+                left: 0,
+                right: 0,
+                bottom: 0,
+                opacity: modalBlurOpacity,
+              }}
+            >
+              <BlurView intensity={20} tint="dark" style={{ flex: 1 }} />
+            </Animated.View>
           ) : null}
           <Pressable
             style={{ flex: 1 }}

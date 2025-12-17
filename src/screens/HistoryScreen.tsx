@@ -6,7 +6,7 @@ import { BlurView } from "expo-blur";
 import { useDeliveryStore } from "../state/delivery-store";
 import { useVaultStore } from "../state/vault-store";
 import { useTipHistoryStore } from "../state/tip-history-store";
-import { useSettingsStore } from "../state/settings-store";
+import { useSettingsStore, isProActive, HERO_THEMES } from "../state/settings-store";
 import StatsScreen from "./StatsScreen";
 import { RouteHistory, DeliveryAddress } from "../types/delivery";
 import { format, isThisWeek, differenceInDays, startOfWeek, isToday } from "date-fns";
@@ -91,12 +91,24 @@ const getInstructionEmojisFromString = (str: string): string[] => {
   return uniqueEmojis;
 };
 
+// Helper to convert hex to rgba
+const hexToRgba = (hex: string, alpha: number) => {
+  const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+  return result ? `rgba(${parseInt(result[1], 16)}, ${parseInt(result[2], 16)}, ${parseInt(result[3], 16)}, ${alpha})` : `rgba(107, 155, 212, ${alpha})`;
+};
+
 export default function HistoryScreen() {
   const colorScheme = useColorScheme();
   const { routeHistory, clearHistory, deleteRouteFromHistory, updateHistoryAddress, resetUsageData: resetStoreData, getStopDistance } = useDeliveryStore();
   const { addEntry, entries: vaultEntries } = useVaultStore();
   const { upsertTip, getTipStats, clearTipsForAddress, clearTipsForRoute, getTodayTipsTotal, entries: tipHistoryEntries } = useTipHistoryStore();
-  const { showTips, trackMileage } = useSettingsStore();
+  const { showTips, trackMileage, heroThemeId } = useSettingsStore();
+  
+  const isPro = isProActive(); // TESTFLIGHT OVERRIDE: Use global Pro check
+  const effectiveThemeId = isPro ? heroThemeId : "rout-blue";
+  const currentTheme = HERO_THEMES.find(t => t.id === effectiveThemeId) || HERO_THEMES[0];
+  const activeColor = currentTheme.colors.iconGlow;
+  
   const insets = useSafeAreaInsets();
 
   // Helper function to get Vault name for an address, or return the original address
@@ -296,9 +308,6 @@ export default function HistoryScreen() {
     }).start();
   }, [tipAmount, tipPaddingAnim]);
 
-  // Grid animation - horizontal pan + delayed fade-in
-  const gridPanAnim = useRef(new Animated.Value(0)).current;
-  const gridOpacity = useRef(new Animated.Value(0)).current; // Start hidden
   const [reduceMotionEnabled, setReduceMotionEnabled] = useState(false);
   const appState = useRef(AppState.currentState);
 
@@ -413,58 +422,6 @@ export default function HistoryScreen() {
     return () => subscription.remove();
   }, []);
 
-  // Grid pan animation - infinite horizontal scroll to the LEFT
-  useEffect(() => {
-    if (reduceMotionEnabled) {
-      return; // Don't animate if Reduce Motion is enabled
-    }
-
-    const CELL_SIZE = 26; // Grid spacing in pixels
-    const DURATION = 15750; // 15.75 seconds
-
-    let gridAnimation: Animated.CompositeAnimation | null = null;
-
-    const startGridAnimation = () => {
-      gridPanAnim.setValue(0);
-      gridAnimation = Animated.loop(
-        Animated.timing(gridPanAnim, {
-          toValue: -CELL_SIZE, // Move LEFT (negative direction) exactly one cell width
-          duration: DURATION,
-          useNativeDriver: true,
-          isInteraction: false, // Don't prevent auto-lock
-        })
-      );
-      gridAnimation.start();
-    };
-
-    const subscription = AppState.addEventListener("change", (nextAppState) => {
-      if (appState.current.match(/inactive|background/) && nextAppState === "active") {
-        // App came to foreground - resume animation
-        startGridAnimation();
-      } else if (nextAppState.match(/inactive|background/)) {
-        // App going to background - pause animation
-        gridAnimation?.stop();
-      }
-      appState.current = nextAppState;
-    });
-
-    // Start animation initially
-    startGridAnimation();
-
-    // Delayed fade-in: wait 600ms, then fade in over 500ms
-    setTimeout(() => {
-      Animated.timing(gridOpacity, {
-        toValue: 1,
-        duration: 500,
-        useNativeDriver: true,
-      }).start();
-    }, 600);
-
-    return () => {
-      gridAnimation?.stop();
-      subscription.remove();
-    };
-  }, [reduceMotionEnabled]);
 
   const handleOpenRoute = async (mapUrl: string, addresses?: DeliveryAddress[]) => {
     try {
@@ -872,20 +829,14 @@ export default function HistoryScreen() {
       edges={["top"]} 
       style={Platform.OS === "android" ? { flex: 1, width: "100%", position: "relative" } : { position: "relative" }}
     >
-      {/* Subtle Animated Grid Background - starts below header */}
-      <Animated.View
+      {/* Static Grid Background - starts below header */}
+      <View
         style={{
           position: "absolute",
           top: insets.top + 120, // Start below header (safe area + header height ~120px)
-          left: -26, // Offset by one cell to allow seamless wrap
+          left: 0,
           right: 0,
           bottom: 0,
-          opacity: gridOpacity, // Animated fade-in from 0 to 1
-          transform: [
-            {
-              translateX: gridPanAnim, // Animated horizontal pan
-            },
-          ],
           zIndex: 0,
         }}
         pointerEvents="none"
@@ -900,7 +851,7 @@ export default function HistoryScreen() {
               top: 0,
               bottom: 0,
               width: 1,
-              backgroundColor: "#6B9BD4",
+              backgroundColor: activeColor,
               opacity: 0.04, // Grid line opacity (reduced by 50% from 0.08)
             }}
           />
@@ -915,12 +866,12 @@ export default function HistoryScreen() {
               left: 0,
               right: 0,
               height: 1,
-              backgroundColor: "#6B9BD4",
+              backgroundColor: activeColor,
               opacity: 0.04, // Grid line opacity (reduced by 50% from 0.08)
             }}
           />
-        ))}
-      </Animated.View>
+            ))}
+      </View>
 
       {/* Solid background overlay for header area to hide grid */}
       <View
@@ -977,7 +928,7 @@ export default function HistoryScreen() {
       {/* History List */}
       {routeHistory.length === 0 ? (
         <View className="flex-1 items-center justify-center px-6" style={{ position: "relative", zIndex: 10 }}>
-          <Ionicons name="time-outline" size={64} color="#6B9BD4" />
+          <Ionicons name="time-outline" size={64} color={activeColor} />
           <Text className="text-[#9CA3AF] text-lg mt-4 text-center">
             No completed routes yet
           </Text>
@@ -1051,7 +1002,7 @@ export default function HistoryScreen() {
                       marginRight: 12,
                     }}
                   >
-                    <Text style={{ color: "#6B9BD4", fontSize: 16.1, fontWeight: "bold", textAlign: "center", width: "100%", marginLeft: -2 }}> {/* 15% larger: 14 * 1.15 = 16.1, shifted left 2px for centering */}
+                    <Text style={{ color: activeColor, fontSize: 16.1, fontWeight: "bold", textAlign: "center", width: "100%", marginLeft: -2 }}> {/* 15% larger: 14 * 1.15 = 16.1, shifted left 2px for centering */}
                       {route.addressCount}
                     </Text>
                   </View>
@@ -1099,7 +1050,7 @@ export default function HistoryScreen() {
                             }}
                           >
                             <Text
-                              className="text-[#6B9BD4] font-bold"
+                              className="font-bold" style={{ color: activeColor }}
                               style={{ fontSize: 16 }}
                             >
                               ${Math.round(routeTotalTip)}
@@ -1112,7 +1063,7 @@ export default function HistoryScreen() {
                     <Ionicons
                       name={isExpanded ? "chevron-up" : "chevron-down"}
                       size={20}
-                      color="#6B9BD4"
+                      color={activeColor}
                     />
                   </View>
                 </View>
@@ -1120,7 +1071,7 @@ export default function HistoryScreen() {
                 {/* Stats Row */}
                 <View className="flex-row items-center mb-3 flex-wrap">
                   <View className="flex-row items-center mr-4 mb-2">
-                    <Ionicons name="location" size={18} color="#6B9BD4" />
+                    <Ionicons name="location" size={18} color={activeColor} />
                     <Text className="text-[#9CA3AF] text-base ml-1 font-medium">
                       {route.addressCount} Stops
                     </Text>
@@ -1302,18 +1253,18 @@ export default function HistoryScreen() {
                               >
                               {/* Blue Circular Badge for Order Number + Mile Chip */}
                               <View style={{ marginRight: 14, marginTop: 2, alignItems: "center" }}>
-                                {/* Blue Circular Badge for Order Number */}
+                                {/* Blue Rounded Square Badge for Order Number */}
                                 <View
                                   style={{
-                                    width: 47, // 30% larger: 36 * 1.3 = 46.8, rounded to 47
-                                    height: 47, // 30% larger: 36 * 1.3 = 46.8, rounded to 47
-                                    borderRadius: 23.5, // Half of 47
-                                    backgroundColor: "#50749F", // 25% darker blue (#6B9BD4 -> #50749F)
+                                    width: 47,
+                                    height: 47,
+                                    borderRadius:3,
+                                    backgroundColor: activeColor,
                                     alignItems: "center",
                                     justifyContent: "center",
                                     paddingHorizontal: 2, // Small inset for text breathing room
-                                    // Blue glow effect
-                                    shadowColor: "#50749F", // Match darker blue
+                                    // Theme glow effect
+                                    shadowColor: activeColor,
                                     shadowOffset: { width: 0, height: 0 },
                                     shadowOpacity: 0.5,
                                     shadowRadius: 8,
@@ -1380,8 +1331,7 @@ export default function HistoryScreen() {
                                   {showTips && addr.tipAmount !== undefined && addr.tipAmount !== null && (
                                     <View className="flex-row items-center ml-2">
                                       <Text 
-                                        className={`font-semibold ${addr.tipAmount === 0 ? "text-[#9CA3AF]" : "text-[#6B9BD4]"}`} 
-                                        style={{ fontSize: 18.4 }}
+                                        className="font-semibold" style={{ color: addr.tipAmount === 0 ? "#9CA3AF" : activeColor, fontSize: 18.4 }}
                                       >
                                         ${Math.round(addr.tipAmount)}
                                       </Text>
@@ -1441,7 +1391,7 @@ export default function HistoryScreen() {
                                               overflow: "visible", // Allow Lottie to overlap
                                               // Add glow effect if call is requested
                                               ...(requestsCall && {
-                                                shadowColor: "#6B9BD4",
+                                                shadowColor: activeColor,
                                                 shadowOffset: { width: 0, height: 0 },
                                                 shadowOpacity: 0.6,
                                                 shadowRadius: 8,
@@ -1534,7 +1484,7 @@ export default function HistoryScreen() {
                                             )}
                                             Avg{' '}
                                             {avgTip !== null && avgTip !== undefined ? (
-                                              <Text style={{ color: '#6B9BD4' }}>{formatMoney(avgTip)}</Text>
+                                              <Text style={{ color: activeColor }}>{formatMoney(avgTip)}</Text>
                                             ) : (
                                               <Text>N/A</Text>
                                             )}
@@ -1548,7 +1498,7 @@ export default function HistoryScreen() {
                                       </Text>
                                       {hasGateCode && (
                                         // Show gate code chip inline after the text (from vault OR address instructions)
-                                        <View style={{ backgroundColor: '#90B4DF', borderRadius: 4, paddingHorizontal: 4, paddingVertical: 2, marginLeft: 4 }}>
+                                        <View style={{ backgroundColor: activeColor, borderRadius: 4, paddingHorizontal: 4, paddingVertical: 2, marginLeft: 4 }}>
                                           <Text style={{ color: '#0F1112', fontSize: 11, fontWeight: '900' }}>
                                             {gateCodeToShow}
                                           </Text>
@@ -1568,7 +1518,7 @@ export default function HistoryScreen() {
                                   </Text>
                                 )}
                                 {addr.apartmentNumber && !instructions.aptOrUnit && (
-                                  <Text className="text-[#6B9BD4] mt-0.5" style={{ fontSize: 18, fontWeight: '700' }}>
+                                  <Text className="mt-0.5" style={{ fontSize: 18, fontWeight: '700', color: activeColor }}>
                                     {addr.apartmentNumber}
                                   </Text>
                                 )}
@@ -1709,8 +1659,8 @@ export default function HistoryScreen() {
                   alignItems: "center",
                 }}
               >
-                <Ionicons name="checkmark-circle" size={20} color="#6B9BD4" />
-                <Text className="text-[#6B9BD4] text-sm font-bold ml-2">Deleted</Text>
+                <Ionicons name="checkmark-circle" size={20} color={activeColor} />
+                <Text className="text-sm font-bold ml-2" style={{ color: activeColor }}>Deleted</Text>
               </View>
             </BlurView>
           ) : (
@@ -1726,8 +1676,8 @@ export default function HistoryScreen() {
                 alignItems: "center",
               }}
             >
-              <Ionicons name="checkmark-circle" size={20} color="#6B9BD4" />
-              <Text className="text-[#6B9BD4] text-sm font-bold ml-2">Deleted</Text>
+              <Ionicons name="checkmark-circle" size={20} color={activeColor} />
+              <Text className="text-sm font-bold ml-2" style={{ color: activeColor }}>Deleted</Text>
             </View>
           )}
         </Animated.View>
@@ -1747,7 +1697,7 @@ export default function HistoryScreen() {
         keyboardBehavior="extend"
         keyboardBlurBehavior="restore"
         backgroundStyle={{ backgroundColor: "#1A1B1D" }} // Solid blue-tinted gray
-        handleIndicatorStyle={{ backgroundColor: "#6B9BD4" }}
+        handleIndicatorStyle={{ backgroundColor: activeColor }}
         onDismiss={handleCloseSheet}
         backdropComponent={(props) => (
           <BottomSheetBackdrop
@@ -1773,9 +1723,9 @@ export default function HistoryScreen() {
                     style={{
                       width: 25, // 25% larger: 20 * 1.25 = 25
                       height: 25, // 25% larger: 20 * 1.25 = 25
-                      borderColor: isCash ? "#6B9BD4" : "#9CA3AF",
+                      borderColor: isCash ? activeColor : "#9CA3AF",
                       borderWidth: 1,
-                      backgroundColor: isCash ? "#6B9BD4" : "transparent",
+                      backgroundColor: isCash ? activeColor : "transparent",
                       alignItems: "center",
                       justifyContent: "center",
                     }}
@@ -1806,10 +1756,10 @@ export default function HistoryScreen() {
                   className="absolute inset-0 z-40"
                   style={{ backgroundColor: 'transparent' }}
                 />
-                <View className="absolute top-16 left-6 bg-[#1A1A1A] border border-[#6B9BD4]/20 rounded-md z-50" style={{ minWidth: 200 }}>
+                <View className="absolute top-16 left-6 bg-[#1A1A1A] border rounded-md z-50" style={{ minWidth: 200, borderColor: hexToRgba(activeColor, 0.2) }}>
                   <Pressable
                     onPress={handleClearTipHistory}
-                    className="px-4 py-3 border-b border-[#6B9BD4]/10 active:opacity-70"
+                    className="px-4 py-3 border-b active:opacity-70" style={{ borderBottomColor: hexToRgba(activeColor, 0.1) }}
                   >
                     <Text className="text-white font-medium">Clear Tip History</Text>
                   </Pressable>
@@ -1843,7 +1793,7 @@ export default function HistoryScreen() {
                 {/* Hero Tip Section - Only show if showTips is enabled */}
                 {showTips && (
                   <View className="mb-6 items-center" style={{ position: 'relative', zIndex: 10 }}>
-                    <Text className="text-[#6B9BD4] text-3xl font-bold mb-3" style={{ position: 'relative', zIndex: 10 }}>Tip</Text>
+                    <Text className="text-3xl font-bold mb-3" style={{ color: activeColor, position: 'relative', zIndex: 10 }}>Tip</Text>
                     <View className="bg-white/5 rounded-xl p-5 mb-4" style={{ width: "44.625%" }}>
                       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", width: "100%" }}>
                         <View style={{ flexDirection: "row", alignItems: "center" }}>
@@ -1887,7 +1837,7 @@ export default function HistoryScreen() {
                               aspectRatio: 1,
                               justifyContent: "center",
                               alignItems: "center",
-                              backgroundColor: isSelected ? "#6B9BD4" : "#3A3A3A"
+                              backgroundColor: isSelected ? activeColor : "#3A3A3A"
                             }}
                           >
                             <Text style={{ 
@@ -1906,7 +1856,7 @@ export default function HistoryScreen() {
 
                 {/* Address Field */}
                 <View className="mb-4" style={{ position: "relative", zIndex: 10 }}>
-                  <Text className="text-[#6B9BD4] text-xs font-bold mb-2">Address</Text>
+                  <Text className="text-xs font-bold mb-2" style={{ color: activeColor }}>Address</Text>
                   <TextInput
                     value={address}
                     onChangeText={handleAddressChange}
@@ -1949,7 +1899,7 @@ export default function HistoryScreen() {
                               {suggestion.address}
                             </Text>
                             {suggestion.source === "vault" && (
-                              <Text className="text-[#6B9BD4] text-xs mt-1">From Vault</Text>
+                              <Text className="text-xs mt-1" style={{ color: activeColor }}>From Vault</Text>
                             )}
                           </Pressable>
                         ))}
@@ -1962,7 +1912,7 @@ export default function HistoryScreen() {
                 {/* Row 1: Customer (flex:5) + Gate Code (flex:2.5) + Apt/Unit (flex:2.5) */}
                 <View className="flex-row gap-3 mb-4" style={{ flexWrap: "nowrap" }}>
                   <View style={{ flex: 5, minWidth: 0, flexShrink: 1 }}>
-                    <Text className="text-[#6B9BD4] text-xs font-bold mb-2">Customer</Text>
+                    <Text className="text-xs font-bold mb-2" style={{ color: activeColor }}>Customer</Text>
                     <TextInput
                       value={customerName}
                       onChangeText={setCustomerName}
@@ -1974,7 +1924,7 @@ export default function HistoryScreen() {
                     />
                   </View>
                   <View style={{ flex: 2.5, minWidth: 0, flexShrink: 1 }}>
-                    <Text className="text-[#6B9BD4] text-xs font-bold mb-2">Gate Code</Text>
+                    <Text className="text-xs font-bold mb-2" style={{ color: activeColor }}>Gate Code</Text>
                     <TextInput
                       value={gateCode}
                       onChangeText={setGateCode}
@@ -1987,7 +1937,7 @@ export default function HistoryScreen() {
                     />
                   </View>
                   <View style={{ flex: 2.5, minWidth: 0, flexShrink: 1 }}>
-                    <Text className="text-[#6B9BD4] text-xs font-bold mb-2">Apt/Unit</Text>
+                    <Text className="text-xs font-bold mb-2" style={{ color: activeColor }}>Apt/Unit</Text>
                     <TextInput
                       value={apartmentNumber}
                       onChangeText={setApartmentNumber}
@@ -2002,7 +1952,7 @@ export default function HistoryScreen() {
 
                 {/* Row 2: Notes (full width) */}
                 <View className="mb-4">
-                  <Text className="text-[#6B9BD4] text-xs font-bold mb-2">Notes</Text>
+                  <Text className="text-xs font-bold mb-2" style={{ color: activeColor }}>Notes</Text>
                   <TextInput
                     value={deliveryNotes}
                     onChangeText={setDeliveryNotes}
@@ -2132,7 +2082,7 @@ export default function HistoryScreen() {
               {/* Saved Toast */}
               {savedToastVisible && (
                 <View className="absolute top-20 left-0 right-0 items-center z-50">
-                  <View className="bg-[#6B9BD4] rounded-full px-6 py-3">
+                  <View className="rounded-full px-6 py-3" style={{ backgroundColor: activeColor }}>
                     <Text className="text-[#0F1112] font-bold">Saved</Text>
                   </View>
                 </View>

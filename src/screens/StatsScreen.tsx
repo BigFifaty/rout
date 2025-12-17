@@ -6,7 +6,7 @@ import { useTipHistoryStore, LeaderboardEntry } from "../state/tip-history-store
 import { useVaultStore } from "../state/vault-store";
 import { useDeliveryStore } from "../state/delivery-store";
 import { useMileageStore } from "../state/mileage-store";
-import { useSettingsStore, isProActive } from "../state/settings-store";
+import { useSettingsStore, isProActive, HERO_THEMES } from "../state/settings-store";
 import { getTodayMiles, getWeeklyMiles, getStartOfDay } from "../utils/stats-analytics";
 import { useNavigation } from "@react-navigation/native";
 import * as Haptics from "expo-haptics";
@@ -70,25 +70,38 @@ const CircularProgress: React.FC<{ percentage: number; size?: number; strokeWidt
   );
 };
 
+// Helper to parse hex to rgb
+const hexToRgb = (hex: string) => {
+  const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+  return result ? {
+    r: parseInt(result[1], 16),
+    g: parseInt(result[2], 16),
+    b: parseInt(result[3], 16)
+  } : { r: 107, g: 155, b: 212 }; // Default blue
+};
+
+const hexToRgba = (hex: string, alpha: number) => {
+  const { r, g, b } = hexToRgb(hex);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+};
+
 // Helper function to get bar color based on rank (0 = weakest, highest = strongest)
-const getBarColor = (rank: number, totalBars: number): string => {
-  if (totalBars === 0) return "#6B9BD4";
+const getBarColor = (rank: number, totalBars: number, targetColor: string = "#6B9BD4"): string => {
+  if (totalBars === 0) return targetColor;
   
   // Normalize rank to 0-1 (0 = weakest, 1 = strongest)
   const normalizedRank = totalBars > 1 ? rank / (totalBars - 1) : 1;
   
-  // Color gradient from darkest grey/desaturated blue to lightest blue
+  // Color gradient from darkest grey/desaturated blue to target color
   // Weakest (rank 0): #6B7280 (grey)
-  // Strongest (rank 1): #6B9BD4 (bright blue)
+  // Strongest (rank 1): targetColor
   
-  // Interpolate between grey and blue
+  // Interpolate between grey and target color
   const greyR = 107; // #6B7280
   const greyG = 114;
   const greyB = 128;
   
-  const blueR = 107; // #6B9BD4
-  const blueG = 155;
-  const blueB = 212;
+  const { r: blueR, g: blueG, b: blueB } = hexToRgb(targetColor);
   
   const r = Math.round(greyR + (blueR - greyR) * normalizedRank);
   const g = Math.round(greyG + (blueG - greyG) * normalizedRank);
@@ -98,11 +111,11 @@ const getBarColor = (rank: number, totalBars: number): string => {
 };
 
 // Bar Component for BarChart
-const Bar: React.FC<{ item: { day: string; avgTip: number; count: number }; maxValue: number; chartHeight: number; barWidth: number; index: number; rank: number; totalBars: number }> = ({ item, maxValue, chartHeight, barWidth, index, rank, totalBars }) => {
+const Bar: React.FC<{ item: { day: string; avgTip: number; count: number }; maxValue: number; chartHeight: number; barWidth: number; index: number; rank: number; totalBars: number; color?: string }> = ({ item, maxValue, chartHeight, barWidth, index, rank, totalBars, color }) => {
   const height = item.count > 0 ? (item.avgTip / maxValue) * chartHeight : 0;
   const opacity = item.count > 0 ? 1 : 0.35;
   const barAnim = useRef(new Animated.Value(0)).current;
-  const barColor = getBarColor(rank, totalBars);
+  const barColor = getBarColor(rank, totalBars, color);
   
   useEffect(() => {
     Animated.spring(barAnim, {
@@ -144,11 +157,11 @@ const Bar: React.FC<{ item: { day: string; avgTip: number; count: number }; maxV
 };
 
 // Total Bar Component for TotalBarChart (shows totals instead of averages)
-const TotalBar: React.FC<{ item: { day: string; total: number; count: number } | { week: string; total: number; count: number }; maxValue: number; chartHeight: number; barWidth: number; index: number; label: string; rank: number; totalBars: number }> = ({ item, maxValue, chartHeight, barWidth, index, label, rank, totalBars }) => {
+const TotalBar: React.FC<{ item: { day: string; total: number; count: number } | { week: string; total: number; count: number }; maxValue: number; chartHeight: number; barWidth: number; index: number; label: string; rank: number; totalBars: number; color?: string }> = ({ item, maxValue, chartHeight, barWidth, index, label, rank, totalBars, color }) => {
   const height = item.count > 0 ? (item.total / maxValue) * chartHeight : 0;
   const opacity = item.count > 0 ? 1 : 0.35;
   const barAnim = useRef(new Animated.Value(0)).current;
-  const barColor = getBarColor(rank, totalBars);
+  const barColor = getBarColor(rank, totalBars, color);
   
   useEffect(() => {
     Animated.spring(barAnim, {
@@ -192,9 +205,10 @@ const TotalBar: React.FC<{ item: { day: string; total: number; count: number } |
 // Line Chart Component (for earnings over time)
 interface LineChartProps {
   data: { day: string; total: number; count: number }[];
+  color?: string;
 }
 
-const LineChart: React.FC<LineChartProps> = ({ data }) => {
+const LineChart: React.FC<LineChartProps> = ({ data, color = "#6B9BD4" }) => {
   if (!data || data.length === 0) {
     return null;
   }
@@ -241,7 +255,7 @@ const LineChart: React.FC<LineChartProps> = ({ data }) => {
             <Path
               d={pathData}
               fill="none"
-              stroke="#6B9BD4"
+              stroke={color}
               strokeWidth="2"
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -257,7 +271,7 @@ const LineChart: React.FC<LineChartProps> = ({ data }) => {
                 cx={point.x}
                 cy={point.y}
                 r={4}
-                fill="#6B9BD4"
+                fill={color}
                 opacity={isZero ? 0.5 : 1}
               />
             );
@@ -277,7 +291,7 @@ const LineChart: React.FC<LineChartProps> = ({ data }) => {
                   alignItems: 'center',
                 }}
               >
-                <Text className="text-xs font-bold" style={{ fontSize: 10, color: "#6B9BD4" }}>
+                <Text className="text-xs font-bold" style={{ fontSize: 10, color: color }}>
                   {formatMoneyNoCents(point.total)}
                 </Text>
               </View>
@@ -314,9 +328,10 @@ const LineChart: React.FC<LineChartProps> = ({ data }) => {
 interface TotalBarChartProps {
   data: { day: string; total: number; count: number }[] | { week: string; total: number; count: number }[];
   labelKey: 'day' | 'week';
+  color?: string;
 }
 
-const TotalBarChart: React.FC<TotalBarChartProps> = ({ data, labelKey }) => {
+const TotalBarChart: React.FC<TotalBarChartProps> = ({ data, labelKey, color }) => {
   const maxValue = Math.max(...data.map((d) => d.total), 1);
   const chartHeight = 120;
   const barWidth = (SCREEN_WIDTH - 48 - 84) / data.length; // Screen width - padding - gaps / number of bars
@@ -346,6 +361,7 @@ const TotalBarChart: React.FC<TotalBarChartProps> = ({ data, labelKey }) => {
               label={key} 
               rank={rank}
               totalBars={data.length}
+              color={color}
             />
           );
         })}
@@ -364,9 +380,10 @@ const TotalBarChart: React.FC<TotalBarChartProps> = ({ data, labelKey }) => {
 // Bar Chart Component (vertical bars)
 interface BarChartProps {
   data: { day: string; avgTip: number; count: number }[];
+  color?: string;
 }
 
-const BarChart: React.FC<BarChartProps> = ({ data }) => {
+const BarChart: React.FC<BarChartProps> = ({ data, color }) => {
   const maxValue = Math.max(...data.map((d) => d.avgTip), 1);
   const chartHeight = 120;
   const barWidth = (SCREEN_WIDTH - 48 - 84) / 7; // Screen width - padding - gaps / 7 bars
@@ -390,9 +407,10 @@ const BarChart: React.FC<BarChartProps> = ({ data }) => {
               maxValue={maxValue} 
               chartHeight={chartHeight} 
               barWidth={barWidth} 
-              index={index}
+              index={index} 
               rank={rank}
               totalBars={data.length}
+              color={color}
             />
           );
         })}
@@ -409,22 +427,23 @@ const BarChart: React.FC<BarChartProps> = ({ data }) => {
 };
 
 // Horizontal Bar Component for HBarChart
-const HBar: React.FC<{ item: { hour: string; avgTip: number; count: number }; maxValue: number; maxUsableWidth: number; barHeight: number; index: number; rank: number }> = ({ item, maxValue, maxUsableWidth, barHeight, index, rank }) => {
+const HBar: React.FC<{ item: { hour: string; avgTip: number; count: number }; maxValue: number; maxUsableWidth: number; barHeight: number; index: number; rank: number; color?: string }> = ({ item, maxValue, maxUsableWidth, barHeight, index, rank, color }) => {
   const scaledWidth = item.count > 0 ? (item.avgTip / maxValue) * maxUsableWidth : 0;
   const width = Math.min(scaledWidth, maxUsableWidth);
   const opacity = item.count > 0 ? 1 : 0.35;
   const barAnim = useRef(new Animated.Value(0)).current;
+  const targetColor = color || "#6B9BD4";
   
   // Determine bar color based on rank
   let barColor: string;
   if (item.count === 0) {
     barColor = "#9CA3AF"; // Grey for no data
   } else if (rank === 1) {
-    barColor = "#6B9BD4"; // Brightest lime (current green) for #1
+    barColor = targetColor; // Brightest lime (current green) for #1
   } else if (rank === 2) {
-    barColor = "#6B9BD4"; // Blue for #2
+    barColor = targetColor; // Blue for #2
   } else if (rank === 3) {
-    barColor = "#6B9BD4"; // Blue for #3
+    barColor = targetColor; // Blue for #3
   } else {
     barColor = "#9CA3AF"; // Grey for rest
   }
@@ -488,9 +507,10 @@ const HBar: React.FC<{ item: { hour: string; avgTip: number; count: number }; ma
 // Horizontal Bar Chart Component
 interface HBarChartProps {
   data: { hour: string; avgTip: number; count: number }[];
+  color?: string;
 }
 
-const HBarChart: React.FC<HBarChartProps> = ({ data }) => {
+const HBarChart: React.FC<HBarChartProps> = ({ data, color }) => {
   const [containerWidth, setContainerWidth] = React.useState(SCREEN_WIDTH - 48);
   const maxValue = Math.max(...data.map((d) => d.avgTip), 1);
   const barHeight = 18; // Slimmer bars
@@ -532,6 +552,7 @@ const HBarChart: React.FC<HBarChartProps> = ({ data }) => {
           barHeight={barHeight} 
           index={index}
           rank={rankMap.get(index) || 0}
+          color={color}
         />
       ))}
     </View>
@@ -555,6 +576,10 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
   const mileageDailyTotals = useMileageStore((state) => state.dailyTotals);
   const [showPaywall, setShowPaywall] = React.useState(false);
   const isPro = isProActive(); // TESTFLIGHT OVERRIDE: Use global Pro check
+  const { heroThemeId } = useSettingsStore();
+  const effectiveThemeId = isPro ? heroThemeId : "rout-blue";
+  const currentTheme = HERO_THEMES.find(t => t.id === effectiveThemeId) || HERO_THEMES[0];
+  const activeColor = currentTheme.colors.iconGlow;
   const mileageWeeklyTotals = useMileageStore((state) => state.weeklyTotals);
   const {
     getTodayStats,
@@ -1119,7 +1144,7 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
             {/* Last 7 Days Card (swapped position) */}
             <View className="bg-white/5 rounded-md p-4" style={{ flex: 1, minWidth: "45%" }}>
               <Text className="text-[#9CA3AF] text-xs font-bold mb-2">Last 7 Days</Text>
-              <Text className="text-2xl font-bold" style={{ color: "#6B9BD4" }}>
+              <Text className="text-2xl font-bold" style={{ color: activeColor }}>
                 {formatMoney(last7DaysTotal)}
               </Text>
               <Text className="text-[#9CA3AF] text-xs mt-1">total tips</Text>
@@ -1161,14 +1186,14 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
 
         {/* Earnings this week */}
         <View className="bg-white/5 rounded-md p-4 mb-6">
-          <Text className="text-[#6B9BD4] text-sm font-bold mb-2">Earnings this week</Text>
-          <Text className="text-[#9CA3AF] text-xs mb-3">Last 7 days</Text>
-          <LineChart data={last7DaysTipsByDay} />
+          <Text className="text-sm font-bold mb-2" style={{ color: activeColor }}>Earnings this week</Text>
+          <Text className="text-xs mb-3" style={{ color: activeColor }}>Last 7 days</Text>
+          <LineChart data={last7DaysTipsByDay} color={activeColor} />
         </View>
 
         {/* Recent Weeks Tips */}
         <View className="bg-white/5 rounded-md p-4 mb-6">
-          <Text className="text-[#6B9BD4] text-sm font-bold mb-2">Recent Weeks Tips</Text>
+          <Text className="text-sm font-bold mb-2" style={{ color: activeColor }}>Recent Weeks Tips</Text>
           <Text className="text-[#9CA3AF] text-xs mb-3">Total tips for last 7 weeks</Text>
           {(() => {
             const paddedRecentWeeks = [...recentWeeksTips];
@@ -1179,14 +1204,14 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
                 count: 0
               });
             }
-            return <TotalBarChart data={paddedRecentWeeks} labelKey="week" />;
+            return <TotalBarChart data={paddedRecentWeeks} labelKey="week" color={activeColor} />;
           })()}
         </View>
 
         {/* All-Time Stats */}
         {isPro ? (
           <View className="bg-white/5 rounded-md p-4 mb-6">
-            <Text className="text-[#6B9BD4] text-sm font-bold mb-3">All-Time Stats</Text>
+            <Text className="text-sm font-bold mb-3" style={{ color: activeColor }}>All-Time Stats</Text>
             <View className="flex-row justify-between mb-2">
               <Text className="text-[#9CA3AF] text-sm">Avg Tip</Text>
               <Text className="text-white text-sm font-bold">
@@ -1241,10 +1266,10 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
           >
             <View className="flex-row items-center justify-between">
               <View className="flex-1">
-                <Text className="text-[#6B9BD4] text-sm font-bold mb-1">All-Time Stats</Text>
+                <Text className="text-sm font-bold mb-1" style={{ color: activeColor }}>All-Time Stats</Text>
                 <Text className="text-[#9CA3AF] text-xs">ROUT Pro Required</Text>
               </View>
-              <Ionicons name="lock-closed" size={20} color="#6B9BD4" />
+              <Ionicons name="lock-closed" size={20} color={activeColor} />
             </View>
           </Pressable>
         )}
@@ -1253,7 +1278,7 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
         {isPro ? (
           buildingLeaderboard.length > 0 && (
             <View className="mb-6">
-              <Text className="text-[#6B9BD4] font-bold mb-2" style={{ fontSize: 12 }}>
+              <Text className="font-bold mb-2" style={{ fontSize: 12, color: activeColor }}>
                 Building Leaderboard
               </Text>
               <Text className="text-[#9CA3AF] text-xs mb-3">Top buildings by average tip</Text>
@@ -1263,8 +1288,8 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
                     <Pressable
                       key={entry.addrCore}
                       onPress={() => handleLeaderboardPress(entry)}
-                      className="flex-row items-center justify-between p-4 border-b border-[#6B9BD4]/10 active:opacity-70"
-                      style={{ borderBottomWidth: index < buildingLeaderboard.length - 1 ? 1 : 0 }}
+                      className="flex-row items-center justify-between p-4 active:opacity-70"
+                      style={{ borderBottomWidth: index < buildingLeaderboard.length - 1 ? 1 : 0, borderBottomColor: hexToRgba(activeColor, 0.1) }}
                     >
                       <View className="flex-1">
                         <View className="flex-row items-center mb-1">
@@ -1279,7 +1304,7 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
                         </View>
                         <Text className="text-[#9CA3AF] text-xs">Bldg Avg • {entry.visits} visits</Text>
                       </View>
-                      <Text className="font-bold" style={{ color: "#6B9BD4", fontSize: 13.5 }}>{formatMoney(entry.avgTip)}</Text>
+                      <Text className="font-bold" style={{ color: activeColor, fontSize: 13.5 }}>{formatMoney(entry.avgTip)}</Text>
                     </Pressable>
                   );
                 })}
@@ -1298,7 +1323,7 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
                 </Text>
                 <Text className="text-[#9CA3AF] text-xs">ROUT Pro Required</Text>
               </View>
-              <Ionicons name="lock-closed" size={20} color="#6B9BD4" />
+              <Ionicons name="lock-closed" size={20} color={activeColor} />
             </View>
           </Pressable>
         )}
@@ -1306,14 +1331,14 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
         {/* Top Repeat Customers */}
         {topRepeatCustomers.length > 0 && (
           <View className="bg-white/5 rounded-md p-4 mb-6">
-            <Text className="text-[#6B9BD4] text-sm font-bold mb-2">Top Repeat Customers</Text>
+            <Text className="text-sm font-bold mb-2" style={{ color: activeColor }}>Top Repeat Customers</Text>
             <Text className="text-[#9CA3AF] text-xs mb-3">Top units by visit count (≥2 visits)</Text>
             <View className="overflow-hidden">
               {topRepeatCustomers.map((entry, index) => (
                 <View
                   key={`${entry.addrCore}|${entry.unitKey}`}
-                  className="flex-row items-center justify-between p-3 border-b border-[#6B9BD4]/10"
-                  style={{ borderBottomWidth: index < topRepeatCustomers.length - 1 ? 1 : 0 }}
+                  className="flex-row items-center justify-between p-3"
+                  style={{ borderBottomWidth: index < topRepeatCustomers.length - 1 ? 1 : 0, borderBottomColor: hexToRgba(activeColor, 0.1) }}
                 >
                   <View className="flex-1">
                     <View className="flex-row items-center mb-1">
@@ -1346,15 +1371,15 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
 
         {/* Average Tip by Day */}
         <View className="bg-white/5 rounded-md p-4 mb-6">
-          <Text className="text-[#6B9BD4] text-sm font-bold mb-2">Average Tip by Day</Text>
-          <BarChart data={tipsByDay} />
+          <Text className="text-sm font-bold mb-2" style={{ color: activeColor }}>Average Tip by Day</Text>
+          <BarChart data={tipsByDay} color={activeColor} />
         </View>
 
         {/* Tips by Hour */}
         <View className="bg-white/5 rounded-md p-4 mb-6" style={{ overflow: "hidden" }}>
-          <Text className="text-[#6B9BD4] text-sm font-bold mb-2">Tips by Hour</Text>
+          <Text className="text-sm font-bold mb-2" style={{ color: activeColor }}>Tips by Hour</Text>
           <Text className="text-[#9CA3AF] text-xs mb-3">Average tip by hour (10:30am–1:00am)</Text>
-          <HBarChart data={tipsByHour} />
+          <HBarChart data={tipsByHour} color={activeColor} />
         </View>
 
         <View className="h-6" />

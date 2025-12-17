@@ -2,7 +2,7 @@ import { requestLocationPermissions } from "../utils/permissions-helper";
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { View, Text, Image, Animated, Pressable, Platform, Dimensions, Modal, TextInput, Linking, Easing, KeyboardAvoidingView, AccessibilityInfo, Alert, AppState, Switch, InteractionManager } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import Svg, { Circle } from "react-native-svg";
+import Svg, { Circle, Defs, Mask } from "react-native-svg";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
@@ -27,7 +27,7 @@ import ProPaywallModal from "../components/ProPaywallModal";
 import { canCreateRoute, markFreeRouteUsed } from "../utils/pro-gating";
 import { useDebugStore, showDebugUI } from "../state/debug-store";
 import { checkAllPermissions, PermissionStatus, requestNotificationPermissions, openDeviceSettings } from "../utils/permissions-helper";
-import { useSettingsStore, isStoreAddressSet, isProActive } from "../state/settings-store";
+import { useSettingsStore, isStoreAddressSet, isProActive, HERO_THEMES } from "../state/settings-store";
 import { generateDummyRoute } from "../utils/dummy-data-generator";
 import { hasAlwaysLocation, startProximityTracking } from "../services/geofence-service";
 import { onFirstOrderOfShift } from "../services/stats-notifications";
@@ -54,6 +54,7 @@ const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 
 // Create animated component for gradient
 const AnimatedLinearGradient = Animated.createAnimatedComponent(LinearGradient);
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
@@ -96,8 +97,14 @@ export default function HomeScreen() {
     setBackgroundGeofencing,
     setNotifications,
     marchingAntsEnabled,
+    heroThemeId,
   } = useSettingsStore();
   const isProUser = isProActive(); // TESTFLIGHT OVERRIDE: Use global Pro check
+
+  // Get current theme (respecting Pro status)
+  const effectiveThemeId = isProUser ? heroThemeId : "rout-blue";
+  const currentTheme = HERO_THEMES.find(t => t.id === effectiveThemeId) || HERO_THEMES[0];
+  const activeColor = currentTheme.colors.iconGlow;
 
   // Toast state for Clear Route
   const [toastVisible, setToastVisible] = useState(false);
@@ -119,14 +126,31 @@ export default function HomeScreen() {
 
   // Marching ants animation for dashed border (0 to 1 for rotation)
   const borderRotation = useRef(new Animated.Value(0)).current;
+  
+  // Dashed border reveal animation (strokeDashoffset)
+  // Circumference = 2 * PI * 156.25 ≈ 982
+  const dashedLineOffset = useRef(new Animated.Value(982)).current;
+  const hasAnimatedDashedBorder = useRef(false);
+
+  // Wipe reveal dashed border on first launch with 1s delay
+  useEffect(() => {
+    if (hasAnimatedDashedBorder.current) return;
+    hasAnimatedDashedBorder.current = true;
+
+    setTimeout(() => {
+      Animated.timing(dashedLineOffset, {
+        toValue: 0, // Animate to 0 to reveal
+        duration: 2000, // 2 seconds for full circle wipe
+        useNativeDriver: false, // SVG props require JS driver
+        easing: Easing.out(Easing.cubic),
+      }).start();
+    }, 1000);
+  }, []);
 
   // Pro button press animations
   const proButtonScale = useRef(new Animated.Value(1.0)).current;
   const proButtonBrightness = useRef(new Animated.Value(0)).current;
 
-  // Grid animation - horizontal pan + delayed fade-in
-  const gridPanAnim = useRef(new Animated.Value(0)).current;
-  const gridOpacity = useRef(new Animated.Value(0)).current; // Start hidden
 
   // Fade-in animation for roads texture
   const roadsTextureOpacity = useRef(new Animated.Value(0)).current;
@@ -489,60 +513,6 @@ export default function HomeScreen() {
     }
   }, [routeHistory]);
 
-  // Grid pan animation - infinite horizontal scroll
-  const appState = useRef(AppState.currentState);
-
-  useEffect(() => {
-    if (reduceMotionEnabled) {
-      return; // Don't animate if Reduce Motion is enabled
-    }
-
-    const GRID_CELL_SIZE = 26; // Grid spacing in pixels
-    const DURATION = 15750; // 15.75 seconds
-
-    let gridAnimation: Animated.CompositeAnimation | null = null;
-
-    const startGridAnimation = () => {
-      gridPanAnim.setValue(0);
-      gridAnimation = Animated.loop(
-        Animated.timing(gridPanAnim, {
-          toValue: -GRID_CELL_SIZE, // Move LEFT (negative direction) exactly one cell width
-          duration: DURATION,
-          useNativeDriver: true,
-          isInteraction: false, // Don't prevent auto-lock
-        })
-      );
-      gridAnimation.start();
-    };
-
-    const subscription = AppState.addEventListener("change", (nextAppState) => {
-      if (appState.current.match(/inactive|background/) && nextAppState === "active") {
-        // App came to foreground - resume animation
-        startGridAnimation();
-      } else if (nextAppState.match(/inactive|background/)) {
-        // App going to background - pause animation
-        gridAnimation?.stop();
-      }
-      appState.current = nextAppState;
-    });
-
-    // Start animation initially
-    startGridAnimation();
-
-    // Delayed fade-in: wait 1100ms, then fade in over 500ms (600ms + 500ms)
-    setTimeout(() => {
-      Animated.timing(gridOpacity, {
-        toValue: 1,
-        duration: 500,
-        useNativeDriver: true,
-      }).start();
-    }, 1100);
-
-    return () => {
-      gridAnimation?.stop();
-      subscription.remove();
-    };
-  }, [reduceMotionEnabled]);
 
   // Clear selected image when returning to this screen if no current route
   // Also ensure route is cleared when returning from navigation
@@ -1556,27 +1526,21 @@ export default function HomeScreen() {
           edges={["top", "bottom"]}
           style={Platform.OS === "android" ? { flex: 1, width: "100%" } : undefined}
         >
-          {/* Animated Grid Background */}
-          <Animated.View
+          {/* Static Grid Background */}
+          <View
             style={{
               position: "absolute",
               top: 0,
-              left: -26, // Offset by one cell to allow seamless wrap
+              left: 0,
               right: 0,
               bottom: 0,
-              opacity: gridOpacity, // Animated fade-in from 0 to 1
-              transform: [
-                {
-                  translateX: gridPanAnim, // Animated horizontal pan
-                },
-              ],
               zIndex: 0,
             }}
             pointerEvents="none"
           >
             {/* Vertical lines - smaller grid (26px spacing) */}
             {Array.from({ length: Math.ceil(SCREEN_WIDTH / 26) + 2 }).map((_, i) => (
-              <View
+                  <View
                 key={`v-${i}`}
                 style={{
                   position: "absolute",
@@ -1584,7 +1548,7 @@ export default function HomeScreen() {
                   top: 0,
                   bottom: 0,
                   width: 1,
-                  backgroundColor: "#6B9BD4",
+                  backgroundColor: activeColor,
                   opacity: 0.08, // Grid line opacity
                 }}
               />
@@ -1599,12 +1563,12 @@ export default function HomeScreen() {
                   left: 0,
                   right: 0,
                   height: 1,
-                  backgroundColor: "#6B9BD4",
+                  backgroundColor: activeColor,
                   opacity: 0.08, // Grid line opacity
                 }}
               />
             ))}
-          </Animated.View>
+          </View>
 
           {/* Dark Navy Vignette - Above map, below upload button, ends at navbar */}
           {(() => {
@@ -1894,7 +1858,7 @@ export default function HomeScreen() {
                     <Text
                       style={{
                         fontSize: 11, // Slightly increased from 10
-                        color: "#6B9BD4", // Blue color
+                        color: activeColor, // Theme color
                         fontWeight: "500",
                         marginBottom: 2,
                       }}
@@ -2119,15 +2083,33 @@ export default function HomeScreen() {
                         }}
                       >
                         <Svg width={315} height={315} style={{ position: 'absolute' }}>
+                          <Defs>
+                            <Mask id="dashedReveal">
+                              <AnimatedCircle
+                                cx={157.5}
+                                cy={157.5}
+                                r={156.25}
+                                stroke="white"
+                                strokeWidth={3}
+                                fill="none"
+                                strokeDasharray={[982, 982]}
+                                strokeDashoffset={dashedLineOffset}
+                                strokeLinecap="round"
+                                rotation="-90"
+                                origin="157.5, 157.5"
+                              />
+                            </Mask>
+                          </Defs>
                           <Circle
                             cx={157.5}
                             cy={157.5}
                             r={156.25}
-                            stroke="rgba(255, 255, 255, 0.15)"
+                            stroke={currentTheme.colors.dash}
                             strokeWidth={1}
                             fill="none"
                             strokeDasharray="4 4"
                             strokeLinecap="round"
+                            mask="url(#dashedReveal)"
                           />
                         </Svg>
                       </Animated.View>
@@ -2189,7 +2171,7 @@ export default function HomeScreen() {
                                     }}
                                   >
                                     <LinearGradient
-                                      colors={['#3B82F6', '#3B82F6', '#60A5FA', '#93C5FD', '#A5D8FF', '#3B82F6', '#3B82F6']} // Blue dominant with lighter desaturated blue accents
+                                      colors={currentTheme.colors.gradient}
                                       start={{ x: 0, y: 0 }}
                                       end={{ x: 1, y: 1 }}
                                       style={{
@@ -2197,7 +2179,7 @@ export default function HomeScreen() {
                                         height: 290,
                                         borderRadius: 145,
                                         padding: 3.75, // Border width (3 * 1.25)
-                                        shadowColor: '#3B82F6',
+                                        shadowColor: currentTheme.colors.shadow,
                                         shadowOffset: { width: 0, height: 5 },
                                         shadowOpacity: 0.4,
                                         shadowRadius: 15,
@@ -2254,7 +2236,7 @@ export default function HomeScreen() {
                                           translateY: iconTranslateY, // Slide up from bottom
                                         },
                                       ],
-                                      shadowColor: "#6B9BD4",
+                                      shadowColor: currentTheme.colors.iconGlow,
                                       shadowOffset: { width: 0, height: 0 },
                                       shadowOpacity: 0.39, // Static glow opacity
                                       shadowRadius: 25,
