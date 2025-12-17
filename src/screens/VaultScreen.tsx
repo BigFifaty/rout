@@ -619,7 +619,7 @@ export default function VaultScreen() {
                     borderRadius: 12, // Increased from 8 for more rounded corners
                     backgroundColor: backgroundColor,
                     // borderWidth and borderColor removed for borderless chips
-                    shadowColor: "#6B9BD4",
+                    shadowColor: activeColor,
                     shadowOffset: { width: 0, height: 2 },
                     shadowOpacity: shadowOpacity,
                     shadowRadius: 4,
@@ -996,7 +996,7 @@ export default function VaultScreen() {
                   borderRadius: 16,
                   padding: 16,
                   borderWidth: 1,
-                  borderColor: "#6B9BD4",
+                  borderColor: activeColor,
                   borderStyle: "dashed",
                   justifyContent: "center",
                   alignItems: "center",
@@ -1007,7 +1007,7 @@ export default function VaultScreen() {
                   elevation: 8,
                 }}
               >
-                <Ionicons name="lock-closed" size={32} color="#6B9BD4" />
+                <Ionicons name="lock-closed" size={32} color={activeColor} />
                 <Text className="text-white text-lg font-bold mt-3 mb-2 text-center">
                   Upgrade to Pro
                 </Text>
@@ -1173,19 +1173,23 @@ export default function VaultScreen() {
                               <Pressable
                                 key={cat}
                                 onPress={() => setFormCategory(cat)}
-                                style={{
-                                  flex: 1,
-                                }}
-                                className={`rounded-md py-2 items-center justify-center ${
+                                className={`rounded-md py-2 px-3 items-center justify-center ${
                                   formCategory === cat
-                                    ? "bg-[#6B9BD4]"
+                                    ? ""
                                     : "bg-white/5"
                                 }`}
+                                style={{
+                                  flex: 1,
+                                  ...(formCategory === cat ? { backgroundColor: activeColor } : {})
+                                }}
                               >
                                 <Text
                                   className={`text-xs font-bold text-center ${
                                     formCategory === cat ? "text-[#0F1112]" : "text-[#9CA3AF]"
                                   }`}
+                                  numberOfLines={1}
+                                  adjustsFontSizeToFit={true}
+                                  minimumFontScale={0.7}
                                 >
                                   {cat.charAt(0).toUpperCase() + cat.slice(1)}
                                 </Text>
@@ -1198,19 +1202,23 @@ export default function VaultScreen() {
                               <Pressable
                                 key={cat}
                                 onPress={() => setFormCategory(cat)}
-                                style={{
-                                  flex: 1,
-                                }}
-                                className={`rounded-md py-2 items-center justify-center ${
+                                className={`rounded-md py-2 px-3 items-center justify-center ${
                                   formCategory === cat
-                                    ? "bg-[#6B9BD4]"
+                                    ? ""
                                     : "bg-white/5"
                                 }`}
+                                style={{
+                                  flex: 1,
+                                  ...(formCategory === cat ? { backgroundColor: activeColor } : {})
+                                }}
                               >
                                 <Text
                                   className={`text-xs font-bold text-center ${
                                     formCategory === cat ? "text-[#0F1112]" : "text-[#9CA3AF]"
                                   }`}
+                                  numberOfLines={1}
+                                  adjustsFontSizeToFit={true}
+                                  minimumFontScale={0.7}
                                 >
                                   {cat.charAt(0).toUpperCase() + cat.slice(1)}
                                 </Text>
@@ -1225,7 +1233,7 @@ export default function VaultScreen() {
                     <View className="mb-3.5">
                       <Text className="text-[#9CA3AF] font-bold mb-2" style={{ fontSize: 15.6 }}>Address</Text>
                       <View className="flex-row items-center bg-white/5 rounded-md px-4 py-3">
-                        <Ionicons name="location" size={18} color="#6B9BD4" style={{ marginRight: 8 }} />
+                        <Ionicons name="location" size={18} color={activeColor} style={{ marginRight: 8 }} />
                         <TextInput
                           ref={addressInputRef}
                           value={formAddress}
@@ -1254,7 +1262,7 @@ export default function VaultScreen() {
                             placeholderTextColor="#7A7F8A"
                             maxLength={6}
                             className="flex-1 text-base"
-                            style={{ minWidth: 0, flexShrink: 1, textAlign: 'right', color: '#6B9BD4' }}
+                            style={{ minWidth: 0, flexShrink: 1, textAlign: 'right', color: activeColor }}
                             returnKeyType="next"
                             onSubmitEditing={() => aptUnitInputRef.current?.focus()}
                             keyboardAppearance={colorScheme === "dark" ? "dark" : "light"}
@@ -1271,7 +1279,7 @@ export default function VaultScreen() {
                             placeholder=""
                             placeholderTextColor="#7A7F8A"
                             className="flex-1 text-base"
-                            style={{ minWidth: 0, flexShrink: 1, textAlign: 'right', color: '#6B9BD4' }}
+                            style={{ minWidth: 0, flexShrink: 1, textAlign: 'right', color: activeColor }}
                             returnKeyType="next"
                             onSubmitEditing={() => notesInputRef.current?.focus()}
                             keyboardAppearance={colorScheme === "dark" ? "dark" : "light"}
@@ -1311,7 +1319,7 @@ export default function VaultScreen() {
                             onPress={() => setFormPhotoUri(undefined)}
                             className="absolute top-2 right-2 bg-[#0F1112]/80 rounded-full p-2"
                           >
-                            <Ionicons name="close" size={20} color="#6B9BD4" />
+                            <Ionicons name="close" size={20} color={activeColor} />
                           </Pressable>
                         </View>
                       ) : (
@@ -1361,8 +1369,8 @@ export default function VaultScreen() {
                             // Save immediately after checkmark appears (menu will close with checkmark visible)
                             await handleSaveEntry();
                           }}
-                          className="bg-[#6B9BD4] rounded-xl items-center justify-center"
-                          style={{ paddingHorizontal: 100, paddingTop: 26, paddingBottom: 26 }}
+                          className="rounded-xl items-center justify-center"
+                          style={{ paddingHorizontal: 100, paddingTop: 26, paddingBottom: 26, backgroundColor: activeColor }}
                         >
                           <Animated.View style={{ position: 'absolute', opacity: saveButtonTextOpacity }}>
                             <Text className="font-bold" style={{ fontSize: 21, color: '#1A1A1A' }}>Save</Text>
@@ -1427,7 +1435,7 @@ export default function VaultScreen() {
                 style={{
                   backgroundColor: "rgba(18, 24, 18, 0.6)",
                   borderWidth: 1,
-                  borderColor: "rgba(107, 155, 212, 0.12)",
+                  borderColor: `${activeColor}1F`,
                   borderRadius: 20,
                   paddingHorizontal: 16,
                   paddingVertical: 12,
@@ -1435,8 +1443,8 @@ export default function VaultScreen() {
                   alignItems: "center",
                 }}
               >
-                <Ionicons name="checkmark-circle" size={20} color="#6B9BD4" />
-                <Text className="text-[#6B9BD4] text-sm font-bold ml-2">
+                <Ionicons name="checkmark-circle" size={20} color={activeColor} />
+                <Text className="text-sm font-bold ml-2" style={{ color: activeColor }}>
                   {toastMessage}
                 </Text>
               </View>
@@ -1446,7 +1454,7 @@ export default function VaultScreen() {
               style={{
                 backgroundColor: "rgba(18, 24, 18, 0.85)",
                 borderWidth: 1,
-                borderColor: "rgba(107, 155, 212, 0.12)",
+                borderColor: `${activeColor}1F`,
                 borderRadius: 20,
                 paddingHorizontal: 16,
                 paddingVertical: 12,
@@ -1454,8 +1462,8 @@ export default function VaultScreen() {
                 alignItems: "center",
               }}
             >
-              <Ionicons name="checkmark-circle" size={20} color="#6B9BD4" />
-              <Text className="text-[#6B9BD4] text-sm font-bold ml-2">
+              <Ionicons name="checkmark-circle" size={20} color={activeColor} />
+              <Text className="text-sm font-bold ml-2" style={{ color: activeColor }}>
                 {toastMessage}
               </Text>
             </View>

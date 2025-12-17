@@ -256,6 +256,10 @@ export default function HistoryScreen() {
   const tipSaveButtonTextOpacity = useRef(new Animated.Value(1)).current; // For text fade out
   const tipSaveButtonCheckOpacity = useRef(new Animated.Value(0)).current; // For checkmark fade in
   
+  // Animation values for Route and Log buttons (tip details menu)
+  const routeButtonScale = useRef(new Animated.Value(1)).current;
+  const logButtonScale = useRef(new Animated.Value(1)).current;
+  
   // Autocomplete state for address field
   const [showAddressAutocomplete, setShowAddressAutocomplete] = useState(false);
   const [addressAutocompleteSuggestions, setAddressAutocompleteSuggestions] = useState<
@@ -1050,8 +1054,8 @@ export default function HistoryScreen() {
                             }}
                           >
                             <Text
-                              className="font-bold" style={{ color: activeColor }}
-                              style={{ fontSize: 16 }}
+                              className="font-bold"
+                              style={{ color: activeColor, fontSize: 16 }}
                             >
                               ${Math.round(routeTotalTip)}
                             </Text>
@@ -1331,7 +1335,11 @@ export default function HistoryScreen() {
                                   {showTips && addr.tipAmount !== undefined && addr.tipAmount !== null && (
                                     <View className="flex-row items-center ml-2">
                                       <Text 
-                                        className="font-semibold" style={{ color: addr.tipAmount === 0 ? "#9CA3AF" : activeColor, fontSize: 18.4 }}
+                                        style={{ 
+                                          color: addr.tipAmount === 0 ? "#9CA3AF" : activeColor, 
+                                          fontSize: 18.4,
+                                          fontWeight: "600"
+                                        }}
                                       >
                                         ${Math.round(addr.tipAmount)}
                                       </Text>
@@ -1991,23 +1999,45 @@ export default function HistoryScreen() {
               }}
             >
                 <View className="flex-row items-center justify-between" style={{ paddingHorizontal: 0, gap: 12 }}>
-                  <Pressable
-                    onPress={handleRoutePress}
-                    className="items-center justify-center active:opacity-70"
+                  <Animated.View
                     style={{
-                      backgroundColor: "rgba(255, 255, 255, 0.05)", // Same dark grey as blanks (bg-white/5)
-                      borderRadius: 8, // More rounded corners
-                      paddingTop: 10,
-                      paddingBottom: 8,
-                      paddingHorizontal: 10,
-                      minWidth: 56,
-                      minHeight: 56,
-                      marginLeft: 16,
+                      transform: [{ scale: routeButtonScale }],
                     }}
                   >
-                    <Ionicons name="navigate" size={24} color="#3A3A3A" />
-                    <Text className="text-[#9CA3AF] text-xs font-medium mt-1">Route</Text>
-                  </Pressable>
+                    <Pressable
+                      onPress={handleRoutePress}
+                      onPressIn={() => {
+                        Animated.spring(routeButtonScale, {
+                          toValue: 0.95,
+                          useNativeDriver: true,
+                          tension: 300,
+                          friction: 10,
+                        }).start();
+                      }}
+                      onPressOut={() => {
+                        Animated.spring(routeButtonScale, {
+                          toValue: 1,
+                          useNativeDriver: true,
+                          tension: 300,
+                          friction: 10,
+                        }).start();
+                      }}
+                      className="items-center justify-center"
+                      style={{
+                        backgroundColor: "rgba(255, 255, 255, 0.05)", // Same dark grey as blanks (bg-white/5)
+                        borderRadius: 8, // More rounded corners
+                        paddingTop: 10,
+                        paddingBottom: 8,
+                        paddingHorizontal: 10,
+                        minWidth: 56,
+                        minHeight: 56,
+                        marginLeft: 16,
+                      }}
+                    >
+                      <Ionicons name="navigate" size={24} color="#3A3A3A" />
+                      <Text className="text-[#9CA3AF] text-xs font-medium mt-1">Route</Text>
+                    </Pressable>
+                  </Animated.View>
                   <Animated.View
                     style={{
                       transform: [{ scale: tipSaveButtonScale }],
@@ -2045,9 +2075,15 @@ export default function HistoryScreen() {
                       }}
                       disabled={!hasChanges}
                       className={`rounded-xl items-center justify-center ${
-                        hasChanges ? "bg-[#6B9BD4]" : "bg-white/10 opacity-50"
+                        hasChanges ? "" : "bg-white/10 opacity-50"
                       }`}
-                      style={{ minWidth: 168, paddingHorizontal: 20, paddingTop: 24, paddingBottom: 24 }}
+                      style={{ 
+                        minWidth: 168, 
+                        paddingHorizontal: 20, 
+                        paddingTop: 24, 
+                        paddingBottom: 24,
+                        backgroundColor: hasChanges ? activeColor : undefined
+                      }}
                     >
                       <Animated.View style={{ position: 'absolute', opacity: tipSaveButtonTextOpacity }}>
                         <Text className={`font-bold ${hasChanges ? "text-[#0F1112]" : "text-[#9CA3AF]"}`} style={{ fontSize: 20, fontWeight: "700" }}>
@@ -2059,23 +2095,45 @@ export default function HistoryScreen() {
                       </Animated.View>
                     </Pressable>
                   </Animated.View>
-                  <Pressable
-                    onPress={handleLogPress}
-                    className="items-center justify-center active:opacity-70"
+                  <Animated.View
                     style={{
-                      backgroundColor: "rgba(255, 255, 255, 0.05)", // Same dark grey as blanks (bg-white/5)
-                      borderRadius: 8, // More rounded corners
-                      paddingTop: 10,
-                      paddingBottom: 8,
-                      paddingHorizontal: 10,
-                      minWidth: 56,
-                      minHeight: 56,
-                      marginRight: 16,
+                      transform: [{ scale: logButtonScale }],
                     }}
                   >
-                    <Ionicons name="business" size={24} color="#3A3A3A" />
-                    <Text className="text-[#9CA3AF] text-xs font-medium mt-1">Log</Text>
-                  </Pressable>
+                    <Pressable
+                      onPress={handleLogPress}
+                      onPressIn={() => {
+                        Animated.spring(logButtonScale, {
+                          toValue: 0.95,
+                          useNativeDriver: true,
+                          tension: 300,
+                          friction: 10,
+                        }).start();
+                      }}
+                      onPressOut={() => {
+                        Animated.spring(logButtonScale, {
+                          toValue: 1,
+                          useNativeDriver: true,
+                          tension: 300,
+                          friction: 10,
+                        }).start();
+                      }}
+                      className="items-center justify-center"
+                      style={{
+                        backgroundColor: "rgba(255, 255, 255, 0.05)", // Same dark grey as blanks (bg-white/5)
+                        borderRadius: 8, // More rounded corners
+                        paddingTop: 10,
+                        paddingBottom: 8,
+                        paddingHorizontal: 10,
+                        minWidth: 56,
+                        minHeight: 56,
+                        marginRight: 16,
+                      }}
+                    >
+                      <Ionicons name="business" size={24} color="#3A3A3A" />
+                      <Text className="text-[#9CA3AF] text-xs font-medium mt-1">Log</Text>
+                    </Pressable>
+                  </Animated.View>
                 </View>
               </View>
 
