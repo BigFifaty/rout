@@ -2,8 +2,9 @@ import { requestLocationPermissions } from "../utils/permissions-helper";
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { View, Text, Image, Animated, Pressable, Platform, Dimensions, Modal, TextInput, Linking, Easing, KeyboardAvoidingView, AccessibilityInfo, Alert, AppState, Switch, InteractionManager } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import Svg, { Circle, Defs, Mask } from "react-native-svg";
+import Svg, { Circle, Defs, Mask, RadialGradient, Stop, Rect } from "react-native-svg";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import MaskedView from "@react-native-masked-view/masked-view";
 import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import * as ImagePicker from "expo-image-picker";
@@ -62,6 +63,7 @@ export default function HomeScreen() {
   const [isProcessing, setIsProcessing] = useState(false);
   const plusButtonLottieRef = useRef<LottieView>(null);
   const bottomPlusButtonLottieRef = useRef<LottieView>(null);
+  const marchingAntsLottieRef = useRef<LottieView>(null);
   const navigation = useNavigation();
   const { setCurrentRoute, currentRoute, clearCurrentRoute, completeRoute, routeHistory } = useDeliveryStore();
   const { upsertTip, entries } = useTipHistoryStore();
@@ -124,28 +126,9 @@ export default function HomeScreen() {
   // Hero button press scale animation
   const heroButtonScale = useRef(new Animated.Value(1.0)).current;
 
-  // Marching ants animation for dashed border (0 to 1 for rotation)
-  const borderRotation = useRef(new Animated.Value(0)).current;
-  
-  // Dashed border reveal animation (strokeDashoffset)
-  // Circumference = 2 * PI * 156.25 ≈ 982
-  const dashedLineOffset = useRef(new Animated.Value(982)).current;
-  const hasAnimatedDashedBorder = useRef(false);
-
-  // Wipe reveal dashed border on first launch with 2s delay
-  useEffect(() => {
-    if (hasAnimatedDashedBorder.current) return;
-    hasAnimatedDashedBorder.current = true;
-
-    setTimeout(() => {
-      Animated.timing(dashedLineOffset, {
-        toValue: 0, // Animate to 0 to reveal
-        duration: 2000, // 2 seconds for full circle wipe
-        useNativeDriver: false, // SVG props require JS driver
-        easing: Easing.out(Easing.cubic),
-      }).start();
-    }, 1500);
-  }, []);
+  // Lottie marching ants reveal animation (clockwise wipe from 0 to 360 degrees)
+  const lottieRevealRotation = useRef(new Animated.Value(0)).current;
+  const hasAnimatedLottieReveal = useRef(false);
 
   // Pro button press animations
   const proButtonScale = useRef(new Animated.Value(1.0)).current;
@@ -254,7 +237,6 @@ export default function HomeScreen() {
     return () => bgGradientAnimation.stop();
   }, [reduceMotionEnabled]);
 
-  // Marching ants animation for dashed border
   // Marching ants animation for dashed border - controlled by focus
   useFocusEffect(
     useCallback(() => {
@@ -262,28 +244,17 @@ export default function HomeScreen() {
       heroButtonScale.setValue(1);
 
       if (reduceMotionEnabled || !marchingAntsEnabled || !isProUser) {
-        // Reset rotation when disabled
-        borderRotation.setValue(0);
+        // Pause Lottie animation when disabled
+        marchingAntsLottieRef.current?.pause();
         return; // Don't animate if Reduce Motion is enabled, setting is off, or user is not Pro
       }
 
-      // Reset to 0 to ensure seamless loop
-      // borderRotation.setValue(0); // Optional: resetting every time might jump, but good for sync. 
-      // Actually, let's keep it continuous if possible, but setValue(0) handles the restart case best.
-
-      // Rotate 360 degrees continuously to create marching ants effect
-      const marchingAntsAnimation = Animated.loop(
-        Animated.timing(borderRotation, {
-          toValue: 1,
-          duration: 44200, // 44.2 seconds (15% faster than 52s: 52000 * 0.85)
-          useNativeDriver: true, // Native driver works for rotation
-          easing: Easing.linear,
-        })
-      );
-      marchingAntsAnimation.start();
+      // Play Lottie animation
+      marchingAntsLottieRef.current?.play();
 
       return () => {
-        marchingAntsAnimation.stop();
+        // Pause on cleanup
+        marchingAntsLottieRef.current?.pause();
       };
     }, [reduceMotionEnabled, marchingAntsEnabled, isProUser])
   );
@@ -306,6 +277,21 @@ export default function HomeScreen() {
     return () => {
       subscription.remove();
     };
+  }, []);
+
+  // Clockwise wipe reveal for Lottie marching ants on first launch with 1.5s delay
+  useEffect(() => {
+    if (hasAnimatedLottieReveal.current) return;
+    hasAnimatedLottieReveal.current = true;
+
+    setTimeout(() => {
+      Animated.timing(lottieRevealRotation, {
+        toValue: 360, // Rotate from 0 to 360 degrees for full reveal
+        duration: 2000, // 2 seconds for full circle wipe
+        useNativeDriver: false, // SVG requires JS driver
+        easing: Easing.out(Easing.cubic),
+      }).start();
+    }, 1500); // 1.5s delay
   }, []);
 
   // Fade in upload button container on first load with 0.6s delay
@@ -1540,7 +1526,7 @@ export default function HomeScreen() {
           >
             {/* Vertical lines - smaller grid (26px spacing) */}
             {Array.from({ length: Math.ceil(SCREEN_WIDTH / 26) + 2 }).map((_, i) => (
-                  <View
+              <View
                 key={`v-${i}`}
                 style={{
                   position: "absolute",
@@ -2063,7 +2049,7 @@ export default function HomeScreen() {
                     <View
                       style={{ position: 'relative', width: 315, height: 315 }}
                     >
-                      {/* Dashed circular border - outside blue border, linked to hero button animation */}
+                      {/* Marching ants Lottie animation - outside blue border, linked to hero button animation */}
                       <Animated.View
                         style={{
                           position: 'absolute',
@@ -2071,47 +2057,52 @@ export default function HomeScreen() {
                           height: 315,
                           top: 0,
                           left: 0,
+                          opacity: 0.4,
                           transform: [
                             { scale: heroButtonScale },
-                            {
-                              rotate: borderRotation.interpolate({
-                                inputRange: [0, 1],
-                                outputRange: ['0deg', '360deg']
-                              })
-                            }
                           ],
                         }}
                       >
-                        <Svg width={315} height={315} style={{ position: 'absolute' }}>
-                          <Defs>
-                            <Mask id="dashedReveal">
+                        <MaskedView
+                          style={{ width: 315, height: 315 }}
+                          maskElement={
+                            <Svg width={315} height={315}>
+                              {/* White circle that reveals based on rotation */}
                               <AnimatedCircle
                                 cx={157.5}
                                 cy={157.5}
                                 r={156.25}
-                                stroke="white"
-                                strokeWidth={3}
                                 fill="none"
+                                stroke="white"
+                                strokeWidth={315}
                                 strokeDasharray={[982, 982]}
-                                strokeDashoffset={dashedLineOffset}
-                                strokeLinecap="round"
-                                rotation="-90"
+                                strokeDashoffset={lottieRevealRotation.interpolate({
+                                  inputRange: [0, 360],
+                                  outputRange: [982, 0], // Animate from hidden to fully visible
+                                })}
+                                rotation={-90}
                                 origin="157.5, 157.5"
                               />
-                            </Mask>
-                          </Defs>
-                          <Circle
-                            cx={157.5}
-                            cy={157.5}
-                            r={156.25}
-                            stroke={currentTheme.colors.dash}
-                            strokeWidth={1}
-                            fill="none"
-                            strokeDasharray="4 4"
-                            strokeLinecap="round"
-                            mask="url(#dashedReveal)"
+                            </Svg>
+                          }
+                        >
+                          <LottieView
+                            ref={marchingAntsLottieRef}
+                            source={require('../../assets/lotties/marchingants.json')}
+                            style={{
+                              width: 315,
+                              height: 315,
+                            }}
+                            loop={true}
+                            speed={0.7} // 30% slower (1 - 0.3 = 0.7)
+                            colorFilters={[
+                              {
+                                keypath: "Shape Layer 1",
+                                color: currentTheme.colors.iconGlow,
+                              },
+                            ]}
                           />
-                        </Svg>
+                        </MaskedView>
                       </Animated.View>
 
                       {/* Main hero button with gradient border */}
@@ -2209,8 +2200,7 @@ export default function HomeScreen() {
                                     }}
                                   />
                                   {/* Still roads texture layer - outside rotating container, animated fade-in */}
-                                  <Animated.Image
-                                    source={require("../../assets/roads-texture-2.png")}
+                                  <Animated.View
                                     style={{
                                       position: 'absolute',
                                       width: 282.5, // 290 - 7.5 (accounting for border padding)
@@ -2219,9 +2209,76 @@ export default function HomeScreen() {
                                       opacity: roadsTextureOpacity, // Animated fade-in from 0 to 0.21
                                       top: 3.75, // Match border padding
                                       left: 3.75,
+                                      overflow: 'hidden',
                                     }}
-                                    resizeMode="cover"
-                                  />
+                                  >
+                                    <Image
+                                      source={require("../../assets/roads-texture-2.png")}
+                                      style={{
+                                        width: '100%',
+                                        height: '100%',
+                                      }}
+                                      resizeMode="cover"
+                                    />
+                                    {/* Contrast enhancement overlay - darken shadows to increase contrast */}
+                                    <View
+                                      style={{
+                                        position: 'absolute',
+                                        top: 0,
+                                        left: 0,
+                                        right: 0,
+                                        bottom: 0,
+                                        backgroundColor: '#000000',
+                                        opacity: 0.12, // Dark overlay to deepen shadows and increase contrast
+                                      }}
+                                    />
+                                    {/* Theme color tint overlay */}
+                                    <View
+                                      style={{
+                                        position: 'absolute',
+                                        top: 0,
+                                        left: 0,
+                                        right: 0,
+                                        bottom: 0,
+                                        backgroundColor: activeColor,
+                                        opacity: 0.15, // Adjust opacity to control tint intensity
+                                      }}
+                                    />
+                                  </Animated.View>
+
+                                  {/* Radial Vignette Overlay */}
+                                  <Animated.View
+                                    style={{
+                                      position: 'absolute',
+                                      width: 282.5,
+                                      height: 282.5,
+                                      borderRadius: 141.25,
+                                      opacity: vignetteOpacity,
+                                      top: 3.75,
+                                      left: 3.75,
+                                      overflow: 'hidden',
+                                      pointerEvents: 'none',
+                                    }}
+                                  >
+                                    <Svg height="100%" width="100%">
+                                      <Defs>
+                                        <RadialGradient
+                                          id="heroVignette"
+                                          cx="50%"
+                                          cy="50%"
+                                          rx="50%"
+                                          ry="50%"
+                                          fx="50%"
+                                          fy="50%"
+                                          gradientUnits="userSpaceOnUse"
+                                        >
+                                          <Stop offset="0.6" stopColor="#000000" stopOpacity="0" />
+                                          <Stop offset="1" stopColor="#000000" stopOpacity="0.4" />
+                                        </RadialGradient>
+                                      </Defs>
+                                      <Rect x="0" y="0" width="100%" height="100%" fill="url(#heroVignette)" />
+                                    </Svg>
+                                  </Animated.View>
                                   {/* Icon - outside rotating container to keep it stable */}
                                   <Animated.View
                                     style={{
@@ -2238,7 +2295,7 @@ export default function HomeScreen() {
                                       ],
                                       shadowColor: currentTheme.colors.iconGlow,
                                       shadowOffset: { width: 0, height: 0 },
-                                      shadowOpacity: 0.39, // Static glow opacity
+                                      shadowOpacity: 0.3, // Static glow opacity
                                       shadowRadius: 25,
                                       elevation: 10,
                                     }}

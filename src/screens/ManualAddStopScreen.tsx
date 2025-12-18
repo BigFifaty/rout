@@ -19,7 +19,7 @@ import { useNavigation } from "@react-navigation/native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useDeliveryStore } from "../state/delivery-store";
 import { useVaultStore } from "../state/vault-store";
-import { useSettingsStore, isStoreAddressSet } from "../state/settings-store";
+import { useSettingsStore, isStoreAddressSet, isProActive, HERO_THEMES } from "../state/settings-store";
 import { DeliveryAddress } from "../types/delivery";
 import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
@@ -71,8 +71,23 @@ export default function ManualAddStopScreen() {
   const colorScheme = useColorScheme();
   const { currentRoute, setCurrentRoute, addAddressToCurrentRoute, routeHistory, completeRoute } = useDeliveryStore();
   const { entries: vaultEntries } = useVaultStore();
-  const { autoStartRoute, setStoreAddress, hasBeenAskedAboutStoreAddress, setHasBeenAskedAboutStoreAddress } = useSettingsStore();
+  const { autoStartRoute, setStoreAddress, hasBeenAskedAboutStoreAddress, setHasBeenAskedAboutStoreAddress, heroThemeId } = useSettingsStore();
   const { upsertTip } = useTipHistoryStore();
+  
+  // Theme integration
+  const isPro = isProActive();
+  const effectiveThemeId = isPro ? heroThemeId : "rout-blue";
+  const currentTheme = HERO_THEMES.find((t: { id: string }) => t.id === effectiveThemeId) || HERO_THEMES[0];
+  const activeColor = currentTheme.colors.iconGlow;
+  
+  // Helper function to convert hex to rgba
+  const hexToRgba = (hex: string, opacity: number): string => {
+    const r = parseInt(hex.slice(1, 3), 16);
+    const g = parseInt(hex.slice(3, 5), 16);
+    const b = parseInt(hex.slice(5, 7), 16);
+    return `rgba(${r}, ${g}, ${b}, ${opacity})`;
+  };
+  
   const [isProcessingImage, setIsProcessingImage] = useState(false);
 
   const [stops, setStops] = useState<StopFormData[]>([
@@ -884,7 +899,7 @@ export default function ManualAddStopScreen() {
                       {suggestion.address}
                     </Text>
                     {suggestion.source === "vault" && (
-                      <Text className="text-[#6B9BD4] text-xs mt-1">From Vault</Text>
+                      <Text className="text-xs mt-1" style={{ color: activeColor }}>From Vault</Text>
                     )}
                   </Pressable>
                 ))}
@@ -943,8 +958,9 @@ export default function ManualAddStopScreen() {
                   key={preset.id}
                   onPress={() => handlePresetSelect(stopIndex, preset.id)}
                   className={`px-3 py-2 rounded-md ${
-                    stop.selectedPreset === preset.id ? "bg-[#6B9BD4]/90" : "bg-white/10"
+                    stop.selectedPreset === preset.id ? "" : "bg-white/10"
                   }`}
+                  style={stop.selectedPreset === preset.id ? { backgroundColor: `${activeColor}E6` } : {}}
                 >
                   <Text
                     className={`text-sm font-medium ${
@@ -962,8 +978,9 @@ export default function ManualAddStopScreen() {
                   setStops(updatedStops);
                 }}
                 className={`px-3 py-2 rounded-md ${
-                  stop.selectedPreset === "custom" ? "bg-[#6B9BD4]/90" : "bg-white/10"
+                  stop.selectedPreset === "custom" ? "" : "bg-white/10"
                 }`}
+                style={stop.selectedPreset === "custom" ? { backgroundColor: `${activeColor}E6` } : {}}
               >
                 <Text
                   className={`text-sm font-medium ${
@@ -1047,7 +1064,7 @@ export default function ManualAddStopScreen() {
             bottom: 120, // sits above the footer CTA
           }}
         >
-          <Text className="text-[#6B9BD4] font-bold text-base mr-2">+</Text>
+          <Text className="font-bold text-base mr-2" style={{ color: activeColor }}>+</Text>
           <Text className="text-[#9CA3AF] font-bold text-sm">Add Stop</Text>
         </Pressable>
 
@@ -1102,9 +1119,12 @@ export default function ManualAddStopScreen() {
               }}
               disabled={isSubmitting || !hasAddress}
               className={`rounded-xl py-4 items-center justify-center ${
-                hasAddress ? "bg-[#6B9BD4]" : "bg-white/10"
+                hasAddress ? "" : "bg-white/10"
               }`}
-              style={{ minHeight: 56 }}
+              style={{ 
+                minHeight: 56,
+                backgroundColor: hasAddress ? activeColor : undefined
+              }}
             >
               <Animated.View style={{ position: 'absolute', opacity: routeButtonTextOpacity }}>
                 <Text className={`text-lg font-bold ${hasAddress ? "text-[#0F1112]" : "text-[#9CA3AF]"}`}>
@@ -1229,7 +1249,7 @@ export default function ManualAddStopScreen() {
                 disabled={!storeAddressInput.trim()}
                 style={{
                   flex: 1,
-                  backgroundColor: storeAddressInput.trim() ? "#6B9BD4" : "rgba(107, 155, 212, 0.3)",
+                  backgroundColor: storeAddressInput.trim() ? activeColor : hexToRgba(activeColor, 0.3),
                   borderRadius: 12,
                   paddingVertical: 16,
                   alignItems: "center",

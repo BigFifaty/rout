@@ -179,24 +179,6 @@ export const HERO_THEMES: HeroTheme[] = [
     }
   },
   {
-    id: "tech",
-    name: "Tech",
-    colors: {
-      gradient: [
-        '#71697A',   // Dim Grey (base)
-        '#71697A',
-        '#D9D2B6',   // Sand Dune
-        '#E4BE9E',   // Desert Sand
-        '#F2F6D0',   // Cream highlight
-        '#71697A',
-        '#71697A'
-      ],
-      shadow: '#D9D2B6',
-      dash: 'rgba(228, 190, 158, 0.4)',
-      iconGlow: '#E4BE9E',
-    }
-  },
-  {
     id: "orchid",
     name: "Orchid",
     colors: {
