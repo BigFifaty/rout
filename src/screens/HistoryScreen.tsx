@@ -851,6 +851,8 @@ export default function HistoryScreen() {
   };
 
   const openInstructionSheet = (text: string) => {
+    // Light haptic feedback when opening delivery instructions
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setInstructionSheetText(text);
     instructionSheetRef.current?.present();
   };

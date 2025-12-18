@@ -240,6 +240,7 @@ export const HERO_THEMES: HeroTheme[] = [
   freeRouteCountDate: string | null; // Date for which freeRouteCountToday applies (YYYY-MM-DD)
   forceProDevMode: boolean; // Developer override for Pro mode
   marchingAntsEnabled: boolean; // Toggle for hero button animation
+  hasSetMarchingAntsDefault: boolean; // Track if default has been set based on pro status
   gateCodePreAlertEnabled: boolean; // Show gate code banner when approaching a delivery
   heroThemeId: string; // ID of the selected hero button theme
 
@@ -300,7 +301,8 @@ export const useSettingsStore = create<SettingsState>()(
       freeRouteCountToday: 0, // Number of free routes used today
       freeRouteCountDate: null, // Date for which freeRouteCountToday applies
       forceProDevMode: true, // TEMP: Dev mode enabled by default for TestFlight build
-      marchingAntsEnabled: false, // Default off as requested
+      marchingAntsEnabled: false, // Will be set to true for pro users in onRehydrateStorage
+      hasSetMarchingAntsDefault: false, // Track if default has been set
       gateCodePreAlertEnabled: true, // Default ON for Pro users
       heroThemeId: "rout-blue", // Default theme
 
@@ -380,6 +382,16 @@ export const useSettingsStore = create<SettingsState>()(
               state.isProUser = true;
               state.forceProDevMode = true;
             }
+          }
+          
+          // Set marching ants default to true for pro users (on first launch only)
+          const isPro = getIsProUser();
+          
+          // Only set default if we haven't set it before (check if flag is false/undefined)
+          if (state.hasSetMarchingAntsDefault === false || state.hasSetMarchingAntsDefault === undefined) {
+            // First time: set based on pro status
+            state.marchingAntsEnabled = isPro;
+            state.hasSetMarchingAntsDefault = true;
           }
         }
       },

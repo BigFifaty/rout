@@ -690,7 +690,7 @@ export default function SettingsScreen() {
             </View>
 
             <SettingRow
-              icon="cash"
+              icon="logo-usd"
               title="Show Tips"
               description="Display tip amounts on order cards and the Today's Tips header"
               value={showTips}
@@ -730,16 +730,18 @@ export default function SettingsScreen() {
               badge={!isProActive() ? <ProPill /> : undefined}
             />
 
-            <SettingRow
-              icon="image"
-              title="Auto-select Last Screenshot"
-              description="Automatically select the most recent screenshot when scanning"
-              value={autoSelectLastScreenshot}
-              onValueChange={setAutoSelectLastScreenshot}
-              isLocked={!isProActive()}
-              onLockedPress={() => setShowPaywall(true)}
-              badge={!isProActive() ? <ProPill /> : undefined}
-            />
+            {Platform.OS !== "android" && (
+              <SettingRow
+                icon="image"
+                title="Auto-select Last Screenshot"
+                description="Automatically select the most recent screenshot when scanning"
+                value={autoSelectLastScreenshot}
+                onValueChange={setAutoSelectLastScreenshot}
+                isLocked={!isProActive()}
+                onLockedPress={() => setShowPaywall(true)}
+                badge={!isProActive() ? <ProPill /> : undefined}
+              />
+            )}
 
             <SettingRow
               icon="storefront-outline"
