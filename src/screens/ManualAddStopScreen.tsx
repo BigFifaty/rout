@@ -46,6 +46,8 @@ import { calculateRouteETAMinutes } from "../utils/route-eta";
 import LoadingOverlay from "../components/LoadingOverlay";
 import ProPaywallModal from "../components/ProPaywallModal";
 import { canCreateRoute, markFreeRouteUsed } from "../utils/pro-gating";
+import AppLottie from "../components/ui/app-lottie";
+import { hasLeaveInstruction } from "../utils/instruction-parser";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
@@ -109,6 +111,8 @@ export default function ManualAddStopScreen() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showPaywall, setShowPaywall] = useState(false);
   const [geocodingErrors, setGeocodingErrors] = useState<Set<number>>(new Set());
+  const [showRouteSaveCheckmark, setShowRouteSaveCheckmark] = useState(false);
+  const [routeSaveCheckmarkNonce, setRouteSaveCheckmarkNonce] = useState(0);
 
   // Animation values for Route button checkmark effect
   const routeButtonScale = useRef(new Animated.Value(1.104)).current;
@@ -299,6 +303,7 @@ export default function ManualAddStopScreen() {
         routeButtonTextOpacity.setValue(1);
         routeButtonCheckOpacity.setValue(0);
         routeButtonCheckScale.setValue(1.3);
+        setShowRouteSaveCheckmark(false);
       }, 100);
     }
   };
@@ -319,6 +324,7 @@ export default function ManualAddStopScreen() {
       routeButtonTextOpacity.setValue(1);
       routeButtonCheckOpacity.setValue(0);
       routeButtonCheckScale.setValue(1.3);
+      setShowRouteSaveCheckmark(false);
     }, 100);
   };
 
@@ -342,6 +348,7 @@ export default function ManualAddStopScreen() {
         routeButtonTextOpacity.setValue(1);
         routeButtonCheckOpacity.setValue(0);
         routeButtonCheckScale.setValue(1.3);
+        setShowRouteSaveCheckmark(false);
         return;
       }
     }
@@ -355,6 +362,7 @@ export default function ManualAddStopScreen() {
       routeButtonTextOpacity.setValue(1);
       routeButtonCheckOpacity.setValue(0);
       routeButtonCheckScale.setValue(1.3);
+      setShowRouteSaveCheckmark(false);
       return;
     }
 
@@ -536,6 +544,7 @@ export default function ManualAddStopScreen() {
       routeButtonTextOpacity.setValue(1);
       routeButtonCheckOpacity.setValue(0);
       routeButtonCheckScale.setValue(1.3);
+      setShowRouteSaveCheckmark(false);
     } finally {
       setIsSubmitting(false);
     }
@@ -550,6 +559,7 @@ export default function ManualAddStopScreen() {
         routeButtonTextOpacity.setValue(1);
         routeButtonCheckOpacity.setValue(0);
         routeButtonCheckScale.setValue(1.3);
+        setShowRouteSaveCheckmark(false);
       }, 3000);
       return () => clearTimeout(timer);
     }
@@ -722,30 +732,32 @@ export default function ManualAddStopScreen() {
         const aptUnit = delivery.apartmentNumber || parsed.aptUnit;
         const gateCode = delivery.gateCode || parsed.gateCode;
         
-        const combinedInstructions = `${delivery.notes || ''} ${delivery.specialInstructions || ''}`.toLowerCase();
-        const hasLeaveAtDoor = combinedInstructions.includes("leave at door") || 
-                               combinedInstructions.includes("leave at door and notify");
+        // Preserve FULL raw customer instructions from OCR (immutable)
+        const originalInstructions = [delivery.notes, delivery.specialInstructions]
+          .filter(Boolean)
+          .join(" ")
+          .trim() || undefined;
+
+        // Detect delivery intent (leave vs meet) using centralized function
+        const hasLeave = hasLeaveInstruction(originalInstructions, delivery.specialInstructions);
         
-        let finalNotes = delivery.notes;
-        if (!hasLeaveAtDoor) {
-          if (!finalNotes || !finalNotes.trim()) {
-            finalNotes = "meet at door";
-          } else {
-            const notesLower = finalNotes.toLowerCase();
-            if (!notesLower.includes("meet") && !notesLower.includes("hand to")) {
-              finalNotes = `meet at door ${finalNotes}`.trim();
-            }
-          }
+        // Store intent in specialInstructions for emoji/logic
+        let intentInstruction: string | undefined = delivery.specialInstructions;
+        if (hasLeave) {
+          intentInstruction = "Leave at door";
+        } else if (!intentInstruction || intentInstruction.trim() === "") {
+          intentInstruction = "Meet at door";
         }
         
         return {
           id: `${Date.now()}-${index}`,
           address: streetAddress,
           orderNumber: delivery.orderNumber,
-          notes: finalNotes,
+          originalInstructions, // immutable raw instructions
+          notes: delivery.notes || originalInstructions, // keep existing notes text (no canonical overwrite)
           gateCode: gateCode,
           apartmentNumber: aptUnit,
-          specialInstructions: delivery.specialInstructions,
+          specialInstructions: intentInstruction, // Store intent for emoji/logic
           customerName: delivery.customerName,
           isCash: delivery.isCash,
           phone: delivery.phone,
@@ -1087,6 +1099,11 @@ export default function ManualAddStopScreen() {
             <Pressable
               onPressIn={() => {
                 if (isSubmitting || !hasAddress) return;
+                setShowRouteSaveCheckmark(true);
+                setRouteSaveCheckmarkNonce((n: number) => n + 1);
+                setTimeout(() => {
+                  Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                }, 600);
                 // Scale down on press with text to checkmark transition
                 Animated.parallel([
                   Animated.spring(routeButtonScale, {
@@ -1138,7 +1155,15 @@ export default function ManualAddStopScreen() {
                   transform: [{ scale: routeButtonCheckScale }],
                 }}
               >
-                <Ionicons name="checkmark-circle" size={26} color="#0F1112" />
+                {showRouteSaveCheckmark && (
+                  <AppLottie
+                    key={routeSaveCheckmarkNonce}
+                    source={require("../../assets/lotties/checkmark.json")}
+                    size={42.5}
+                    loop={false}
+                    autoPlay={true}
+                  />
+                )}
               </Animated.View>
             </Pressable>
           </Animated.View>

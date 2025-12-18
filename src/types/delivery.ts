@@ -11,6 +11,11 @@ export interface DeliveryInstructions {
 export interface DeliveryAddress {
   id: string;
   address: string;
+  /**
+   * Immutable raw customer instructions from OCR.
+   * Preserve full text; do not overwrite or normalize.
+   */
+  originalInstructions?: string;
   notes?: string;
   gateCode?: string;
   apartmentNumber?: string;

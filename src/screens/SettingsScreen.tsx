@@ -46,6 +46,7 @@ export default function SettingsScreen() {
     hapticsEnabled,
     autoStartRoute,
     autoSelectLastScreenshot,
+    showReturnToStoreWidget,
     storeAddress,
     dummyDataEnabled,
     dummyRouteOnOCR,
@@ -58,6 +59,7 @@ export default function SettingsScreen() {
     setHaptics,
     setAutoStartRoute,
     setAutoSelectLastScreenshot,
+    setShowReturnToStoreWidget,
     setStoreAddress,
     setDummyDataEnabled,
     setDummyRouteOnOCR,
@@ -353,6 +355,7 @@ export default function SettingsScreen() {
                 hapticsEnabled: true,
                 geofenceRadius: 200,
                 autoStartRoute: false,
+                showReturnToStoreWidget: true,
                 storeAddress: "",
                 nightlyGoal: null,
                 hasBeenAskedAboutStoreAddress: false,
@@ -709,6 +712,12 @@ export default function SettingsScreen() {
               value={hapticsEnabled}
               onValueChange={setHaptics}
             />
+          </View>
+
+          <View className="mb-6">
+            <Text className="text-[#9CA3AF] font-bold mb-3 uppercase tracking-wide" style={{ fontSize: 15 }}>
+              Automation
+            </Text>
 
             <SettingRow
               icon="navigate"
@@ -733,6 +742,20 @@ export default function SettingsScreen() {
             />
 
             <SettingRow
+              icon="storefront-outline"
+              title="Return to Store Widget"
+              description="Show the Return section at the top of the Home screen"
+              value={showReturnToStoreWidget}
+              onValueChange={setShowReturnToStoreWidget}
+            />
+          </View>
+
+          <View className="mb-6">
+            <Text className="text-[#9CA3AF] font-bold mb-3 uppercase tracking-wide" style={{ fontSize: 15 }}>
+              Appearance
+            </Text>
+
+            <SettingRow
               icon="infinite"
               title="Marching Ants Animation"
               description="Show moving dashed border animation on the upload button"
@@ -743,7 +766,6 @@ export default function SettingsScreen() {
               badge={!isProActive() ? <ProPill /> : undefined}
             />
 
-            {/* Hero Button Theme Selector */}
             <Pressable 
               onPress={() => {
                 if (!isProActive()) {
@@ -807,7 +829,7 @@ export default function SettingsScreen() {
                         }}
                       >
                         <LinearGradient
-                          colors={theme.colors.gradient}
+                          colors={theme.colors.gradient as [string, string, ...string[]]}
                           style={{ flex: 1, borderRadius: 20 }}
                           start={{ x: 0, y: 0 }}
                           end={{ x: 1, y: 1 }}

@@ -216,7 +216,7 @@ export const HERO_THEMES: HeroTheme[] = [
   }
 ];
 
-interface SettingsState {
+ interface SettingsState {
   proximityAlertsEnabled: boolean;
   backgroundGeofencingEnabled: boolean; // NEW: Headless background geofencing
   notificationsEnabled: boolean; // NEW: Notification permissions toggle
@@ -225,6 +225,7 @@ interface SettingsState {
   geofenceRadius: number; // in meters
   autoStartRoute: boolean; // Bypass route details and auto-start navigation
   autoSelectLastScreenshot: boolean; // Automatically pick the most recent screenshot when scanning
+  showReturnToStoreWidget: boolean; // Toggle for Return to Store widget visibility on HomeScreen
   storeAddress: string; // Store address for return stop and ETA calculations
   nightlyGoal: number | null; // Optional nightly goal for pace-to-goal notifications
   hasBeenAskedAboutStoreAddress: boolean; // Track if user has been asked about store address
@@ -251,6 +252,7 @@ interface SettingsState {
   setGeofenceRadius: (radius: number) => void;
   setAutoStartRoute: (enabled: boolean) => void;
   setAutoSelectLastScreenshot: (enabled: boolean) => void;
+  setShowReturnToStoreWidget: (enabled: boolean) => void;
   setStoreAddress: (address: string) => void;
   setNightlyGoal: (goal: number | null) => void;
   setHasBeenAskedAboutStoreAddress: (asked: boolean) => void;
@@ -268,7 +270,7 @@ interface SettingsState {
   setMarchingAntsEnabled: (enabled: boolean) => void;
   setGateCodePreAlert: (enabled: boolean) => void;
   setHeroThemeId: (id: string) => void;
-}
+ }
 
 // Default store address (fallback if user hasn't set one)
 const DEFAULT_STORE_ADDRESS = "";
@@ -284,6 +286,7 @@ export const useSettingsStore = create<SettingsState>()(
       geofenceRadius: 200,
       autoStartRoute: false,
       autoSelectLastScreenshot: false,
+      showReturnToStoreWidget: true,
       storeAddress: "", // Empty by default, will fallback to DEFAULT_STORE_ADDRESS
       nightlyGoal: null, // No goal by default
       hasBeenAskedAboutStoreAddress: false, // Hasn't been asked yet
@@ -309,6 +312,7 @@ export const useSettingsStore = create<SettingsState>()(
       setGeofenceRadius: (radius) => set({ geofenceRadius: radius }),
       setAutoStartRoute: (enabled) => set({ autoStartRoute: enabled }),
       setAutoSelectLastScreenshot: (enabled) => set({ autoSelectLastScreenshot: enabled }),
+      setShowReturnToStoreWidget: (enabled) => set({ showReturnToStoreWidget: enabled }),
       setStoreAddress: (address) => set({ storeAddress: address }),
       setNightlyGoal: (goal) => set({ nightlyGoal: goal }),
       setHasBeenAskedAboutStoreAddress: (asked) => set({ hasBeenAskedAboutStoreAddress: asked }),

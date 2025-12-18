@@ -173,10 +173,10 @@ export default function DrivingModeScreen() {
           )}
 
           {/* Notes */}
-          {currentStop.notes && (
+          {(currentStop.originalInstructions || currentStop.notes) && (
             <View className="bg-white/5 rounded-md p-4 mb-4">
               <Text className="text-[#9CA3AF] text-lg leading-relaxed">
-                {currentStop.notes}
+                {currentStop.originalInstructions || currentStop.notes}
               </Text>
             </View>
           )}

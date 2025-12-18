@@ -80,16 +80,62 @@ const removeBlacklistedPhrases = (text: string): string => {
 };
 
 /**
+ * Check if text contains any form of "leave at door" instruction
+ * This is the canonical detection function used throughout the app
+ * to ensure mutual exclusivity between leave and meet instructions
+ */
+export const hasLeaveInstruction = (
+  notes?: string,
+  specialInstructions?: string
+): boolean => {
+  const combinedText = `${notes || ''} ${specialInstructions || ''}`.toLowerCase();
+  
+  // Check specialInstructions first (user selection takes priority)
+  if (specialInstructions) {
+    const specialInstructionsLower = specialInstructions.toLowerCase();
+    if (
+      specialInstructionsLower.includes("leave at door") ||
+      specialInstructionsLower.includes("leave at the door")
+    ) {
+      return true;
+    }
+  }
+  
+  // Check notes for all leave variants
+  const notesLower = (notes || "").toLowerCase();
+  return (
+    notesLower.includes("leave at door") ||
+    notesLower.includes("leave at the door") ||
+    notesLower.includes("leave at my door") ||
+    notesLower.includes("leave at doorstep") ||
+    notesLower.includes("leave on doorstep") ||
+    notesLower.includes("leave at porch") ||
+    notesLower.includes("leave on porch") ||
+    notesLower.includes("leave on the porch") ||
+    notesLower.includes("leave outside") ||
+    notesLower.includes("leave by door") ||
+    notesLower.includes("leave at front door") ||
+    notesLower.includes("leave outside door") ||
+    notesLower.includes("leave package") ||
+    notesLower.includes("just leave it") ||
+    notesLower.includes("contactless") ||
+    combinedText.includes("leave at door and notify")
+  );
+};
+
+/**
  * Parse delivery instructions from notes and special instructions
  */
 export const parseDeliveryInstructions = (
   notes?: string,
-  specialInstructions?: string
+  specialInstructions?: string,
+  originalInstructions?: string
 ): DeliveryInstructions => {
   // Prioritize specialInstructions (user-selected value) over notes
   const specialInstructionsLower = (specialInstructions || "").toLowerCase();
-  const notesLower = (notes || "").toLowerCase();
-  const combinedText = `${notes || ""} ${specialInstructions || ""}`;
+  const notesSource = notes ?? originalInstructions ?? "";
+  const notesLower = notesSource.toLowerCase();
+  const combinedText = `${notesSource} ${specialInstructions || ""}`;
   const cleanedText = removeBlacklistedPhrases(combinedText).toLowerCase();
 
   // Extract apt/unit and phone
@@ -104,7 +150,8 @@ export const parseDeliveryInstructions = (
   let isText = false;
 
   // Check specialInstructions first (user selection takes priority)
-  if (specialInstructionsLower.includes("leave at door") || specialInstructionsLower.includes("leave at the door")) {
+  // Use centralized detection for consistency
+  if (hasLeaveInstruction(undefined, specialInstructions)) {
     leaveAtDoor = true;
     meetAtDoor = false; // Mutually exclusive
   } else if (specialInstructionsLower.includes("meet at door") || specialInstructionsLower.includes("meet")) {
@@ -122,20 +169,9 @@ export const parseDeliveryInstructions = (
   }
 
   // If no specialInstructions override, parse from notes
+  // Use centralized detection function for consistency
   if (!specialInstructions || specialInstructions.trim() === "") {
-    leaveAtDoor =
-      notesLower.includes("leave at door") ||
-      notesLower.includes("leave at the door") ||
-      notesLower.includes("leave at my door") ||
-      notesLower.includes("leave at doorstep") ||
-      notesLower.includes("leave on doorstep") ||
-      notesLower.includes("leave at porch") ||
-      notesLower.includes("leave on porch") ||
-      notesLower.includes("leave on the porch") ||
-      notesLower.includes("leave outside") ||
-      notesLower.includes("leave package") ||
-      notesLower.includes("just leave it") ||
-      notesLower.includes("contactless");
+    leaveAtDoor = hasLeaveInstruction(notes, undefined);
 
     if (!leaveAtDoor) {
       // Only check for meet if not leave at door (mutually exclusive)

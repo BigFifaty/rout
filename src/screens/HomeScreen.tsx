@@ -50,6 +50,7 @@ import { format } from "date-fns";
 import * as Haptics from "expo-haptics";
 import AppLottie from "../components/ui/app-lottie";
 import LottieView from "lottie-react-native";
+import { hasLeaveInstruction } from "../utils/instruction-parser";
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 
@@ -90,6 +91,7 @@ export default function HomeScreen() {
     autoStartRoute,
     autoSelectLastScreenshot,
     dummyRouteOnOCR,
+    showReturnToStoreWidget,
     setStoreAddress,
     hasBeenAskedAboutStoreAddress,
     setHasBeenAskedAboutStoreAddress,
@@ -884,6 +886,12 @@ export default function HomeScreen() {
   // State for notification prompt modal
   const [showNotificationPrompt, setShowNotificationPrompt] = useState(false);
 
+  // --- Delivery Instructions Modal State ---
+  // If you render a Delivery Instructions popover/bottom sheet/modal here, locate its container below.
+  // --- Delivery Instructions Modal (popover/bottom sheet) ---
+  // Example: If you render a Modal or View for delivery instructions, adjust its bottom offset for iOS.
+  // (This is a hint for where to apply the style patch if you find such a modal in this file.)
+
   // Helper function to prompt user to set store address (only if not asked before)
   const promptForStoreAddress = async (): Promise<boolean> => {
     // If already asked, don't ask again
@@ -1301,35 +1309,33 @@ export default function HomeScreen() {
         const aptUnit = delivery.apartmentNumber || parsed.aptUnit;
         const gateCode = delivery.gateCode || parsed.gateCode;
 
-        // Check if "Leave at Door" or "Leave at Door and notify" is specifically present
-        const combinedInstructions = `${delivery.notes || ''} ${delivery.specialInstructions || ''}`.toLowerCase();
-        const hasLeaveAtDoor = combinedInstructions.includes("leave at door") ||
-          combinedInstructions.includes("leave at door and notify");
+        // Preserve FULL raw customer instructions from OCR (immutable)
+        const originalInstructions = [delivery.notes, delivery.specialInstructions]
+          .filter(Boolean)
+          .join(" ")
+          .trim() || undefined;
 
-        // If "Leave at Door" is NOT present, default to "meet at door" to show hand wave emoji 👋
-        // This ensures Meet is the default unless explicitly set to Leave at Door
-        let finalNotes = delivery.notes;
-        if (!hasLeaveAtDoor) {
-          // If no notes at all, add "meet at door"
-          if (!finalNotes || !finalNotes.trim()) {
-            finalNotes = "meet at door";
-          } else {
-            // If notes exist but don't contain "leave at door", prepend "meet at door" to ensure it's included
-            const notesLower = finalNotes.toLowerCase();
-            if (!notesLower.includes("meet") && !notesLower.includes("hand to")) {
-              finalNotes = `meet at door ${finalNotes}`.trim();
-            }
-          }
+        // Detect delivery intent (leave vs meet) using centralized function
+        const hasLeave = hasLeaveInstruction(originalInstructions, delivery.specialInstructions);
+        
+        // Store intent in specialInstructions for emoji/logic
+        let intentInstruction: string | undefined = delivery.specialInstructions;
+        if (hasLeave) {
+          intentInstruction = "Leave at door";
+        } else if (!intentInstruction || intentInstruction.trim() === "") {
+          // Default intent when none provided
+          intentInstruction = "Meet at door";
         }
 
         return {
           id: `${Date.now()}-${index}`,
           address: streetAddress, // Use cleaned street address as the main address field
           orderNumber: delivery.orderNumber,
-          notes: finalNotes,
+          originalInstructions, // immutable raw instructions
+          notes: delivery.notes || originalInstructions, // keep existing notes text (no canonical overwrite)
           gateCode: gateCode,
           apartmentNumber: aptUnit, // Store apt/unit in apartmentNumber field
-          specialInstructions: delivery.specialInstructions,
+          specialInstructions: intentInstruction, // Store intent for emoji/logic
           customerName: delivery.customerName,
           isCash: delivery.isCash,
           phone: delivery.phone, // Include phone number from OCR
@@ -1747,7 +1753,7 @@ export default function HomeScreen() {
           >
             {/* Return to Store Widget - Left */}
             <View style={{ flex: 1, marginRight: 12 }}>
-              <ReturnToStoreWidget />
+              {showReturnToStoreWidget && <ReturnToStoreWidget />}
               {/* Last route text - redesigned with background (swapped position) */}
               {routeHistory && routeHistory.length > 0 && routeHistory[0] && (
                 <Animated.View
@@ -2162,7 +2168,7 @@ export default function HomeScreen() {
                                     }}
                                   >
                                     <LinearGradient
-                                      colors={currentTheme.colors.gradient}
+                                      colors={currentTheme.colors.gradient as [string, string, ...string[]]}
                                       start={{ x: 0, y: 0 }}
                                       end={{ x: 1, y: 1 }}
                                       style={{
@@ -2812,3 +2818,24 @@ export default function HomeScreen() {
  *   - If iOS still shows only "While Using", open Settings and confirm "Always" appears.
  * - Banners sit below header, not overlapping the top-right buttons.
  */
+
+        {/* --- Delivery Instructions Modal Example (style adjustment) --- */}
+        {/* 
+        If you render your Delivery Instructions popover/bottom sheet here, adjust its style as follows:
+        <View
+          style={{
+            position: "absolute",
+            left: 0,
+            right: 0,
+            // Change this:
+            // bottom: 0,
+            // To this for iOS only:
+            bottom: Platform.OS === "ios" ? 16 : 0,
+            // Or, if using paddingBottom: insets.bottom:
+            // paddingBottom: Platform.OS === "ios" ? insets.bottom + 16 : insets.bottom,
+            ...
+          }}
+        >
+          ...modal content...
+        </View>
+        */}

@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback } from "react";
+import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { View, Text, Pressable, ScrollView, Alert, GestureResponderEvent, Animated, Modal, DeviceEventEmitter, Platform, StyleSheet, AppState, AccessibilityInfo, Dimensions, TextInput, KeyboardAvoidingView, Keyboard, useColorScheme, Image } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -17,7 +17,7 @@ import * as Haptics from "expo-haptics";
 import { calculateRouteETA, formatEstimatedDuration } from "../utils/eta-calculator";
 import { cancelPendingGeocoding } from "../utils/geocoding-service";
 import { resetUsageData } from "../utils/data-reset";
-import { parseDeliveryInstructions, getInstructionEmojis, formatInstructionSubtitle } from "../utils/instruction-parser";
+import { parseDeliveryInstructions, getInstructionEmojis, formatInstructionSubtitle, hasLeaveInstruction } from "../utils/instruction-parser";
 import { useMileageStore } from "../state/mileage-store";
 import { formatOrderNumber } from "../utils/order-number-assignment";
 import { useFocusEffect } from "@react-navigation/native";
@@ -214,30 +214,13 @@ export default function HistoryScreen() {
   const [editingAddress, setEditingAddress] = useState<{ routeId: string; address: DeliveryAddress } | null>(null);
   const [viewingPhoto, setViewingPhoto] = useState<string | null>(null);
   const bottomSheetRef = useRef<BottomSheetModal>(null);
+  const instructionSheetRef = useRef<BottomSheetModal>(null);
+  // Use higher snap points (lower percentage = higher on screen) to prevent cutoff
+  const instructionSnapPoints = useMemo(() => ["40%", "65%"], []);
+  const [instructionSheetText, setInstructionSheetText] = useState<string | null>(null);
   const scrollViewRef = useRef<ScrollView>(null);
   const [tipAmount, setTipAmount] = useState("");
 
-  // Handle tip input with 2 decimal place limit
-  const handleTipAmountChange = (text: string) => {
-    // Remove any non-numeric characters except decimal point
-    let cleaned = text.replace(/[^0-9.]/g, '');
-    
-    // Only allow one decimal point
-    const parts = cleaned.split('.');
-    if (parts.length > 2) {
-      cleaned = parts[0] + '.' + parts.slice(1).join('');
-    }
-    
-    // Re-split after potential modification above
-    const finalParts = cleaned.split('.');
-    
-    // Limit to 2 decimal places
-    if (finalParts.length === 2 && finalParts[1].length > 2) {
-      cleaned = finalParts[0] + '.' + finalParts[1].substring(0, 2);
-    }
-    
-    setTipAmount(cleaned);
-  };
   const [customerName, setCustomerName] = useState("");
   const [apartmentNumber, setApartmentNumber] = useState("");
   const [gateCode, setGateCode] = useState("");
@@ -248,8 +231,29 @@ export default function HistoryScreen() {
   const [savedToastVisible, setSavedToastVisible] = useState(false);
   const [showTipMenu, setShowTipMenu] = useState(false);
   const [isCash, setIsCash] = useState(false);
+  const [showTipSaveCheckmark, setShowTipSaveCheckmark] = useState(false);
+  const [tipSaveCheckmarkNonce, setTipSaveCheckmarkNonce] = useState(0);
   const [showStatsModal, setShowStatsModal] = useState(false);
   const tipPaddingAnim = useRef(new Animated.Value(0)).current;
+
+  // Handle tip input with 2 decimal place limit
+  const handleTipAmountChange = (text: string) => {
+    let cleaned = text.replace(/[^0-9.]/g, "");
+
+    const firstDotIndex = cleaned.indexOf(".");
+    if (firstDotIndex !== -1) {
+      const before = cleaned.slice(0, firstDotIndex + 1);
+      const after = cleaned.slice(firstDotIndex + 1).replace(/\./g, "");
+      cleaned = before + after;
+    }
+
+    if (firstDotIndex !== -1) {
+      const [whole, decimals = ""] = cleaned.split(".");
+      cleaned = `${whole}.${decimals.slice(0, 2)}`;
+    }
+
+    setTipAmount(cleaned);
+  };
   
   // Animation values for Save button (tip details menu)
   const tipSaveButtonScale = useRef(new Animated.Value(1.104)).current; // Start at the base scale
@@ -660,9 +664,8 @@ export default function HistoryScreen() {
     setCustomerName(address.customerName || "");
     setApartmentNumber(address.apartmentNumber || "");
     setGateCode(gateCodeToUse); // Use the gate code from vault or address
-    // Combine notes and specialInstructions for the notes field (instructions)
-    const combinedNotes = [address.notes, address.specialInstructions].filter(Boolean).join(" ").trim();
-    setDeliveryNotes(combinedNotes || "");
+    // Display full customer notes (prefer immutable raw instructions)
+    setDeliveryNotes(address.originalInstructions || address.notes || "");
     setAddress(address.address || "");
     
     // Initialize cash checkbox from tip history paymentType, not from order's isCash
@@ -696,21 +699,49 @@ export default function HistoryScreen() {
     const newAddress = address.trim() || editingAddress.address.address;
     let notesText = deliveryNotes.trim();
     
-    // If notes are empty or deleted, default to "meet at door" to show hand wave emoji
-    if (!notesText) {
-      notesText = "meet at door";
+    // Preserve full customer notes - do not overwrite with intent labels
+    // Re-detect intent from edited notes and store in specialInstructions
+    let intentInstruction: string | undefined;
+    
+    if (notesText) {
+      // Re-detect intent from the edited notes
+      const hasLeave = hasLeaveInstruction(notesText, undefined);
+      if (hasLeave) {
+        intentInstruction = "Leave at door";
+      } else {
+        // Check if notes contain explicit meet instruction
+        const notesLower = notesText.toLowerCase();
+        if (notesLower.includes("meet at door") || 
+            notesLower.includes("hand to") || 
+            notesLower.includes("meet me")) {
+          intentInstruction = "Meet at door";
+        }
+        // If no explicit instruction, don't set intent (will default in parser)
+      }
+    } else {
+      // If notes are empty, check original address for existing intent
+      const hasLeave = hasLeaveInstruction(
+        editingAddress.address.notes,
+        editingAddress.address.specialInstructions
+      );
+      
+      if (hasLeave) {
+        intentInstruction = "Leave at door";
+      } else {
+        // Default to meet if no leave instruction exists
+        intentInstruction = "Meet at door";
+      }
     }
     
-    // When notes are edited, update notes field and clear specialInstructions
-    // This allows the parser to re-parse from notes and update emojis automatically
+    // Update notes with full customer text, and specialInstructions with detected intent
     const updates: Partial<DeliveryAddress> = {
       address: newAddress,
       tipAmount: tipValue,
       customerName: customerName.trim() || undefined,
       apartmentNumber: apartmentNumber.trim() || undefined,
       gateCode: gateCode.trim() || undefined,
-      notes: notesText, // Update notes with the edited text (or default "meet at door")
-      specialInstructions: undefined, // Clear specialInstructions so parser uses notes
+      notes: notesText || undefined, // Preserve full customer notes (or undefined if empty)
+      specialInstructions: intentInstruction, // Store detected intent for emoji/logic
       deliveryNotes: notesText, // Also update deliveryNotes for consistency
       instructions: undefined, // Clear cached instructions so they re-parse
       // Removed isCash - checkbox now only marks tip as cash, not the order itself
@@ -731,9 +762,7 @@ export default function HistoryScreen() {
       const paymentType = isCash ? "cash" : "card";
       upsertTip(newAddress, apartmentNumber.trim() || undefined, orderKey, tipValue, paymentType);
     }
-    
-    await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    
+
     // Delay closing modal by 1 second after success state to allow checkmark animation to play fully
     await new Promise(resolve => setTimeout(resolve, 1000));
     
@@ -815,9 +844,20 @@ export default function HistoryScreen() {
     tipSaveButtonScale.setValue(1.104);
     tipSaveButtonTextOpacity.setValue(1);
     tipSaveButtonCheckOpacity.setValue(0);
+    setShowTipSaveCheckmark(false);
     bottomSheetRef.current?.dismiss();
     setEditingAddress(null);
     setShowTipMenu(false);
+  };
+
+  const openInstructionSheet = (text: string) => {
+    setInstructionSheetText(text);
+    instructionSheetRef.current?.present();
+  };
+
+  const closeInstructionSheet = () => {
+    instructionSheetRef.current?.dismiss();
+    setInstructionSheetText(null);
   };
 
   const handleClearTipHistory = () => {
@@ -1099,9 +1139,13 @@ export default function HistoryScreen() {
                       if (route.addresses && route.addresses.length > 0) {
                         route.addresses.forEach((addr) => {
                           // Parse instructions to check dontKnockOrRing flag
-                          const instructions = addr.instructions || parseDeliveryInstructions(addr.notes, addr.specialInstructions);
+                          const instructions = addr.instructions || parseDeliveryInstructions(
+                            addr.notes ?? addr.originalInstructions,
+                            addr.specialInstructions,
+                            addr.originalInstructions
+                          );
                           // Combine notes and specialInstructions into a single string
-                          const combinedText = `${addr.notes || ''} ${addr.specialInstructions || ''}`.trim();
+                          const combinedText = `${addr.originalInstructions || addr.notes || ''} ${addr.specialInstructions || ''}`.trim();
                           let emojis: string[] = [];
                           if (combinedText) {
                             emojis = getInstructionEmojisFromString(combinedText);
@@ -1196,11 +1240,15 @@ export default function HistoryScreen() {
                       <>
                         {route.addresses.map((addr, idx) => {
                           // Parse instructions
-                          const instructions = addr.instructions || parseDeliveryInstructions(addr.notes, addr.specialInstructions);
+                          const instructions = addr.instructions || parseDeliveryInstructions(
+                            addr.notes ?? addr.originalInstructions,
+                            addr.specialInstructions,
+                            addr.originalInstructions
+                          );
                           const subtitle = formatInstructionSubtitle(instructions);
 
                           // Get emojis from notes string using new parser
-                          const combinedText = `${addr.notes || ''} ${addr.specialInstructions || ''}`.trim();
+                          const combinedText = `${addr.originalInstructions || addr.notes || ''} ${addr.specialInstructions || ''}`.trim();
                           let emojis = combinedText ? getInstructionEmojisFromString(combinedText) : [];
                           
                           // Also check parsed instructions object for dontKnockOrRing (catches more variations)
@@ -1515,31 +1563,51 @@ export default function HistoryScreen() {
                                     </View>
                                   );
                                 })()}
-                                {/* Instruction subtitle - 50% larger (was text-xs/12pt, now 18pt) */}
-                                {subtitle && (
-                                  <Text
-                                    className="text-[#9CA3AF] mt-1"
-                                    style={{ fontSize: 18, opacity: 0.7 }}
-                                    numberOfLines={1}
-                                  >
-                                    {subtitle}
-                                  </Text>
-                                )}
-                                {addr.apartmentNumber && !instructions.aptOrUnit && (
-                                  <Text className="mt-0.5" style={{ fontSize: 18, fontWeight: '700', color: activeColor }}>
-                                    {addr.apartmentNumber}
-                                  </Text>
-                                )}
-                                {/* Bottom-right emoji row */}
-                                {emojis.length > 0 && (
-                                  <View className="flex-row mt-0.5">
-                                    {emojis.map((emoji, emojiIdx) => (
-                                      <Text key={emojiIdx} className="text-lg mr-1">
-                                        {emoji}
-                                      </Text>
-                                    ))}
-                                  </View>
-                                )}
+                                {(() => {
+                                  const fullInstructions = (addr.originalInstructions || addr.notes || "").trim();
+                                  const hasInstructions = fullInstructions.length > 0;
+                                  if (!subtitle && !addr.apartmentNumber && emojis.length === 0) return null;
+                                  return (
+                                    <Pressable
+                                      onPress={(e) => {
+                                        e.stopPropagation();
+                                        if (!hasInstructions) return;
+                                        openInstructionSheet(fullInstructions);
+                                      }}
+                                      disabled={!hasInstructions}
+                                      hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                                      style={{ opacity: hasInstructions ? 1 : 0.6 }}
+                                    >
+                                      <View>
+                                        {/* Instruction subtitle - 50% larger (was text-xs/12pt, now 18pt) */}
+                                        {subtitle && (
+                                          <Text
+                                            className="text-[#9CA3AF] mt-1"
+                                            style={{ fontSize: 18, opacity: 0.7 }}
+                                            numberOfLines={1}
+                                          >
+                                            {subtitle}
+                                          </Text>
+                                        )}
+                                        {addr.apartmentNumber && !instructions.aptOrUnit && (
+                                          <Text className="mt-0.5" style={{ fontSize: 18, fontWeight: '700', color: activeColor }}>
+                                            {addr.apartmentNumber}
+                                          </Text>
+                                        )}
+                                        {/* Bottom-right emoji row */}
+                                        {emojis.length > 0 && (
+                                          <View className="flex-row mt-0.5">
+                                            {emojis.map((emoji, emojiIdx) => (
+                                              <Text key={emojiIdx} className="text-lg mr-1">
+                                                {emoji}
+                                              </Text>
+                                            ))}
+                                          </View>
+                                        )}
+                                      </View>
+                                    </Pressable>
+                                  );
+                                })()}
                               </View>
                             </Pressable>
                             </View>
@@ -1588,7 +1656,7 @@ export default function HistoryScreen() {
                           accessibilityLabel="View uploaded photo"
                           accessibilityRole="button"
                         >
-                          <Ionicons name="camera" size={20} color="#757A83" />
+                          <Ionicons name="receipt" size={20} color="#757A83" />
                         </Pressable>
                         <View className="w-3" />
                         <Pressable
@@ -1607,7 +1675,7 @@ export default function HistoryScreen() {
                           accessibilityLabel="Reopen in Maps"
                           accessibilityRole="button"
                         >
-                          <Ionicons name="map" size={20} color="#757A83" />
+                          <Ionicons name="navigate" size={20} color="#9CA3AF" />
                         </Pressable>
                         <View className="w-3" />
                         <Pressable
@@ -1690,6 +1758,53 @@ export default function HistoryScreen() {
           )}
         </Animated.View>
       )}
+
+      {/* Instruction Popover */}
+      <BottomSheetModal
+        ref={instructionSheetRef}
+        snapPoints={instructionSnapPoints}
+        enablePanDownToClose
+        enableDismissOnClose
+        backdropComponent={(props) => (
+          <BottomSheetBackdrop
+            {...props}
+            disappearsOnIndex={-1}
+            appearsOnIndex={0}
+            opacity={0.5}
+          />
+        )}
+        onDismiss={() => setInstructionSheetText(null)}
+        backgroundStyle={{ backgroundColor: "#1A1B1D" }}
+        handleIndicatorStyle={{ backgroundColor: activeColor }}
+        bottomInset={insets.bottom}
+        android_keyboardInputMode="adjustResize"
+      >
+        <BottomSheetView style={{ flex: 1, paddingBottom: insets.bottom }}>
+          <View style={{ paddingHorizontal: 16, paddingTop: 12, flex: 1 }}>
+            <View className="flex-row items-center justify-between mb-3">
+              <Text className="text-white font-semibold" style={{ fontSize: 18 }}>
+                Delivery Instructions
+              </Text>
+              <Pressable
+                onPress={closeInstructionSheet}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                className="active:opacity-70"
+              >
+                <Ionicons name="close" size={24} color="#FFFFFF" />
+              </Pressable>
+            </View>
+            <ScrollView
+              style={{ flex: 1 }}
+              showsVerticalScrollIndicator={true}
+              contentContainerStyle={{ paddingBottom: 20 }}
+            >
+              <Text className="text-[#E5E7EB]" style={{ fontSize: 16, lineHeight: 22 }}>
+                {instructionSheetText || "No instructions provided."}
+              </Text>
+            </ScrollView>
+          </View>
+        </BottomSheetView>
+      </BottomSheetModal>
 
       {/* Stats Modal */}
       <StatsScreen visible={showStatsModal} onClose={() => setShowStatsModal(false)} />
@@ -2034,7 +2149,7 @@ export default function HistoryScreen() {
                         marginLeft: 16,
                       }}
                     >
-                      <Ionicons name="navigate" size={24} color="#3A3A3A" />
+                      <Ionicons name="navigate" size={24} color="#9CA3AF" />
                       <Text className="text-[#9CA3AF] text-xs font-medium mt-1">Route</Text>
                     </Pressable>
                   </Animated.View>
@@ -2046,6 +2161,11 @@ export default function HistoryScreen() {
                     <Pressable
                       onPressIn={() => {
                         if (!hasChanges) return;
+                        setShowTipSaveCheckmark(true);
+                        setTipSaveCheckmarkNonce((n: number) => n + 1);
+                        setTimeout(() => {
+                          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                        }, 600);
                         // Scale down on press (30% faster animation) with text to checkmark transition
                         Animated.parallel([
                           Animated.spring(tipSaveButtonScale, {
@@ -2075,14 +2195,14 @@ export default function HistoryScreen() {
                       }}
                       disabled={!hasChanges}
                       className={`rounded-xl items-center justify-center ${
-                        hasChanges ? "" : "bg-white/10 opacity-50"
+                        hasChanges ? "" : "bg-[#2A2E33]"
                       }`}
                       style={{ 
                         minWidth: 168, 
                         paddingHorizontal: 20, 
                         paddingTop: 24, 
                         paddingBottom: 24,
-                        backgroundColor: hasChanges ? activeColor : undefined
+                        backgroundColor: hasChanges ? activeColor : "#2A2E33"
                       }}
                     >
                       <Animated.View style={{ position: 'absolute', opacity: tipSaveButtonTextOpacity }}>
@@ -2090,8 +2210,28 @@ export default function HistoryScreen() {
                           Save
                         </Text>
                       </Animated.View>
-                      <Animated.View style={{ position: 'absolute', opacity: tipSaveButtonCheckOpacity }}>
-                        <Ionicons name="checkmark-circle" size={26} color="#0F1112" />
+                      <Animated.View 
+                        style={{ 
+                          position: 'absolute', 
+                          opacity: tipSaveButtonCheckOpacity,
+                          backgroundColor: 'transparent',
+                          overflow: 'visible',
+                          zIndex: 10
+                        }}
+                      >
+                        {showTipSaveCheckmark && (
+                          <View style={{ backgroundColor: 'transparent' }}>
+                            <AppLottie
+                              key={tipSaveCheckmarkNonce}
+                              source={require("../../assets/lotties/checkmark.json")}
+                              size={42.5}
+                              loop={false}
+                              autoPlay={true}
+                              renderMode="HARDWARE"
+                              style={{ backgroundColor: 'transparent' }}
+                            />
+                          </View>
+                        )}
                       </Animated.View>
                     </Pressable>
                   </Animated.View>
@@ -2130,7 +2270,7 @@ export default function HistoryScreen() {
                         marginRight: 16,
                       }}
                     >
-                      <Ionicons name="business" size={24} color="#3A3A3A" />
+                      <Ionicons name="business" size={24} color="#9CA3AF" />
                       <Text className="text-[#9CA3AF] text-xs font-medium mt-1">Log</Text>
                     </Pressable>
                   </Animated.View>

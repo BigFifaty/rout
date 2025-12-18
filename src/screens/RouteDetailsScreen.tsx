@@ -58,7 +58,7 @@ import GateCodePreAlertBanner from "../components/GateCodePreAlertBanner";
 import { onFirstOrderOfShift } from "../services/stats-notifications";
 import { requestNotificationPermissions } from "../services/notification-service";
 import { useSafeAreaInsets, SafeAreaView } from "react-native-safe-area-context";
-import { parseDeliveryInstructions, getInstructionEmojis, getInstructionEmoji, formatInstructionSubtitle } from "../utils/instruction-parser";
+import { parseDeliveryInstructions, getInstructionEmojis, getInstructionEmoji, formatInstructionSubtitle, hasLeaveInstruction } from "../utils/instruction-parser";
 import { BlurView } from "expo-blur";
 
 // Format money helper - returns string like "$5.00"
@@ -634,8 +634,9 @@ export default function RouteDetailsScreen() {
     const specialInstructions = (address.specialInstructions || "").toLowerCase();
     const notes = (address.notes || "").toLowerCase();
     
-    // Check specialInstructions first (user selection)
-    if (specialInstructions.includes("leave at door") || specialInstructions.includes("leave at the door")) {
+    // Use centralized leave detection for consistency
+    // Check specialInstructions first (user selection takes priority)
+    if (hasLeaveInstruction(undefined, address.specialInstructions)) {
       return "Leave at Door";
     } else if (specialInstructions.includes("text")) {
       return "Text";
@@ -646,7 +647,8 @@ export default function RouteDetailsScreen() {
     }
     
     // Fall back to notes if no specialInstructions
-    if (notes.includes("leave at door") || notes.includes("leave at the door")) {
+    // Use centralized function to catch all leave variants
+    if (hasLeaveInstruction(address.notes, undefined)) {
       return "Leave at Door";
     } else if (notes.includes("text")) {
       return "Text";
@@ -815,7 +817,11 @@ export default function RouteDetailsScreen() {
     const displayName = getDisplayNameForAddress(address.address, vaultEntries);
 
     // Parse delivery instructions
-    const instructions = address.instructions || parseDeliveryInstructions(address.notes, address.specialInstructions);
+    const instructions = address.instructions || parseDeliveryInstructions(
+      address.notes ?? address.originalInstructions,
+      address.specialInstructions,
+      address.originalInstructions
+    );
     const instructionEmoji = getInstructionEmojis(instructions)[0]; // Get single emoji
     const instructionSubtitle = formatInstructionSubtitle(instructions);
 

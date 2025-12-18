@@ -30,6 +30,7 @@ import { useNavigation, useRoute, useFocusEffect } from "@react-navigation/nativ
 import { canAddVaultEntry } from "../utils/pro-gating";
 import ProPaywallModal from "../components/ProPaywallModal";
 import { useSettingsStore, isProActive, HERO_THEMES } from "../state/settings-store";
+import AppLottie from "../components/ui/app-lottie";
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 
@@ -53,6 +54,9 @@ export default function VaultScreen() {
   const [viewingPhoto, setViewingPhoto] = useState<string | null>(null);
   const [showStatsModal, setShowStatsModal] = useState(false);
   const [showPaywall, setShowPaywall] = useState(false);
+  const [showVaultSaveCheckmark, setShowVaultSaveCheckmark] = useState(false);
+  const [vaultSaveCheckmarkNonce, setVaultSaveCheckmarkNonce] = useState(0);
+  const [isSavingEntry, setIsSavingEntry] = useState(false);
 
   // Toast state for delete confirmation
   const [toastVisible, setToastVisible] = useState(false);
@@ -251,6 +255,7 @@ export default function VaultScreen() {
     if (!keepCheckmark) {
       saveButtonTextOpacity.setValue(1);
       saveButtonCheckOpacity.setValue(0);
+      setShowVaultSaveCheckmark(false);
     }
     // If keepCheckmark is true, text stays hidden and checkmark stays visible until animation completes
     // Animate out to the right (off-screen)
@@ -260,12 +265,14 @@ export default function VaultScreen() {
       useNativeDriver: true,
     }).start(() => {
       setShowAddModal(false);
+      setIsSavingEntry(false);
       // Reset animation value for next open
       modalSlideAnim.setValue(SCREEN_WIDTH);
       panX.setValue(0);
       // Reset checkmark and text opacity after modal closes (always reset here, after animation completes)
       saveButtonCheckOpacity.setValue(0);
       saveButtonTextOpacity.setValue(1);
+      setShowVaultSaveCheckmark(false);
     });
   };
 
@@ -304,8 +311,12 @@ export default function VaultScreen() {
   };
 
   const handleSaveEntry = async () => {
+    if (isSavingEntry) return;
+    setIsSavingEntry(true);
+
     if (!formName.trim() || !formAddress.trim()) {
       Alert.alert("Missing Info", "Please enter at least a name and address.");
+      setIsSavingEntry(false);
       return;
     }
 
@@ -326,6 +337,7 @@ export default function VaultScreen() {
       const canAdd = canAddVaultEntry(entries.length);
       if (!canAdd.canAdd) {
         setShowPaywall(true);
+        setIsSavingEntry(false);
         return;
       }
 
@@ -339,15 +351,12 @@ export default function VaultScreen() {
       });
     }
 
-    // Haptic feedback
-    await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    // Keep modal open briefly so the checkmark Lottie has time to play
+    await new Promise((resolve) => setTimeout(resolve, 1300));
 
-    // Close modal immediately but keep checkmark visible during close animation
+    // Close modal after delay but keep checkmark visible during close animation
     handleCloseModal(true);
     resetForm();
-
-    // Show success toast
-    showToast("Saved");
   };
 
   const handlePickPhoto = async () => {
@@ -1345,6 +1354,12 @@ export default function VaultScreen() {
                       >
                         <Pressable
                           onPressIn={() => {
+                            if (isSavingEntry) return;
+                            setShowVaultSaveCheckmark(true);
+                            setVaultSaveCheckmarkNonce((n: number) => n + 1);
+                            setTimeout(() => {
+                              Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                            }, 600);
                             // Scale down on press (30% faster animation) with text to checkmark transition
                             Animated.parallel([
                               Animated.spring(saveButtonScale, {
@@ -1366,9 +1381,11 @@ export default function VaultScreen() {
                             ]).start();
                           }}
                           onPressOut={async () => {
+                            if (isSavingEntry) return;
                             // Save immediately after checkmark appears (menu will close with checkmark visible)
                             await handleSaveEntry();
                           }}
+                          disabled={isSavingEntry}
                           className="rounded-xl items-center justify-center"
                           style={{ paddingHorizontal: 100, paddingTop: 26, paddingBottom: 26, backgroundColor: activeColor }}
                         >
@@ -1376,7 +1393,15 @@ export default function VaultScreen() {
                             <Text className="font-bold" style={{ fontSize: 21, color: '#1A1A1A' }}>Save</Text>
                           </Animated.View>
                           <Animated.View style={{ position: 'absolute', opacity: saveButtonCheckOpacity }}>
-                            <Ionicons name="checkmark-circle" size={26} color="#1A1A1A" />
+                            {showVaultSaveCheckmark && (
+                              <AppLottie
+                                key={vaultSaveCheckmarkNonce}
+                                source={require("../../assets/lotties/checkmark.json")}
+                                size={42.5}
+                                loop={false}
+                                autoPlay={true}
+                              />
+                            )}
                           </Animated.View>
                         </Pressable>
                       </Animated.View>
