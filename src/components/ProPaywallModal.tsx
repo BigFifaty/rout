@@ -323,42 +323,64 @@ export default function ProPaywallModal({
               <Text style={styles.errorText}>{errorMessage}</Text>
             )}
 
-            {/* Subscription Price */}
-            <Text style={{ color: "#9CA3AF", fontSize: 15, textAlign: "center", marginBottom: 12 }}>
-              {offering ? `${offering.product.priceString} per month – auto-renewing` : "Loading price..."}
-            </Text>
-            {/* Action Buttons */}
-            <View style={styles.actionsContainer}>
-              <Pressable
-                onPress={handleUpgrade}
-                disabled={isPurchasing || isLoadingOfferings || !offering}
-                style={[
-                  styles.upgradeButtonWrapper,
-                  (isPurchasing || isLoadingOfferings || !offering) && styles.disabledButton,
-                ]}
-              >
-                <Animated.View style={{ borderRadius: 16, overflow: "hidden" }}>
-                  <AnimatedLinearGradient
-                    colors={[
-                      gradientAnim.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: ["#1F6DDB", "#53A7FF"],
-                      }),
-                      gradientAnim.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: ["#53A7FF", "#1F6DDB"],
-                      }),
-                    ]}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 0 }}
-                    style={[styles.upgradeButton]}
-                  >
-                    <Text style={styles.upgradeButtonText}>Subscribe</Text>
-                  </AnimatedLinearGradient>
-                </Animated.View>
-              </Pressable>
+            {isLoadingOfferings && (
+              <View style={styles.offeringsLoading}>
+                <ActivityIndicator size="small" color="#9CA3AF" />
+                <Text style={styles.offeringsLoadingText}>Loading subscription…</Text>
+              </View>
+            )}
 
-            </View>
+            {!isLoadingOfferings && !offering && (
+              <View style={styles.unavailableContainer}>
+                <Text style={styles.unavailableText}>
+                  Subscriptions are temporarily unavailable.
+                </Text>
+                <Pressable onPress={loadOfferings} style={styles.retryButton}>
+                  <Text style={styles.retryButtonText}>Try again</Text>
+                </Pressable>
+              </View>
+            )}
+
+            {offering && (
+              <>
+                {/* Subscription Price */}
+                <Text style={{ color: "#9CA3AF", fontSize: 15, textAlign: "center", marginBottom: 12 }}>
+                  {`${offering.product.priceString} per month – auto-renewing`}
+                </Text>
+
+                {/* Action Buttons */}
+                <View style={styles.actionsContainer}>
+                  <Pressable
+                    onPress={handleUpgrade}
+                    disabled={isPurchasing || isLoadingOfferings || !offering}
+                    style={[
+                      styles.upgradeButtonWrapper,
+                      (isPurchasing || isLoadingOfferings || !offering) && styles.disabledButton,
+                    ]}
+                  >
+                    <Animated.View style={{ borderRadius: 16, overflow: "hidden" }}>
+                      <AnimatedLinearGradient
+                        colors={[
+                          gradientAnim.interpolate({
+                            inputRange: [0, 1],
+                            outputRange: ["#1F6DDB", "#53A7FF"],
+                          }),
+                          gradientAnim.interpolate({
+                            inputRange: [0, 1],
+                            outputRange: ["#53A7FF", "#1F6DDB"],
+                          }),
+                        ]}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 0 }}
+                        style={[styles.upgradeButton]}
+                      >
+                        <Text style={styles.upgradeButtonText}>Subscribe</Text>
+                      </AnimatedLinearGradient>
+                    </Animated.View>
+                  </Pressable>
+                </View>
+              </>
+            )}
 
             {/* Reassurance Footer */}
             <Text

@@ -3,7 +3,7 @@
     "name": "Rout",
     "slug": "rout-smart-delivery-log",
     "scheme": "rout",
-    "version": "1.0.4",
+    "version": "1.0.5",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
