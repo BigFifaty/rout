@@ -60,7 +60,6 @@ export default function App() {
         await Purchases.configure({
           apiKey,
           appUserID: null,
-          useStoreKit2: true,
         });
 
         console.log("[RC] Initialized");
