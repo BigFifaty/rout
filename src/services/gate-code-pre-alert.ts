@@ -149,10 +149,9 @@ export const checkAndTriggerPreAlert = (): string | null => {
   // Calculate threshold (arrival radius + pre-alert distance)
   const threshold = arrivalRadius + PRE_ALERT_DISTANCE_METERS;
 
-  // Check if within pre-alert range (between threshold and arrival radius)
-  // Don't trigger if already within arrival radius
-  if (distanceMeters <= threshold && distanceMeters > arrivalRadius) {
-    // Mark as triggered
+  // Trigger gate code pre-alert as soon as we enter the pre-alert range
+  // Fire once per stop and do not rely on a narrow distance window
+  if (distanceMeters <= threshold) {
     markPreAlertTriggered(currentStop.id);
     return currentStop.gateCode;
   }

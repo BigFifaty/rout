@@ -257,45 +257,29 @@ const getEmojiCues = (stop: GeofenceStop): string => {
  */
 const sendProximityNotification = async (stop: GeofenceStop): Promise<void> => {
   try {
-    // Title: full stop address (street + unit if we have it)
-    let title = stop.address.split(",")[0]; // Get street address (first part before comma)
-    if (stop.apartmentNumber) {
-      // Append unit/apartment to the title
-      title = `${title}, ${stop.apartmentNumber}`;
-    }
+    // Title: emoji + street address (single clean line)
+    const isApt = isApartment(stop);
+    const locationEmoji = isApt ? "🏢" : "🏠";
+    let title = `${locationEmoji} ${stop.address.split(",")[0]}`;
 
-    // Subtitle: apartment/building and gate code, combined into a short string
-    const subtitleParts: string[] = [];
-    if (stop.apartmentNumber) {
-      // Format apartment number (could be "Apt 304", "Bldg 7", "Unit 215", "304", etc.)
-      const aptLower = stop.apartmentNumber.toLowerCase().trim();
-      if (aptLower.startsWith("apt") || aptLower.startsWith("bldg") || aptLower.startsWith("unit") || aptLower.startsWith("room")) {
-        // Already formatted (e.g., "Apt 304", "Bldg 7", "Unit 215")
-        subtitleParts.push(stop.apartmentNumber.trim());
-      } else {
-        // Just a number or code, add "Apt" prefix
-        subtitleParts.push(`Apt ${stop.apartmentNumber.trim()}`);
-      }
-    }
-    if (stop.gateCode) {
-      subtitleParts.push(`Gate: ${stop.gateCode}`);
-    }
-    const subtitle = subtitleParts.length > 0 
-      ? subtitleParts.join(" • ")
-      : (Platform.OS === "ios" ? "House delivery" : ""); // Only show fallback on iOS
-
-    // Body: the exact customer instructions text from the order
-    // Use specialInstructions first, then notes, then fallback to preset behavior
-    let body = "";
+    // Body: instructions first, gate code on its own line if present
+    let instructionLine = "";
     if (stop.specialInstructions && stop.specialInstructions.trim()) {
-      body = stop.specialInstructions.trim();
+      instructionLine = stop.specialInstructions.trim();
     } else if (stop.notes && stop.notes.trim()) {
-      body = stop.notes.trim();
+      instructionLine = stop.notes.trim();
     } else {
-      // Fallback to preset behavior based on common patterns
-      // Default to "Meet at door" if no instructions
-      body = "Meet at door";
+      instructionLine = "Meet at door";
     }
+
+    const bodyLines: string[] = [];
+    bodyLines.push(instructionLine);
+
+    if (stop.gateCode) {
+      bodyLines.push(`🔑 Gate code: ${stop.gateCode}`);
+    }
+
+    const body = bodyLines.join("\n");
 
     console.log(`[Proximity] Sending notification for stop ${stop.id}: ${title}`);
 
@@ -311,11 +295,6 @@ const sendProximityNotification = async (stop: GeofenceStop): Promise<void> => {
         route: "RouteDetails"
       },
     };
-
-    // Add subtitle for iOS (Expo Notifications supports subtitle on iOS)
-    if (Platform.OS === "ios" && subtitle) {
-      (notificationContent as any).subtitle = subtitle;
-    }
 
     await Notifications.scheduleNotificationAsync({
       content: notificationContent,
