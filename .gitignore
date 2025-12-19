@@ -4,3 +4,13 @@ dist/
 build/
 *.tar.gz
 *.tmp
+
+# Build artifacts
+builds/
+*.apk
+*.aab
+*.ipa
+*.dylib
+Route.app/
+ios/build/
+android/app/build/
