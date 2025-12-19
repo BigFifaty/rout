@@ -4,20 +4,12 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
 
 // ============================================================================
-// TESTFLIGHT PRO MODE OVERRIDE - GLOBAL FORCE PRO FOR TESTFLIGHT BUILDS
+// FORCE PRO MODE FLAGS - DISABLED FOR PRODUCTION
 // ============================================================================
-// This flag forces ALL Pro checks to return true, ignoring RevenueCat,
-// persisted values, and any other source. Set to false to disable override.
-export const FORCE_PRO_MODE_TESTFLIGHT = true;
-// ============================================================================
-
-// ============================================================================
-// ANDROID PRO MODE OVERRIDE - FORCE PRO FOR ANDROID BUILDS
-// ============================================================================
-// This flag forces ALL Pro checks to return true on Android, ignoring RevenueCat,
-// persisted values, and any other source. Set to false to disable override.
-// Does not affect iOS behavior.
-export const FORCE_PRO_MODE_ANDROID = true;
+// These flags are disabled. Pro status is ONLY determined by RevenueCat entitlements.
+// Dev-only Pro shortcuts may exist ONLY if manually toggled at runtime and default to OFF.
+export const FORCE_PRO_MODE_TESTFLIGHT = false;
+export const FORCE_PRO_MODE_ANDROID = false;
 // ============================================================================
 
 export interface HeroTheme {
@@ -296,11 +288,11 @@ export const useSettingsStore = create<SettingsState>()(
       dummyRouteOnOCR: false, // Dummy route on OCR disabled by default
       showTips: true, // Show tips by default
       trackMileage: true, // Track mileage by default
-      isProUser: true, // TEMP: Pro by default for TestFlight build
+      isProUser: false, // Pro status determined ONLY by RevenueCat entitlements
       lastFreeRouteDate: null, // No free route used yet (kept for backward compatibility)
       freeRouteCountToday: 0, // Number of free routes used today
       freeRouteCountDate: null, // Date for which freeRouteCountToday applies
-      forceProDevMode: true, // TEMP: Dev mode enabled by default for TestFlight build
+      forceProDevMode: false, // Dev-only Pro shortcut, defaults to OFF
       marchingAntsEnabled: false, // Will be set to true for pro users in onRehydrateStorage
       hasSetMarchingAntsDefault: false, // Track if default has been set
       gateCodePreAlertEnabled: true, // Default ON for Pro users
@@ -324,36 +316,15 @@ export const useSettingsStore = create<SettingsState>()(
       setShowTips: (enabled) => set({ showTips: enabled }),
       setTrackMileage: (enabled) => set({ trackMileage: enabled }),
       setProUser: (value) => {
-        // DEV MODE: Always allow manual toggling in dev builds
-        if (__DEV__) {
-          set({ isProUser: value });
-          return;
-        }
-        // TESTFLIGHT OVERRIDE: Ignore all Pro status updates when override is active
-        if (FORCE_PRO_MODE_TESTFLIGHT) {
-          return; // No-op: don't allow RevenueCat or any other source to override
-        }
-        // ANDROID OVERRIDE: Ignore all Pro status updates when override is active on Android
-        if (FORCE_PRO_MODE_ANDROID && Platform.OS === "android") {
-          return; // No-op: don't allow RevenueCat or any other source to override on Android
-        }
+        // Pro status is set by RevenueCat entitlements
         set({ isProUser: value });
       },
       setForceProDevMode: (value) => {
-        // DEV MODE: Always allow manual toggling in dev builds
+        // Dev-only Pro shortcut - only available in dev builds
         if (__DEV__) {
           set({ forceProDevMode: value });
-          return;
         }
-        // TESTFLIGHT OVERRIDE: Ignore dev mode updates when override is active
-        if (FORCE_PRO_MODE_TESTFLIGHT) {
-          return; // No-op: override is always active
-        }
-        // ANDROID OVERRIDE: Ignore dev mode updates when override is active on Android
-        if (FORCE_PRO_MODE_ANDROID && Platform.OS === "android") {
-          return; // No-op: override is always active on Android
-        }
-        set({ forceProDevMode: value });
+        // In production/TestFlight, this toggle does nothing
       },
       setLastFreeRouteDate: (dateString) => set({ lastFreeRouteDate: dateString }),
       setFreeRouteCountToday: (count) => set({ freeRouteCountToday: count }),
@@ -366,24 +337,9 @@ export const useSettingsStore = create<SettingsState>()(
     {
       name: "rout-settings-storage",
       storage: createJSONStorage(() => AsyncStorage),
-      // Apply Pro mode overrides AFTER hydration completes to preserve persisted values like storeAddress
+      // Set marching ants default based on pro status after hydration
       onRehydrateStorage: () => (state) => {
         if (state) {
-          // DEV MODE: Don't override if user has manually toggled Pro mode off
-          // In dev mode, allow manual control via settings toggles
-          if (!__DEV__) {
-            // TESTFLIGHT OVERRIDE: Force Pro mode after hydration, preserving all other persisted values
-            if (FORCE_PRO_MODE_TESTFLIGHT) {
-              state.isProUser = true;
-              state.forceProDevMode = true;
-            }
-            // ANDROID OVERRIDE: Force Pro mode after hydration on Android, preserving all other persisted values
-            if (FORCE_PRO_MODE_ANDROID && Platform.OS === "android") {
-              state.isProUser = true;
-              state.forceProDevMode = true;
-            }
-          }
-          
           // Set marching ants default to true for pro users (on first launch only)
           const isPro = getIsProUser();
           
@@ -401,62 +357,46 @@ export const useSettingsStore = create<SettingsState>()(
 
 /**
  * GLOBAL PRO STATUS HELPER - Use this instead of reading isProUser directly
- * This function ALWAYS returns true when FORCE_PRO_MODE_TESTFLIGHT is enabled,
- * or when FORCE_PRO_MODE_ANDROID is enabled on Android,
- * regardless of RevenueCat, persisted values, or any other source.
- * In dev mode, respects manual toggles.
+ * Pro status is ONLY determined by RevenueCat entitlements.
+ * In dev mode, respects manual toggles and forceProDevMode.
  */
 export const getIsProUser = (): boolean => {
-  // DEV MODE: Respect manual toggles in dev builds
+  const state = useSettingsStore.getState();
+  // In dev mode, allow manual override via forceProDevMode
   if (__DEV__) {
-    return useSettingsStore.getState().isProUser;
+    return state.isProUser || state.forceProDevMode;
   }
-  if (FORCE_PRO_MODE_TESTFLIGHT) {
-    return true; // Override: always Pro in TestFlight
-  }
-  if (FORCE_PRO_MODE_ANDROID && Platform.OS === "android") {
-    return true; // Override: always Pro on Android
-  }
-  return useSettingsStore.getState().isProUser;
+  // In production/TestFlight, only RevenueCat entitlements determine Pro status
+  return state.isProUser;
 };
 
 /**
  * GLOBAL PRO DEV MODE HELPER - Use this instead of reading forceProDevMode directly
- * In dev mode, respects manual toggles.
+ * Dev-only Pro shortcut - only available in dev builds, defaults to OFF.
  */
 export const getForceProDevMode = (): boolean => {
-  // DEV MODE: Respect manual toggles in dev builds
+  // Only available in dev builds
   if (__DEV__) {
     return useSettingsStore.getState().forceProDevMode;
   }
-  if (FORCE_PRO_MODE_TESTFLIGHT) {
-    return true; // Override: always enabled in TestFlight
-  }
-  if (FORCE_PRO_MODE_ANDROID && Platform.OS === "android") {
-    return true; // Override: always enabled on Android
-  }
-  return useSettingsStore.getState().forceProDevMode;
+  // In production/TestFlight, always returns false
+  return false;
 };
 
 /**
- * GLOBAL PRO STATUS CHECK - Returns true if user has Pro access (via any method)
+ * GLOBAL PRO STATUS CHECK - Returns true if user has Pro access
  * Use this in components and utilities instead of checking isProUser directly
- * In dev mode, respects manual toggles.
+ * Pro status is ONLY determined by RevenueCat entitlements.
+ * In dev mode, respects manual toggles and forceProDevMode.
  */
 export const isProActive = (): boolean => {
-  // DEV MODE: Respect manual toggles in dev builds
+  const state = useSettingsStore.getState();
+  // In dev mode, allow manual override via forceProDevMode
   if (__DEV__) {
-    const state = useSettingsStore.getState();
     return state.isProUser || state.forceProDevMode;
   }
-  if (FORCE_PRO_MODE_TESTFLIGHT) {
-    return true; // Override: always Pro in TestFlight
-  }
-  if (FORCE_PRO_MODE_ANDROID && Platform.OS === "android") {
-    return true; // Override: always Pro on Android
-  }
-  const state = useSettingsStore.getState();
-  return state.isProUser || state.forceProDevMode;
+  // In production/TestFlight, only RevenueCat entitlements determine Pro status
+  return state.isProUser;
 };
 
 // Helper function to get store address (from settings or fallback)
