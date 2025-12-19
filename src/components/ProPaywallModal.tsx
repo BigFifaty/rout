@@ -39,7 +39,6 @@ export default function ProPaywallModal({
   const [isPurchasing, setIsPurchasing] = useState(false);
   const [isRestoring, setIsRestoring] = useState(false);
   const [isLoadingOfferings, setIsLoadingOfferings] = useState(false);
-  const [offeringsAvailable, setOfferingsAvailable] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const [offering, setOffering] = useState<any>(null);
@@ -50,12 +49,10 @@ export default function ProPaywallModal({
       const offerings = await Purchases.getOfferings();
       if (offerings.current && offerings.current.availablePackages.length > 0) {
         setOffering(offerings.current.availablePackages[0]);
-        setOfferingsAvailable(true);
       } else {
-        setOfferingsAvailable(false);
+        setErrorMessage("Subscriptions are temporarily unavailable. Please try again.");
       }
     } catch (e) {
-      setOfferingsAvailable(false);
       setErrorMessage("Unable to load purchase options.");
     } finally {
       setIsLoadingOfferings(false);
