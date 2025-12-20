@@ -469,6 +469,9 @@ export default function ManualAddStopScreen() {
             (navigation as any).navigate("HistoryTab");
           }, 2000);
         } else {
+          // Keep screen open briefly so the checkmark Lottie has time to play
+          await new Promise((resolve) => setTimeout(resolve, 1100));
+          
           navigation.goBack();
           // Navigate to root-level RouteDetails screen
           // Navigation hierarchy: ManualAddStopScreen -> HomeStack -> TabNavigator -> RootStack
@@ -524,6 +527,9 @@ export default function ManualAddStopScreen() {
             (navigation as any).navigate("HistoryTab");
           }, 2000);
         } else {
+          // Keep screen open briefly so the checkmark Lottie has time to play
+          await new Promise((resolve) => setTimeout(resolve, 1100));
+          
           navigation.goBack();
           // Navigate to root-level RouteDetails screen
           // Navigation hierarchy: ManualAddStopScreen -> HomeStack -> TabNavigator -> RootStack
@@ -1071,13 +1077,13 @@ export default function ManualAddStopScreen() {
         {/* Floating Add Stop pill */}
         <Pressable
           onPress={handleAddStop}
-          className="absolute self-center rounded-full px-5 py-3 flex-row items-center bg-[#1A1D20] border border-white/10 active:opacity-80"
+          className="absolute self-center rounded-full px-5 py-3 flex-row items-center bg-[#1A1D20] active:opacity-80"
           style={{
             bottom: 120, // sits above the footer CTA
           }}
         >
           <Text className="font-bold text-base mr-2" style={{ color: activeColor }}>+</Text>
-          <Text className="text-[#9CA3AF] font-bold text-sm">Add Stop</Text>
+          <Text className="text-[#9CA3AF] font-bold text-sm">Add stop</Text>
         </Pressable>
 
         {/* Fixed footer button */}
@@ -1135,26 +1141,20 @@ export default function ManualAddStopScreen() {
                 await handleSubmit();
               }}
               disabled={isSubmitting || !hasAddress}
-              className={`rounded-xl py-4 items-center justify-center ${
-                hasAddress ? "" : "bg-white/10"
-              }`}
+              className={`rounded-xl py-4 items-center justify-center`}
               style={{ 
                 minHeight: 56,
-                backgroundColor: hasAddress ? activeColor : undefined
+                backgroundColor: hasAddress ? activeColor : "rgba(255, 255, 255, 0.08)"
               }}
             >
-              <Animated.View style={{ position: 'absolute', opacity: routeButtonTextOpacity }}>
-                <Text className={`text-lg font-bold ${hasAddress ? "text-[#0F1112]" : "text-[#9CA3AF]"}`}>
-                  {currentRoute ? "Add to Route" : "Route"}
-                </Text>
-              </Animated.View>
-              <Animated.View 
-                style={{ 
-                  position: 'absolute', 
-                  opacity: routeButtonCheckOpacity,
-                  transform: [{ scale: routeButtonCheckScale }],
-                }}
-              >
+              {!showRouteSaveCheckmark && (
+                <Animated.View style={{ position: "absolute" }}>
+                  <Text className={`text-lg font-bold ${hasAddress ? "text-[#0F1112]" : "text-[#6B7280]"}`}>
+                    {currentRoute ? "Add to route" : "Start route"}
+                  </Text>
+                </Animated.View>
+              )}
+              <Animated.View style={{ position: 'absolute', opacity: routeButtonCheckOpacity }}>
                 {showRouteSaveCheckmark && (
                   <AppLottie
                     key={routeSaveCheckmarkNonce}

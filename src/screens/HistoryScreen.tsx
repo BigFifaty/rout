@@ -1270,7 +1270,7 @@ export default function HistoryScreen() {
                   style={{ 
                     position: "relative", 
                     overflow: "visible",
-                    backgroundColor: "#1A1B1D" // Solid blue-tinted gray for all cards
+                    backgroundColor: "#1A1C1E" // Dark grey with very subtle cool blue tint
                   }}
                   accessibilityElementsHidden={isDimmed}
                   importantForAccessibility={isDimmed ? "no-hide-descendants" : "auto"}
@@ -1996,8 +1996,6 @@ export default function HistoryScreen() {
                         className="flex-row items-center px-3 py-2 active:opacity-70"
                         style={{
                           backgroundColor: "rgba(255, 255, 255, 0.03)",
-                          borderWidth: 1,
-                          borderColor: "#2A2A2A",
                           borderRadius: 12,
                         }}
                         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -2016,8 +2014,6 @@ export default function HistoryScreen() {
                         className="flex-row items-center px-3 py-2 active:opacity-70"
                         style={{
                           backgroundColor: "rgba(255, 255, 255, 0.03)",
-                          borderWidth: 1,
-                          borderColor: "#2A2A2A",
                           borderRadius: 12,
                         }}
                         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -2025,7 +2021,7 @@ export default function HistoryScreen() {
                         accessibilityRole="button"
                       >
                         <Ionicons name="navigate" size={16} color="#9CA3AF" style={{ marginRight: 6 }} />
-                        <Text className="text-[#9CA3AF] text-sm font-medium">Re-route</Text>
+                        <Text className="text-[#9CA3AF] text-sm font-medium">Route</Text>
                       </Pressable>
                     </View>
                   </AnimatedReanimated.View>
@@ -2524,19 +2520,17 @@ export default function HistoryScreen() {
                         }, 100);
                       }}
                       disabled={!hasChanges}
-                      className={`rounded-xl items-center justify-center ${
-                        hasChanges ? "" : "bg-[#2A2E33]"
-                      }`}
+                      className={`rounded-xl items-center justify-center`}
                       style={{ 
                         minWidth: 168, 
                         paddingHorizontal: 20, 
                         paddingTop: 24, 
                         paddingBottom: 24,
-                        backgroundColor: hasChanges ? activeColor : "#2A2E33"
+                        backgroundColor: hasChanges ? activeColor : "#222222"
                       }}
                     >
                       <Animated.View style={{ position: 'absolute', opacity: tipSaveButtonTextOpacity }}>
-                        <Text className={`font-bold ${hasChanges ? "text-[#0F1112]" : "text-[#9CA3AF]"}`} style={{ fontSize: 20, fontWeight: "700" }}>
+                        <Text className={`font-bold ${hasChanges ? "text-[#0F1112]" : "text-[#343434]"}`} style={{ fontSize: 20, fontWeight: "700" }}>
                           Save
                         </Text>
                       </Animated.View>

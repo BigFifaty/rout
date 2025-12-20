@@ -2336,7 +2336,7 @@ export default function HomeScreen() {
                                 await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                               }, 50);
                             }, 300);
-                            // Add 0.6s delay before navigating to custom route screen (iOS only - needed for Lottie animation)
+                            // Add 0.5s delay before navigating to custom route screen (iOS only - needed for Lottie animation)
                             setTimeout(() => {
                               (navigation as any).navigate("ManualAddStop");
                               // Reset animation after navigation
@@ -2344,7 +2344,7 @@ export default function HomeScreen() {
                                 bottomPlusButtonLottieRef.current?.reset();
                                 bottomPlusButtonLottieRef.current?.pause();
                               }, 200);
-                            }, 600);
+                            }, 500);
                           } else {
                             // Android: Navigate immediately (no delay needed for static image)
                             await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
