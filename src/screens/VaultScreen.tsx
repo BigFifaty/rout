@@ -14,6 +14,7 @@ import {
   Animated,
   PanResponder,
   useColorScheme,
+  Easing,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import PlusIcon from "../../assets/plus.png";
@@ -66,13 +67,54 @@ export default function VaultScreen() {
   // New state for delete modal
   const [deleteTarget, setDeleteTarget] = useState<VaultEntry | null>(null);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const isClosingDeleteModal = useRef(false);
 
   // Delete Modal Animations
   const deleteFadeAnim = useRef(new Animated.Value(0)).current;
   const deleteSlideAnim = useRef(new Animated.Value(40)).current;
 
+  // Handle closing the delete modal with animation
+  const closeDeleteModal = () => {
+    // Prevent multiple simultaneous close animations
+    if (isClosingDeleteModal.current) return;
+    isClosingDeleteModal.current = true;
+
+    // Stop any running animations first
+    deleteFadeAnim.stopAnimation();
+    deleteSlideAnim.stopAnimation();
+
+    // Animate slide-down first, then set showDeleteModal to false after animation completes
+    Animated.parallel([
+      Animated.timing(deleteFadeAnim, {
+        toValue: 0,
+        duration: 180,
+        useNativeDriver: true,
+        easing: Easing.out(Easing.cubic),
+      }),
+      Animated.timing(deleteSlideAnim, {
+        toValue: 40,
+        duration: 180,
+        useNativeDriver: true,
+        easing: Easing.out(Easing.cubic),
+      })
+    ]).start(() => {
+      // Only toggle showDeleteModal AFTER animation completes
+      isClosingDeleteModal.current = false;
+      setShowDeleteModal(false);
+      setDeleteTarget(null);
+    });
+  };
+
   useEffect(() => {
     if (showDeleteModal) {
+      // Reset closing flag when opening
+      isClosingDeleteModal.current = false;
+      
+      // Stop any running animations first
+      deleteFadeAnim.stopAnimation();
+      deleteSlideAnim.stopAnimation();
+      
+      // Opening animation: slide up and fade in
       deleteFadeAnim.setValue(0);
       deleteSlideAnim.setValue(40);
 
@@ -81,6 +123,7 @@ export default function VaultScreen() {
           toValue: 1,
           duration: 180,
           useNativeDriver: true,
+          easing: Easing.out(Easing.cubic),
         }),
         Animated.spring(deleteSlideAnim, {
           toValue: 0,
@@ -1513,52 +1556,55 @@ export default function VaultScreen() {
       visible={showDeleteModal}
       transparent
       animationType="none"
-      onRequestClose={() => setShowDeleteModal(false)}
+      onRequestClose={closeDeleteModal}
     >
-      <Animated.View
-        style={{
-          flex: 1,
-          justifyContent: "flex-end",
-          backgroundColor: deleteFadeAnim.interpolate({
-            inputRange: [0, 1],
-            outputRange: ["rgba(0,0,0,0)", "rgba(0,0,0,0.4)"]
-          })
-        }}
+      <Pressable
+        style={{ flex: 1 }}
+        onPress={closeDeleteModal}
       >
         <Animated.View
           style={{
-            transform: [{ translateY: deleteSlideAnim }],
-            backgroundColor: "#1A1B1D",
-            padding: 20,
-            borderTopLeftRadius: 20,
-            borderTopRightRadius: 20
+            flex: 1,
+            justifyContent: "flex-end",
+            backgroundColor: "rgba(0,0,0,0.4)",
+            opacity: deleteFadeAnim,
           }}
         >
           <Pressable
-            onPress={() => {
-              if (deleteTarget) {
-                deleteEntry(deleteTarget.id);
-                showToast("Deleted");
-              }
-              setShowDeleteModal(false);
-              setDeleteTarget(null);
-            }}
-            style={{ paddingVertical: 16 }}
+            onPress={(e) => e.stopPropagation()}
           >
-            <Text style={{ color: "#F87171", textAlign: "center", fontSize: 18, fontWeight: "700" }}>Delete</Text>
-          </Pressable>
+            <Animated.View
+              style={{
+                transform: [{ translateY: deleteSlideAnim }],
+                backgroundColor: "#1A1B1D",
+                padding: 20,
+                borderTopLeftRadius: 20,
+                borderTopRightRadius: 20
+              }}
+            >
+              <Pressable
+                onPress={() => {
+                  if (deleteTarget) {
+                    deleteEntry(deleteTarget.id);
+                    showToast("Deleted");
+                  }
+                  closeDeleteModal();
+                }}
+                style={{ paddingVertical: 16 }}
+              >
+                <Text style={{ color: "#F87171", textAlign: "center", fontSize: 18, fontWeight: "700" }}>Delete</Text>
+              </Pressable>
 
-          <Pressable
-            onPress={() => {
-              setShowDeleteModal(false);
-              setDeleteTarget(null);
-            }}
-            style={{ paddingVertical: 16 }}
-          >
-            <Text style={{ color: "#9CA3AF", textAlign: "center", fontSize: 16 }}>Cancel</Text>
+              <Pressable
+                onPress={closeDeleteModal}
+                style={{ paddingVertical: 16 }}
+              >
+                <Text style={{ color: "#9CA3AF", textAlign: "center", fontSize: 16 }}>Cancel</Text>
+              </Pressable>
+            </Animated.View>
           </Pressable>
         </Animated.View>
-      </Animated.View>
+      </Pressable>
     </Modal>
     </GestureHandlerRootView>
   );

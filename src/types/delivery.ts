@@ -6,6 +6,7 @@ export interface DeliveryInstructions {
   meetAtDoor: boolean;
   callOnArrival: boolean;
   phone: string | null;
+  knockOnDoor?: boolean;
 }
 
 export interface DeliveryAddress {

@@ -10,6 +10,7 @@ import { useMileageStore } from "../state/mileage-store";
 import { getStoreAddress, useSettingsStore } from "../state/settings-store";
 import { updateRouteLiveActivity, endRouteLiveActivity } from "../utils/liveActivity";
 import { checkAndTriggerPreAlert } from "./gate-code-pre-alert";
+import { formatNotificationForStop } from "../utils/notification-formatter";
 
 const GEOFENCE_TASK_NAME = "ROUT_GEOFENCE_TASK";
 const ARRIVAL_RADIUS_HOUSE = 80; // 80 meters for houses (increased by 20m)
@@ -257,29 +258,8 @@ const getEmojiCues = (stop: GeofenceStop): string => {
  */
 const sendProximityNotification = async (stop: GeofenceStop): Promise<void> => {
   try {
-    // Title: emoji + street address (single clean line)
-    const isApt = isApartment(stop);
-    const locationEmoji = isApt ? "🏢" : "🏠";
-    let title = `${locationEmoji} ${stop.address.split(",")[0]}`;
-
-    // Body: instructions first, gate code on its own line if present
-    let instructionLine = "";
-    if (stop.specialInstructions && stop.specialInstructions.trim()) {
-      instructionLine = stop.specialInstructions.trim();
-    } else if (stop.notes && stop.notes.trim()) {
-      instructionLine = stop.notes.trim();
-    } else {
-      instructionLine = "Meet at door";
-    }
-
-    const bodyLines: string[] = [];
-    bodyLines.push(instructionLine);
-
-    if (stop.gateCode) {
-      bodyLines.push(`🔑 Gate code: ${stop.gateCode}`);
-    }
-
-    const body = bodyLines.join("\n");
+    // Use shared formatter for consistent notification format
+    const { title, body } = formatNotificationForStop(stop);
 
     console.log(`[Proximity] Sending notification for stop ${stop.id}: ${title}`);
 

@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
-import { View, Text, Pressable, ScrollView, Alert, GestureResponderEvent, Animated, Modal, DeviceEventEmitter, Platform, StyleSheet, AppState, AccessibilityInfo, Dimensions, TextInput, KeyboardAvoidingView, Keyboard, useColorScheme, Image } from "react-native";
+import { View, Text, Pressable, ScrollView, Alert, GestureResponderEvent, Animated, Modal, DeviceEventEmitter, Platform, StyleSheet, AppState, AccessibilityInfo, Dimensions, TextInput, KeyboardAvoidingView, Keyboard, useColorScheme, Image, ActionSheetIOS } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { BlurView } from "expo-blur";
@@ -1419,24 +1419,93 @@ export default function HistoryScreen() {
                                     
                                     return (
                                       <View className="flex-row items-center" style={{ marginTop: 2, overflow: "visible" }}> {/* Reduced from mt-2 (8px) to 2px */}
-                                        {/* Call Button - Only for recent trip and only if customer explicitly requests a call */}
-                                        {hasPhone && requestsCall && (
+                                        {/* Contact Button - Only for recent trip and only if customer has phone number */}
+                                        {hasPhone && (
                                           <Pressable
                                             onPress={async (e) => {
                                               e.stopPropagation();
                                               await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                                               // Clean phone number (remove dashes, spaces, parentheses)
                                               const cleanPhone = phoneNumber.replace(/\D/g, "");
-                                              const phoneUrl = `tel:${cleanPhone}`;
-                                              try {
-                                                const canOpen = await Linking.canOpenURL(phoneUrl);
-                                                if (canOpen) {
-                                                  await Linking.openURL(phoneUrl);
-                                                } else {
-                                                  Alert.alert("Error", "Cannot make phone call");
-                                                }
-                                              } catch (error) {
-                                                Alert.alert("Error", "Failed to make phone call");
+                                              
+                                              // Show action sheet for call/text choice
+                                              if (Platform.OS === "ios") {
+                                                ActionSheetIOS.showActionSheetWithOptions(
+                                                  {
+                                                    options: ["Cancel", "Call", "Text"],
+                                                    cancelButtonIndex: 0,
+                                                  },
+                                                  async (buttonIndex) => {
+                                                    if (buttonIndex === 1) {
+                                                      // Call
+                                                      const phoneUrl = `tel:${cleanPhone}`;
+                                                      try {
+                                                        const canOpen = await Linking.canOpenURL(phoneUrl);
+                                                        if (canOpen) {
+                                                          await Linking.openURL(phoneUrl);
+                                                        } else {
+                                                          Alert.alert("Error", "Cannot make phone call");
+                                                        }
+                                                      } catch (error) {
+                                                        Alert.alert("Error", "Failed to make phone call");
+                                                      }
+                                                    } else if (buttonIndex === 2) {
+                                                      // Text
+                                                      const smsUrl = `sms:${cleanPhone}`;
+                                                      try {
+                                                        const canOpen = await Linking.canOpenURL(smsUrl);
+                                                        if (canOpen) {
+                                                          await Linking.openURL(smsUrl);
+                                                        } else {
+                                                          Alert.alert("Error", "Cannot send text message");
+                                                        }
+                                                      } catch (error) {
+                                                        Alert.alert("Error", "Failed to send text message");
+                                                      }
+                                                    }
+                                                  }
+                                                );
+                                              } else {
+                                                // Android/fallback: Use Alert
+                                                Alert.alert(
+                                                  "Contact Customer",
+                                                  "Choose an option",
+                                                  [
+                                                    { text: "Cancel", style: "cancel" },
+                                                    {
+                                                      text: "Call",
+                                                      onPress: async () => {
+                                                        const phoneUrl = `tel:${cleanPhone}`;
+                                                        try {
+                                                          const canOpen = await Linking.canOpenURL(phoneUrl);
+                                                          if (canOpen) {
+                                                            await Linking.openURL(phoneUrl);
+                                                          } else {
+                                                            Alert.alert("Error", "Cannot make phone call");
+                                                          }
+                                                        } catch (error) {
+                                                          Alert.alert("Error", "Failed to make phone call");
+                                                        }
+                                                      },
+                                                    },
+                                                    {
+                                                      text: "Text",
+                                                      onPress: async () => {
+                                                        const smsUrl = `sms:${cleanPhone}`;
+                                                        try {
+                                                          const canOpen = await Linking.canOpenURL(smsUrl);
+                                                          if (canOpen) {
+                                                            await Linking.openURL(smsUrl);
+                                                          } else {
+                                                            Alert.alert("Error", "Cannot send text message");
+                                                          }
+                                                        } catch (error) {
+                                                          Alert.alert("Error", "Failed to send text message");
+                                                        }
+                                                      },
+                                                    },
+                                                  ]
+                                                );
                                               }
                                             }}
                                             className="rounded-full items-center justify-center active:opacity-70 mr-2"
@@ -1457,7 +1526,7 @@ export default function HistoryScreen() {
                                               }),
                                             }}
                                             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                                            accessibilityLabel="Call customer"
+                                            accessibilityLabel="Contact customer"
                                             accessibilityRole="button"
                                           >
                                             <AppLottie

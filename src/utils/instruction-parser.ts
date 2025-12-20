@@ -12,6 +12,7 @@ export interface DeliveryInstructions {
   callOnArrival: boolean;
   phone: string | null;
   isText?: boolean; // Flag to distinguish text from call
+  knockOnDoor?: boolean; // Flag for knock on door action
 }
 
 /**
@@ -77,6 +78,28 @@ const removeBlacklistedPhrases = (text: string): string => {
     cleaned = cleaned.replace(regex, "");
   });
   return cleaned.trim();
+};
+
+/**
+ * Check if a contact phrase is conditional (e.g., "call if needed") vs imperative (e.g., "call on arrival")
+ * Conditional phrases should NOT override the default delivery action
+ */
+const isConditionalContactPhrase = (text: string): boolean => {
+  const lowerText = text.toLowerCase();
+  
+  // Patterns that indicate conditional contact (optional, not required on arrival)
+  const conditionalPatterns = [
+    /call.*if|if.*call/i,
+    /text.*if|if.*text/i,
+    /call or text.*if|if.*call or text/i,
+    /call if (?:gate|door|needed|problem|issue|no answer|there is)/i,
+    /text if (?:needed|gate|door|problem|issue)/i,
+    /call if there is/i,
+    /call if no answer/i,
+    /text if needed/i,
+  ];
+  
+  return conditionalPatterns.some(pattern => pattern.test(lowerText));
 };
 
 /**
@@ -188,31 +211,76 @@ export const parseDeliveryInstructions = (
     }
 
     // Check for call/text in notes (only if not already set)
+    // IMPORTANT: Only set callOnArrival for imperative phrases, not conditional ones
     if (!callOnArrival) {
-      callOnArrival =
+      // Check if there are any call/text phrases
+      const hasCallTextPhrase = 
         notesLower.includes("call") ||
         notesLower.includes("text") ||
         notesLower.includes("phone");
       
-      if (notesLower.includes("text")) {
-        isText = true;
+      if (hasCallTextPhrase) {
+        // Check if it's conditional - if so, don't override delivery action
+        if (!isConditionalContactPhrase(notesSource)) {
+          // Imperative phrases like "call on arrival", "text me", "call me"
+          callOnArrival = true;
+          
+          if (notesLower.includes("text")) {
+            isText = true;
+          }
+        }
+        // If conditional, we still extract phone number but don't set callOnArrival
+        // This allows the call button to appear without overriding the delivery action
       }
     }
   }
 
-  const ringBell =
-    (cleanedText.includes("ring") && cleanedText.includes("bell")) ||
-    (cleanedText.includes("ring") && cleanedText.includes("doorbell"));
+  // CRITICAL: Check for negation FIRST before inferring positive actions
+  // Negation phrases must suppress knock/ring inference
+  // Normalize text (lowercase + strip punctuation/apostrophes) for robust matching
+  const normalizedText = cleanedText
+    .toLowerCase()
+    .replace(/[''`]/g, "") // Remove apostrophes and similar characters
+    .replace(/[.,!?;:]/g, " "); // Replace punctuation with spaces
+  
+  // Check for negation patterns in normalized text
+  // Treat "dont", "don't", "do not" as equivalent
+  const hasNegation = 
+    normalizedText.includes("dont ring") ||
+    normalizedText.includes("do not ring") ||
+    normalizedText.includes("dont knock") ||
+    normalizedText.includes("do not knock") ||
+    normalizedText.includes("no bell") ||
+    normalizedText.includes("no knock") ||
+    normalizedText.includes("baby sleeping") ||
+    normalizedText.includes("sleeping baby") ||
+    normalizedText.includes("dont ring the doorbell") ||
+    normalizedText.includes("do not ring the doorbell");
+  
+  const dontKnockOrRing = hasNegation;
 
-  const dontKnockOrRing =
-    cleanedText.includes("don't ring") ||
-    cleanedText.includes("do not ring") ||
-    cleanedText.includes("no bell") ||
-    cleanedText.includes("don't knock") ||
-    cleanedText.includes("do not knock") ||
-    cleanedText.includes("no knock") ||
-    cleanedText.includes("baby sleeping") ||
-    cleanedText.includes("sleeping baby");
+  // Only infer ring bell if NOT negated
+  const ringBell = !dontKnockOrRing && (
+    (cleanedText.includes("ring") && cleanedText.includes("bell")) ||
+    (cleanedText.includes("ring") && cleanedText.includes("doorbell"))
+  );
+
+  // Detect knock on door (imperative only, not conditional)
+  // Pattern: "knock on door", "please knock", "knock" (but NOT "don't knock" or "knock if")
+  // CRITICAL: Only set if NOT negated
+  let knockOnDoor = false;
+  if (!dontKnockOrRing) {
+    // Check for imperative knock phrases (not conditional)
+    const hasKnockPhrase = 
+      cleanedText.includes("knock on door") ||
+      cleanedText.includes("please knock") ||
+      (cleanedText.includes("knock") && !cleanedText.includes("knock if"));
+    
+    // Make sure it's not conditional (e.g., "knock if no answer")
+    if (hasKnockPhrase && !cleanedText.includes("knock if")) {
+      knockOnDoor = true;
+    }
+  }
 
   return {
     aptOrUnit,
@@ -224,12 +292,14 @@ export const parseDeliveryInstructions = (
     phone,
     // Add isText flag for formatting
     ...(isText ? { isText: true } : {}),
+    // Add knockOnDoor flag
+    ...(knockOnDoor ? { knockOnDoor: true } : {}),
   };
 };
 
 /**
  * Get single emoji for a stop (one emoji per stop)
- * Priority: 🔇 > 📦 > 🔔 > 📲/📱 > 🗣️
+ * Priority: 🔇 > 📦 > 🚪 > 🔔 > 📲/📱 > 🗣️
  * Returns exactly one emoji representing the primary instruction
  */
 export const getInstructionEmoji = (instructions: DeliveryInstructions): string => {
@@ -243,12 +313,17 @@ export const getInstructionEmoji = (instructions: DeliveryInstructions): string 
     return "📦";
   }
 
-  // Priority 3: Ring bell (only if no "don't knock")
+  // Priority 3: Knock on door (between leave and ring bell)
+  if (instructions.knockOnDoor) {
+    return "🚪";
+  }
+
+  // Priority 4: Ring bell (only if no "don't knock")
   if (instructions.ringBell) {
     return "🔔";
   }
 
-  // Priority 4: Call/Text on arrival
+  // Priority 5: Call/Text on arrival
   if (instructions.callOnArrival || instructions.phone) {
     // If call means meet (hand to customer), show talking head emoji
     if (instructions.meetAtDoor && !instructions.isText) {
@@ -262,7 +337,7 @@ export const getInstructionEmoji = (instructions: DeliveryInstructions): string 
     return "📲";
   }
 
-  // Priority 5: Meet at door (if not already handled by call)
+  // Priority 6: Meet at door (if not already handled by call)
   if (instructions.meetAtDoor) {
     return "🗣️";
   }
@@ -281,7 +356,7 @@ export const getInstructionEmojis = (instructions: DeliveryInstructions): string
 
 /**
  * Format instruction subtitle for display
- * Returns dot-separated string: "Apt E313 • Leave at door • Do not knock"
+ * Returns dot-separated string: "Apt E313 • Leave at door • Knock on door • Do not knock or ring"
  */
 export const formatInstructionSubtitle = (instructions: DeliveryInstructions): string => {
   const parts: string[] = [];
@@ -294,7 +369,7 @@ export const formatInstructionSubtitle = (instructions: DeliveryInstructions): s
   if (instructions.leaveAtDoor) {
     parts.push("Leave at door");
   } else if (instructions.meetAtDoor) {
-    parts.push("Meet");
+    parts.push("Meet at door");
     // Don't show "Call on arrival" if meetAtDoor is true (Call means Meet)
     // Only show "Text on arrival" if it's text
     if (instructions.callOnArrival && instructions.isText) {
@@ -311,10 +386,16 @@ export const formatInstructionSubtitle = (instructions: DeliveryInstructions): s
     }
   }
 
+  // Knock on door (independent action, can stack with leave/meet)
+  if (instructions.knockOnDoor) {
+    parts.push("Knock on door");
+  }
+
   if (instructions.ringBell && !instructions.dontKnockOrRing) {
     parts.push("Ring bell");
   }
 
+  // Quiet constraint stacks with primary actions
   if (instructions.dontKnockOrRing) {
     parts.push("Do not knock or ring");
   }

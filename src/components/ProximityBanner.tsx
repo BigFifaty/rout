@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from "react";
-import { View, Text, Pressable, Alert } from "react-native";
+import { View, Text, Pressable, Alert, Platform, ActionSheetIOS } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
+import * as Linking from "expo-linking";
 import { GeofenceStop } from "../services/geofence-service";
 import { speakDeliveryNotes } from "../services/voice-service";
 import { useSettingsStore } from "../state/settings-store";
@@ -42,9 +43,94 @@ export default function ProximityBanner({ stop, onDismiss }: ProximityBannerProp
     }
   };
 
-  const handleCall = () => {
-    // TODO: Implement call functionality if phone number present
-    Alert.alert("Call", "Phone number feature coming soon");
+  const handleContact = () => {
+    if (!stop.phone) {
+      Alert.alert("No Phone Number", "Phone number not available for this stop");
+      return;
+    }
+
+    // Clean phone number (remove dashes, spaces, parentheses)
+    const cleanPhone = stop.phone.replace(/\D/g, "");
+
+    // Show action sheet for call/text choice
+    if (Platform.OS === "ios") {
+      ActionSheetIOS.showActionSheetWithOptions(
+        {
+          options: ["Cancel", "Call", "Text"],
+          cancelButtonIndex: 0,
+        },
+        async (buttonIndex) => {
+          if (buttonIndex === 1) {
+            // Call
+            const phoneUrl = `tel:${cleanPhone}`;
+            try {
+              const canOpen = await Linking.canOpenURL(phoneUrl);
+              if (canOpen) {
+                await Linking.openURL(phoneUrl);
+              } else {
+                Alert.alert("Error", "Cannot make phone call");
+              }
+            } catch (error) {
+              Alert.alert("Error", "Failed to make phone call");
+            }
+          } else if (buttonIndex === 2) {
+            // Text
+            const smsUrl = `sms:${cleanPhone}`;
+            try {
+              const canOpen = await Linking.canOpenURL(smsUrl);
+              if (canOpen) {
+                await Linking.openURL(smsUrl);
+              } else {
+                Alert.alert("Error", "Cannot send text message");
+              }
+            } catch (error) {
+              Alert.alert("Error", "Failed to send text message");
+            }
+          }
+        }
+      );
+    } else {
+      // Android/fallback: Use Alert
+      Alert.alert(
+        "Contact Customer",
+        "Choose an option",
+        [
+          { text: "Cancel", style: "cancel" },
+          {
+            text: "Call",
+            onPress: async () => {
+              const phoneUrl = `tel:${cleanPhone}`;
+              try {
+                const canOpen = await Linking.canOpenURL(phoneUrl);
+                if (canOpen) {
+                  await Linking.openURL(phoneUrl);
+                } else {
+                  Alert.alert("Error", "Cannot make phone call");
+                }
+              } catch (error) {
+                Alert.alert("Error", "Failed to make phone call");
+              }
+            },
+          },
+          {
+            text: "Text",
+            onPress: async () => {
+              const smsUrl = `sms:${cleanPhone}`;
+              try {
+                const canOpen = await Linking.canOpenURL(smsUrl);
+                if (canOpen) {
+                  await Linking.openURL(smsUrl);
+                } else {
+                  Alert.alert("Error", "Cannot send text message");
+                }
+              } catch (error) {
+                Alert.alert("Error", "Failed to send text message");
+              }
+            },
+          },
+        ]
+      );
+    }
   };
 
   const tags: string[] = [];
@@ -113,13 +199,15 @@ export default function ProximityBanner({ stop, onDismiss }: ProximityBannerProp
               </Text>
             </Pressable>
           )}
-          <Pressable
-            onPress={handleCall}
-            className="bg-[#0F1112] rounded-md py-2.5 px-4 flex-row items-center active:opacity-90"
-          >
-            <Ionicons name="call-outline" size={16} color="#6B9BD4" />
-            <Text className="text-[#6B9BD4] text-sm font-bold ml-2">Call</Text>
-          </Pressable>
+          {stop.phone && (
+            <Pressable
+              onPress={handleContact}
+              className="bg-[#0F1112] rounded-md py-2.5 px-4 flex-row items-center active:opacity-90"
+            >
+              <Ionicons name="call-outline" size={16} color="#6B9BD4" />
+              <Text className="text-[#6B9BD4] text-sm font-bold ml-2">Contact</Text>
+            </Pressable>
+          )}
           {stop.gateCode && (
             <Pressable
               onPress={() => setShowLargeCode(!showLargeCode)}

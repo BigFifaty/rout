@@ -638,6 +638,8 @@ export default function RouteDetailsScreen() {
     // Check specialInstructions first (user selection takes priority)
     if (hasLeaveInstruction(undefined, address.specialInstructions)) {
       return "Leave at Door";
+    } else if (specialInstructions.includes("knock")) {
+      return "Knock";
     } else if (specialInstructions.includes("text")) {
       return "Text";
     } else if (specialInstructions.includes("call")) {
@@ -650,6 +652,8 @@ export default function RouteDetailsScreen() {
     // Use centralized function to catch all leave variants
     if (hasLeaveInstruction(address.notes, undefined)) {
       return "Leave at Door";
+    } else if (notes.includes("knock")) {
+      return "Knock";
     } else if (notes.includes("text")) {
       return "Text";
     } else if (notes.includes("call")) {
@@ -667,6 +671,9 @@ export default function RouteDetailsScreen() {
     switch (value) {
       case "Leave at Door":
         specialInstructions = "Leave at door";
+        break;
+      case "Knock":
+        specialInstructions = "Knock on door";
         break;
       case "Text":
         specialInstructions = "Text on arrival";
@@ -1367,6 +1374,7 @@ export default function RouteDetailsScreen() {
                     {[
                       { label: "Leave at Door", emoji: "📦" },
                       { label: "Meet", emoji: "👋" },
+                      { label: "Knock", emoji: "🚪" },
                       { label: "Text", emoji: "📲" },
                       { label: "Call", emoji: "📞" },
                     ].map((option) => (
