@@ -5,13 +5,15 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 export interface VaultEntry {
   id: string;
   name: string;
-  address: string;
+  addresses: string[]; // Multiple addresses for the same location
   gateCodes: string[];
   notes: string;
   photoUri?: string;
   category: "apartment" | "hotel" | "business" | "other";
   createdAt: number;
   updatedAt: number;
+  // Legacy field for backward compatibility (migrated to addresses[])
+  address?: string;
 }
 
 export type VaultFilter = "all" | "apartment" | "hotel";
@@ -29,22 +31,71 @@ interface VaultState {
   logLocationToVault: (address: string, gateCodes: string[], notes: string, category: VaultEntry["category"]) => void;
 }
 
+// Helper function to normalize address for matching
+const normalizeAddress = (address: string): string => {
+  return address.toLowerCase().trim();
+};
+
+// Helper function to check if two addresses match (case-insensitive, trimmed)
+const addressesMatch = (addr1: string, addr2: string): boolean => {
+  return normalizeAddress(addr1) === normalizeAddress(addr2);
+};
+
+// Migration function to convert legacy entries with address to addresses[]
+const migrateEntry = (entry: any): VaultEntry => {
+  // If entry already has addresses array, return as-is
+  if (entry.addresses && Array.isArray(entry.addresses)) {
+    return entry as VaultEntry;
+  }
+  
+  // Migrate legacy address field to addresses array
+  if (entry.address && typeof entry.address === "string") {
+    return {
+      ...entry,
+      addresses: [entry.address],
+      // Keep address field for backward compatibility during migration period
+    } as VaultEntry;
+  }
+  
+  // Fallback: empty addresses array (shouldn't happen, but be safe)
+  return {
+    ...entry,
+    addresses: [],
+  } as VaultEntry;
+};
+
 export const useVaultStore = create<VaultState>()(
   persist(
-    (set, get) => ({
-      entries: [],
+    (set, get) => {
+      // Migrate entries on store initialization
+      const migrateEntries = (entries: any[]): VaultEntry[] => {
+        return entries.map(migrateEntry);
+      };
 
-      addEntry: (entry) => {
-        const newEntry: VaultEntry = {
-          ...entry,
-          id: `vault-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-          createdAt: Date.now(),
-          updatedAt: Date.now(),
-        };
-        set((state) => ({
-          entries: [newEntry, ...state.entries],
-        }));
-      },
+      return {
+        entries: [],
+
+        addEntry: (entry) => {
+          // Ensure addresses array is provided and non-empty
+          const addresses = entry.addresses && entry.addresses.length > 0 
+            ? entry.addresses.filter((addr: string) => addr.trim().length > 0)
+            : [];
+          
+          if (addresses.length === 0) {
+            throw new Error("At least one address is required");
+          }
+
+          const newEntry: VaultEntry = {
+            ...entry,
+            addresses,
+            id: `vault-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+            createdAt: Date.now(),
+            updatedAt: Date.now(),
+          };
+          set((state) => ({
+            entries: [newEntry, ...state.entries],
+          }));
+        },
 
       updateEntry: (id, updates) => {
         set((state) => ({
@@ -68,13 +119,19 @@ export const useVaultStore = create<VaultState>()(
 
       searchEntries: (query) => {
         const lowerQuery = query.toLowerCase().trim();
-        if (!lowerQuery) return get().entries;
+        if (!lowerQuery) {
+          const entries = get().entries;
+          return migrateEntries(entries);
+        }
 
-        return get().entries.filter((entry) => {
+        const entries = get().entries;
+        const migratedEntries = migrateEntries(entries);
+
+        return migratedEntries.filter((entry) => {
           // Create a searchable index from all text fields
           const searchIndex = [
             entry.name,
-            entry.address,
+            ...entry.addresses,
             entry.notes,
             ...entry.gateCodes,
           ]
@@ -89,23 +146,31 @@ export const useVaultStore = create<VaultState>()(
 
       filterEntries: (filter) => {
         const entries = get().entries;
+        const migratedEntries = migrateEntries(entries);
 
         if (filter === "all") {
-          return entries;
+          return migratedEntries;
         }
 
-        return entries.filter((entry) => entry.category === filter);
+        return migratedEntries.filter((entry) => entry.category === filter);
       },
 
       logLocationToVault: (address, gateCodes, notes, category) => {
         const entries = get().entries;
+        const migratedEntries = migrateEntries(entries);
 
-        // Find existing entry by address (case-insensitive match)
-        const existingEntry = entries.find(
-          (entry) => entry.address.toLowerCase().trim() === address.toLowerCase().trim()
+        // Find existing entry by checking ALL addresses (case-insensitive match)
+        const normalizedAddress = normalizeAddress(address);
+        const existingEntry = migratedEntries.find((entry) =>
+          entry.addresses.some((addr) => addressesMatch(addr, address))
         );
 
         if (existingEntry) {
+          // Check if this address is already in the entry's addresses
+          const addressExists = existingEntry.addresses.some((addr) =>
+            addressesMatch(addr, address)
+          );
+
           // Merge gate codes (avoid duplicates)
           const mergedGateCodes = Array.from(
             new Set([...existingEntry.gateCodes, ...gateCodes])
@@ -122,8 +187,14 @@ export const useVaultStore = create<VaultState>()(
               : newNotes;
           }
 
-          // Update existing entry (keep existing category)
+          // Update existing entry
+          // Add address if it doesn't already exist
+          const updatedAddresses = addressExists
+            ? existingEntry.addresses
+            : [...existingEntry.addresses, address.trim()];
+
           get().updateEntry(existingEntry.id, {
+            addresses: updatedAddresses,
             gateCodes: mergedGateCodes,
             notes: mergedNotes,
           });
@@ -131,17 +202,24 @@ export const useVaultStore = create<VaultState>()(
           // Create new entry with inferred category
           get().addEntry({
             name: address.split(",")[0].trim(), // Use first part of address as name
-            address,
+            addresses: [address.trim()],
             gateCodes,
             notes,
             category,
           });
         }
       },
-    }),
+      };
+    },
     {
       name: "rout-vault-storage",
       storage: createJSONStorage(() => AsyncStorage),
+      // Migrate entries on load
+      onRehydrateStorage: () => (state) => {
+        if (state?.entries) {
+          state.entries = migrateEntries(state.entries);
+        }
+      },
     }
   )
 );

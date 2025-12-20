@@ -599,12 +599,25 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
     entries,
   } = useTipHistoryStore();
 
+  // Helper function to normalize address for matching
+  const normalizeAddress = (address: string): string => {
+    return address.toLowerCase().trim();
+  };
+
+  // Helper function to check if an address matches any address in a VaultEntry
+  const addressMatchesEntry = (address: string, vaultEntry: any): boolean => {
+    const normalizedAddress = normalizeAddress(address);
+    // Check if entry has addresses array (new format) or address string (legacy)
+    const entryAddresses = vaultEntry.addresses || (vaultEntry.address ? [vaultEntry.address] : []);
+    return entryAddresses.some((addr: string) => normalizeAddress(addr) === normalizedAddress);
+  };
+
   // Helper function to get Vault name for an address, or return the original display label
   // For unit entries, appends the unit key to the Vault name if a match is found
   const getDisplayNameForAddress = (entry: LeaderboardEntry): string => {
-    const normalizedAddress = entry.addrCore.toLowerCase().trim();
-    const matchingEntry = vaultEntries.find(
-      (vaultEntry) => vaultEntry.address.toLowerCase().trim() === normalizedAddress
+    const normalizedAddress = normalizeAddress(entry.addrCore);
+    const matchingEntry = vaultEntries.find((vaultEntry) => 
+      addressMatchesEntry(entry.addrCore, vaultEntry)
     );
     
     if (matchingEntry) {
@@ -632,9 +645,8 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
 
   // Helper function to get building display name (vault name OR street number + street name, no building words or apartment numbers)
   const getFilteredBuildingDisplayName = (entry: LeaderboardEntry): string => {
-    const normalizedAddress = entry.addrCore.toLowerCase().trim();
     const matchingEntry = vaultEntries.find(
-      (vaultEntry) => vaultEntry.address.toLowerCase().trim() === normalizedAddress
+      (vaultEntry) => addressMatchesEntry(entry.addrCore, vaultEntry)
     );
     
     if (matchingEntry) {
@@ -672,11 +684,15 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
     
     // Fallback: try to find in vault entries
     const matchingEntry = vaultEntries.find(
-      (vaultEntry) => vaultEntry.address.toLowerCase().trim() === normalizedAddrCore
+      (vaultEntry) => addressMatchesEntry(entry.addrCore, vaultEntry)
     );
     
     if (matchingEntry) {
-      return matchingEntry.address;
+      // Return first address from addresses array (or legacy address field)
+      const entryAddresses = matchingEntry.addresses && matchingEntry.addresses.length > 0 
+        ? matchingEntry.addresses 
+        : (matchingEntry.address ? [matchingEntry.address] : []);
+      return entryAddresses[0] || null;
     }
     
     // Last resort: use displayLabel (might not have full address)

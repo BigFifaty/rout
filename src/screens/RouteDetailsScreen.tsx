@@ -67,12 +67,22 @@ const formatMoney = (n: number | null | undefined): string => {
   return `$${Number(n).toFixed(2)}`;
 };
 
+// Helper function to normalize address for matching
+const normalizeAddress = (address: string): string => {
+  return address.toLowerCase().trim();
+};
+
+// Helper function to check if an address matches any address in a VaultEntry
+const addressMatchesEntry = (address: string, entry: any): boolean => {
+  const normalizedAddress = normalizeAddress(address);
+  // Check if entry has addresses array (new format) or address string (legacy)
+  const entryAddresses = entry.addresses || (entry.address ? [entry.address] : []);
+  return entryAddresses.some((addr: string) => normalizeAddress(addr) === normalizedAddress);
+};
+
 // Helper function to get Vault name for an address, or return the original address
 const getDisplayNameForAddress = (address: string, vaultEntries: any[]): string => {
-  const normalizedAddress = address.toLowerCase().trim();
-  const matchingEntry = vaultEntries.find(
-    (entry) => entry.address.toLowerCase().trim() === normalizedAddress
-  );
+  const matchingEntry = vaultEntries.find((entry) => addressMatchesEntry(address, entry));
   
   if (matchingEntry) {
     return matchingEntry.name;
@@ -789,9 +799,7 @@ export default function RouteDetailsScreen() {
       .join(" • ");
 
     // Check if this is a new entry (not updating existing)
-    const existingEntry = vaultEntries.find(
-      (entry) => entry.address.toLowerCase().trim() === address.address.toLowerCase().trim()
-    );
+    const existingEntry = vaultEntries.find((entry) => addressMatchesEntry(address.address, entry));
 
     // If it's a new entry, check gating
     if (!existingEntry) {

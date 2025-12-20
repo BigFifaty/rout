@@ -64,19 +64,32 @@ export const getAddressAutocompleteSuggestions = (
   // Collect all vault entries that match
   const seenAddresses = new Set<string>();
   for (const entry of vaultEntries) {
-    const addrLower = entry.address.toLowerCase().trim();
-    const searchText = `${entry.name} ${entry.address} ${entry.notes}`.toLowerCase();
+    // Get all addresses (migrate legacy address field if needed)
+    const entryAddresses = entry.addresses && entry.addresses.length > 0 
+      ? entry.addresses 
+      : (entry.address ? [entry.address] : []);
     
-    if (searchText.includes(lowerQuery) && !seenAddresses.has(addrLower)) {
-      seenAddresses.add(addrLower);
-      const score = getMatchScore(entry.address, lowerQuery);
-      allSuggestions.push({
-        address: entry.address,
-        source: "vault",
-        apartmentNumber: entry.notes?.match(/apt|unit|room/i)?.[0] || undefined,
-        gateCode: entry.gateCodes?.[0],
-        score,
-      });
+    // Use first address as primary for search text
+    const primaryAddress = entryAddresses[0] || "";
+    const allAddressesText = entryAddresses.join(" ");
+    const searchText = `${entry.name} ${allAddressesText} ${entry.notes}`.toLowerCase();
+    
+    if (searchText.includes(lowerQuery)) {
+      // Add all addresses from this entry that match
+      for (const addr of entryAddresses) {
+        const addrLower = addr.toLowerCase().trim();
+        if (!seenAddresses.has(addrLower)) {
+          seenAddresses.add(addrLower);
+          const score = getMatchScore(addr, lowerQuery);
+          allSuggestions.push({
+            address: addr,
+            source: "vault",
+            apartmentNumber: entry.notes?.match(/apt|unit|room/i)?.[0] || undefined,
+            gateCode: entry.gateCodes?.[0],
+            score,
+          });
+        }
+      }
     }
   }
 

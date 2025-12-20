@@ -20,12 +20,14 @@ import { resetUsageData } from "../utils/data-reset";
 import { parseDeliveryInstructions, getInstructionEmojis, formatInstructionSubtitle, hasLeaveInstruction } from "../utils/instruction-parser";
 import { useMileageStore } from "../state/mileage-store";
 import { formatOrderNumber } from "../utils/order-number-assignment";
-import { useFocusEffect } from "@react-navigation/native";
+import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { BottomSheetModal, BottomSheetView, BottomSheetBackdrop } from "@gorhom/bottom-sheet";
 import AnimatedReanimated, { Layout, FadeIn, FadeOut } from "react-native-reanimated";
 import * as FileSystem from "expo-file-system";
 import { getAddressAutocompleteSuggestions } from "../utils/route-helpers";
 import AppLottie from "../components/ui/app-lottie";
+import { canAddVaultEntry } from "../utils/pro-gating";
+import * as ImagePicker from "expo-image-picker";
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 
@@ -99,7 +101,7 @@ const hexToRgba = (hex: string, alpha: number) => {
 
 export default function HistoryScreen() {
   const colorScheme = useColorScheme();
-  const { routeHistory, clearHistory, deleteRouteFromHistory, updateHistoryAddress, resetUsageData: resetStoreData, getStopDistance } = useDeliveryStore();
+  const { routeHistory, clearHistory, deleteRouteFromHistory, removeAddressFromRoute, updateHistoryAddress, resetUsageData: resetStoreData, getStopDistance } = useDeliveryStore();
   const { addEntry, entries: vaultEntries } = useVaultStore();
   const { upsertTip, getTipStats, clearTipsForAddress, clearTipsForRoute, getTodayTipsTotal, entries: tipHistoryEntries } = useTipHistoryStore();
   const { showTips, trackMileage, heroThemeId } = useSettingsStore();
@@ -112,11 +114,21 @@ export default function HistoryScreen() {
   const insets = useSafeAreaInsets();
 
   // Helper function to get Vault name for an address, or return the original address
+  // Helper function to normalize address for matching
+  const normalizeAddress = (address: string): string => {
+    return address.toLowerCase().trim();
+  };
+
+  // Helper function to check if an address matches any address in a VaultEntry
+  const addressMatchesEntry = (address: string, entry: any): boolean => {
+    const normalizedAddress = normalizeAddress(address);
+    // Check if entry has addresses array (new format) or address string (legacy)
+    const entryAddresses = entry.addresses || (entry.address ? [entry.address] : []);
+    return entryAddresses.some((addr: string) => normalizeAddress(addr) === normalizedAddress);
+  };
+
   const getDisplayNameForAddress = (address: string): string => {
-    const normalizedAddress = address.toLowerCase().trim();
-    const matchingEntry = vaultEntries.find(
-      (entry) => entry.address.toLowerCase().trim() === normalizedAddress
-    );
+    const matchingEntry = vaultEntries.find((entry) => addressMatchesEntry(address, entry));
     
     if (matchingEntry) {
       return matchingEntry.name;
@@ -128,10 +140,7 @@ export default function HistoryScreen() {
 
   // Helper function to get vault entry for an address and check if it has gate codes
   const getVaultEntryForAddress = (address: string) => {
-    const normalizedAddress = address.toLowerCase().trim();
-    return vaultEntries.find(
-      (entry) => entry.address.toLowerCase().trim() === normalizedAddress
-    );
+    return vaultEntries.find((entry) => addressMatchesEntry(address, entry));
   };
 
   // Helper function to format customer name as "FirstName L." or just the name if single word
@@ -213,6 +222,7 @@ export default function HistoryScreen() {
   // Delivery details editing state
   const [editingAddress, setEditingAddress] = useState<{ routeId: string; address: DeliveryAddress } | null>(null);
   const [viewingPhoto, setViewingPhoto] = useState<string | null>(null);
+  const [photoDimensions, setPhotoDimensions] = useState<{ width: number; height: number } | null>(null);
   const bottomSheetRef = useRef<BottomSheetModal>(null);
   const instructionSheetRef = useRef<BottomSheetModal>(null);
   // Use higher snap points (lower percentage = higher on screen) to prevent cutoff
@@ -235,6 +245,36 @@ export default function HistoryScreen() {
   const [tipSaveCheckmarkNonce, setTipSaveCheckmarkNonce] = useState(0);
   const [showStatsModal, setShowStatsModal] = useState(false);
   const tipPaddingAnim = useRef(new Animated.Value(0)).current;
+  
+  // State for stop action modal (Vault/Delete/Cancel)
+  const [stopActionModal, setStopActionModal] = useState<{ routeId: string; address: DeliveryAddress } | null>(null);
+  
+  // Animation values for stop action modal
+  const stopModalFadeAnim = useRef(new Animated.Value(0)).current;
+  const stopModalScaleAnim = useRef(new Animated.Value(0.85)).current;
+  
+  // State for vault add modal
+  const [showVaultAddModal, setShowVaultAddModal] = useState(false);
+  const [isClosingVaultModal, setIsClosingVaultModal] = useState(false);
+  const [vaultFormName, setVaultFormName] = useState("");
+  const [vaultFormAddresses, setVaultFormAddresses] = useState<string[]>([""]);
+  const [vaultFormGateCode, setVaultFormGateCode] = useState("");
+  const [vaultFormAptUnit, setVaultFormAptUnit] = useState("");
+  const [vaultFormNotes, setVaultFormNotes] = useState("");
+  const [vaultFormPhotoUri, setVaultFormPhotoUri] = useState<string | undefined>();
+  const [vaultFormCategory, setVaultFormCategory] = useState<"apartment" | "hotel" | "business" | "other">("apartment");
+  const [isSavingVaultEntry, setIsSavingVaultEntry] = useState(false);
+  const [showVaultSaveCheckmark, setShowVaultSaveCheckmark] = useState(false);
+  const [vaultSaveCheckmarkNonce, setVaultSaveCheckmarkNonce] = useState(0);
+  
+  // Animation values for vault add modal
+  const vaultModalSlideAnim = useRef(new Animated.Value(SCREEN_WIDTH)).current;
+  const vaultModalBlurOpacity = useRef(new Animated.Value(0)).current;
+  const vaultSaveButtonScale = useRef(new Animated.Value(1.104)).current;
+  const vaultSaveButtonTextOpacity = useRef(new Animated.Value(1)).current;
+  const vaultSaveButtonCheckOpacity = useRef(new Animated.Value(0)).current;
+  
+  const navigation = useNavigation();
 
   // Handle tip input with 2 decimal place limit
   const handleTipAmountChange = (text: string) => {
@@ -303,6 +343,57 @@ export default function HistoryScreen() {
       keyboardWillHide.remove();
     };
   }, [editingAddress]);
+
+  // Animate stop action modal when it opens/closes
+  useEffect(() => {
+    if (stopActionModal !== null) {
+      // Opening: animate fade in and scale up
+      Animated.parallel([
+        Animated.timing(stopModalFadeAnim, {
+          toValue: 1,
+          duration: 200,
+          useNativeDriver: true,
+        }),
+        Animated.spring(stopModalScaleAnim, {
+          toValue: 1,
+          tension: 100,
+          friction: 8,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    } else {
+      // Closing: reset immediately without animation
+      stopModalFadeAnim.setValue(0);
+      stopModalScaleAnim.setValue(0.85);
+    }
+  }, [stopActionModal]);
+  
+  // Animate vault add modal when it opens
+  useEffect(() => {
+    if (showVaultAddModal) {
+      // Reset values first
+      vaultModalSlideAnim.setValue(SCREEN_WIDTH);
+      vaultModalBlurOpacity.setValue(0);
+      
+      // Animate blur opacity first, then slide in from right
+      Animated.sequence([
+        Animated.timing(vaultModalBlurOpacity, {
+          toValue: 1,
+          duration: 350,
+          useNativeDriver: true,
+        }),
+        Animated.spring(vaultModalSlideAnim, {
+          toValue: 0,
+          tension: 65,
+          friction: 11,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    } else {
+      vaultModalSlideAnim.setValue(SCREEN_WIDTH);
+      vaultModalBlurOpacity.setValue(0);
+    }
+  }, [showVaultAddModal]);
 
   // Animate tip input padding when digit count changes
   useEffect(() => {
@@ -796,18 +887,176 @@ export default function HistoryScreen() {
 
     addEntry({
       name: customerName.trim() || address.address.split(",")[0],
-      address: address.address,
+      addresses: [address.address],
       gateCodes: gateCodes,
       notes: notes,
       category: "apartment",
     });
 
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    
+    // Show "Address saved" toast
+    setSavedToastVisible(true);
+    setTimeout(() => {
+      setSavedToastVisible(false);
+    }, 2000);
   };
 
   const handleTipChipPress = (amount: number) => {
     setTipAmount(amount.toString());
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+  };
+
+  // Handle Vault action from stop action modal
+  const handleVaultStop = () => {
+    if (!stopActionModal) return;
+    
+    const addr = stopActionModal.address;
+    const vaultEntry = getVaultEntryForAddress(addr.address);
+    const hasVaultGateCode = vaultEntry && vaultEntry.gateCodes && vaultEntry.gateCodes.length > 0;
+    const hasAddressGateCode = addr.gateCode && addr.gateCode.trim().length > 0;
+    const gateCodeToUse = hasVaultGateCode 
+      ? vaultEntry!.gateCodes[0] 
+      : (hasAddressGateCode ? (addr.gateCode || "") : "");
+    
+    // Build notes from customer name and delivery notes
+    const notes = [
+      addr.customerName?.trim() && `Customer: ${addr.customerName.trim()}`,
+      (addr.originalInstructions || addr.notes || "").trim() && `Notes: ${(addr.originalInstructions || addr.notes || "").trim()}`,
+    ].filter(Boolean).join("\n");
+    
+    // Pre-fill form (leave name, notes, and apt/unit blank for user to fill in)
+    setVaultFormName("");
+    setVaultFormAddresses([addr.address]);
+    setVaultFormGateCode(gateCodeToUse);
+    setVaultFormAptUnit("");
+    setVaultFormNotes("");
+    setVaultFormCategory("apartment");
+    setVaultFormPhotoUri(undefined);
+    
+    // Close stop action modal
+    setStopActionModal(null);
+    
+    // Reset animation values before opening to prevent flash
+    vaultModalSlideAnim.setValue(SCREEN_WIDTH);
+    vaultModalBlurOpacity.setValue(0);
+    
+    // Open vault add modal - blur will fade in first, then menu slides in
+    setShowVaultAddModal(true);
+  };
+  
+  // Handle closing vault add modal
+  const handleCloseVaultModal = () => {
+    // Set closing state and hide modal immediately to allow interactions
+    setIsClosingVaultModal(true);
+    setShowVaultAddModal(false);
+    
+    // Animate out
+    Animated.parallel([
+      Animated.timing(vaultModalBlurOpacity, {
+        toValue: 0,
+        duration: 180,
+        useNativeDriver: true,
+      }),
+      Animated.spring(vaultModalSlideAnim, {
+        toValue: SCREEN_WIDTH,
+        tension: 65,
+        friction: 11,
+        useNativeDriver: true,
+      }),
+    ]).start(() => {
+      setIsClosingVaultModal(false);
+      // Reset form
+      setVaultFormName("");
+      setVaultFormAddresses([""]);
+      setVaultFormGateCode("");
+      setVaultFormAptUnit("");
+      setVaultFormNotes("");
+      setVaultFormPhotoUri(undefined);
+      setVaultFormCategory("apartment");
+      setShowVaultSaveCheckmark(false);
+      // Reset animation values
+      vaultModalSlideAnim.setValue(SCREEN_WIDTH);
+      vaultModalBlurOpacity.setValue(0);
+    });
+  };
+  
+  // Handle saving vault entry
+  const handleSaveVaultEntry = async () => {
+    if (isSavingVaultEntry) return;
+    setIsSavingVaultEntry(true);
+    
+    // Filter out empty addresses and trim
+    const validAddresses = vaultFormAddresses
+      .map((addr) => addr.trim())
+      .filter((addr) => addr.length > 0);
+    
+    if (!vaultFormName.trim() || validAddresses.length === 0) {
+      Alert.alert("Missing Info", "Please enter at least a name and one address.");
+      setIsSavingVaultEntry(false);
+      return;
+    }
+    
+    // Check vault limit
+    const canAdd = canAddVaultEntry(vaultEntries.length);
+    if (!canAdd.canAdd) {
+      Alert.alert("Vault Limit Reached", canAdd.reason || "Please upgrade to Pro to add more addresses.");
+      setIsSavingVaultEntry(false);
+      return;
+    }
+    
+    const gateCodes = vaultFormGateCode.trim() ? [vaultFormGateCode.trim()] : [];
+    
+    addEntry({
+      name: vaultFormName.trim(),
+      addresses: validAddresses,
+      gateCodes,
+      notes: vaultFormNotes.trim(),
+      photoUri: vaultFormPhotoUri,
+      category: vaultFormCategory,
+    });
+    
+    // Keep modal open briefly so the checkmark Lottie has time to play
+    await new Promise((resolve) => setTimeout(resolve, 1300));
+    
+    // Close modal after delay
+    handleCloseVaultModal();
+    setIsSavingVaultEntry(false);
+  };
+  
+  // Handle picking photo for vault entry
+  const handlePickVaultPhoto = async () => {
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: "images" as any,
+      allowsEditing: true,
+      quality: 0.8,
+    });
+    
+    if (!result.canceled && result.assets[0]) {
+      setVaultFormPhotoUri(result.assets[0].uri);
+    }
+  };
+
+  // Handle Delete action from stop action modal
+  const handleDeleteStop = () => {
+    if (!stopActionModal) return;
+    
+    Alert.alert(
+      "Delete stop?",
+      "This will remove this stop from the order.",
+      [
+        { text: "Cancel", style: "cancel", onPress: () => setStopActionModal(null) },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: () => {
+            removeAddressFromRoute(stopActionModal.routeId, stopActionModal.address.id);
+            setStopActionModal(null);
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          },
+        },
+      ]
+    );
   };
 
   // Handle address input change with autocomplete
@@ -1013,6 +1262,10 @@ export default function HistoryScreen() {
               >
                 <Pressable
                   onPress={() => toggleExpand(route.id)}
+                  onLongPress={() => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                    confirmDeleteRoute(route);
+                  }}
                   className="rounded-md p-5"
                   style={{ 
                     position: "relative", 
@@ -1299,6 +1552,14 @@ export default function HistoryScreen() {
                                 onPress={(e) => {
                                   e.stopPropagation();
                                   handleAddressPress(route.id, addr, e);
+                                }}
+                                onLongPress={(e) => {
+                                  e.stopPropagation();
+                                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                                  // Reset animations before opening
+                                  stopModalFadeAnim.setValue(0);
+                                  stopModalScaleAnim.setValue(0.85);
+                                  setStopActionModal({ routeId: route.id, address: addr });
                                 }}
                                 className="flex-row items-start mb-3"
                                 accessible={true}
@@ -1692,82 +1953,80 @@ export default function HistoryScreen() {
                         </Text>
                       </View>
                     )}
+                    </View>
 
-                      {/* Action Buttons - Circular Icons */}
-                      <View className="mt-4 flex-row justify-end items-center">
-                        <Pressable
-                          onPress={async (e: GestureResponderEvent) => {
-                            e.stopPropagation();
-                            await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                            if (route.imageUri) {
-                              // Verify the image file exists before trying to display it
-                              try {
-                                const fileInfo = await FileSystem.getInfoAsync(route.imageUri);
-                                if (fileInfo.exists) {
+                    {/* Action Buttons - Photo and Re-route on right */}
+                    <View className="mt-4 flex-row justify-end items-center gap-2">
+                      <Pressable
+                        onPress={async (e: GestureResponderEvent) => {
+                          e.stopPropagation();
+                          await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                              if (route.imageUri) {
+                                // Verify the image file exists before trying to display it
+                                try {
+                                  const fileInfo = await FileSystem.getInfoAsync(route.imageUri);
+                                  if (fileInfo.exists) {
+                                    // Get image dimensions before showing
+                                    const imageUri = route.imageUri!;
+                                    Image.getSize(
+                                      imageUri,
+                                      (width, height) => {
+                                        setPhotoDimensions({ width, height });
+                                        setViewingPhoto(imageUri);
+                                      },
+                                      (error) => {
+                                        console.error("Error loading image dimensions:", error);
+                                        // Show anyway with default dimensions
+                                        setPhotoDimensions(null);
+                                        setViewingPhoto(imageUri);
+                                      }
+                                    );
+                                  } else {
+                                    Alert.alert("No Photo", "The photo for this order is no longer available.");
+                                  }
+                                } catch (error) {
+                                  // If we can't check, try to display anyway (might be a valid URI)
                                   setViewingPhoto(route.imageUri);
-                                } else {
-                                  Alert.alert("No Photo", "The photo for this order is no longer available.");
                                 }
-                              } catch (error) {
-                                // If we can't check, try to display anyway (might be a valid URI)
-                                setViewingPhoto(route.imageUri);
+                              } else {
+                                // Show alert if no photo available
+                                Alert.alert("No Photo", "No photo is available for this order.");
                               }
-                            } else {
-                              // Show alert if no photo available
-                              Alert.alert("No Photo", "No photo is available for this order.");
-                            }
-                          }}
-                          className="rounded-full w-11 h-11 items-center justify-center active:opacity-70"
-                          style={{
-                            backgroundColor: "transparent",
-                            borderWidth: 1,
-                            borderColor: "#4A4F58", // Darkened grey border
-                          }}
-                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                          accessibilityLabel="View uploaded photo"
-                          accessibilityRole="button"
-                        >
-                          <Ionicons name="receipt" size={20} color="#757A83" />
-                        </Pressable>
-                        <View className="w-3" />
-                        <Pressable
-                          onPress={async (e: GestureResponderEvent) => {
-                            e.stopPropagation();
-                            await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                            handleOpenRoute(route.mapUrl, route.addresses);
-                          }}
-                          className="rounded-full w-11 h-11 items-center justify-center active:opacity-70"
-                          style={{
-                            backgroundColor: "transparent",
-                            borderWidth: 1,
-                            borderColor: "#4A4F58", // Darkened grey border
-                          }}
-                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                          accessibilityLabel="Reopen in Maps"
-                          accessibilityRole="button"
-                        >
-                          <Ionicons name="navigate" size={20} color="#9CA3AF" />
-                        </Pressable>
-                        <View className="w-3" />
-                        <Pressable
-                          onPress={async (e: GestureResponderEvent) => {
-                            e.stopPropagation();
-                            await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                            confirmDeleteRoute(route);
-                          }}
-                          className="rounded-full w-11 h-11 items-center justify-center active:opacity-70"
-                          style={{
-                            backgroundColor: "transparent",
-                            borderWidth: 1,
-                            borderColor: "#4A4F58", // Darkened grey border
-                          }}
-                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                          accessibilityLabel="Delete route"
-                          accessibilityRole="button"
-                        >
-                          <Ionicons name="trash" size={20} color="#757A83" />
-                        </Pressable>
-                      </View>
+                        }}
+                        className="flex-row items-center px-3 py-2 active:opacity-70"
+                        style={{
+                          backgroundColor: "rgba(255, 255, 255, 0.03)",
+                          borderWidth: 1,
+                          borderColor: "#2A2A2A",
+                          borderRadius: 12,
+                        }}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        accessibilityLabel="View uploaded photo"
+                        accessibilityRole="button"
+                      >
+                        <Ionicons name="receipt" size={16} color="#757A83" style={{ marginRight: 6 }} />
+                        <Text className="text-[#9CA3AF] text-sm font-medium">Photo</Text>
+                      </Pressable>
+                      <Pressable
+                        onPress={async (e: GestureResponderEvent) => {
+                          e.stopPropagation();
+                          await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                          handleOpenRoute(route.mapUrl, route.addresses);
+                        }}
+                        className="flex-row items-center px-3 py-2 active:opacity-70"
+                        style={{
+                          backgroundColor: "rgba(255, 255, 255, 0.03)",
+                          borderWidth: 1,
+                          borderColor: "#2A2A2A",
+                          borderRadius: 12,
+                        }}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        accessibilityLabel="Reopen in Maps"
+                        accessibilityRole="button"
+                      >
+                        <Ionicons name="navigate" size={16} color="#9CA3AF" style={{ marginRight: 6 }} />
+                        <Text className="text-[#9CA3AF] text-sm font-medium">Re-route</Text>
+                      </Pressable>
                     </View>
                   </AnimatedReanimated.View>
                 )}
@@ -2341,8 +2600,8 @@ export default function HistoryScreen() {
                         marginRight: 16,
                       }}
                     >
-                      <Ionicons name="business" size={24} color="#9CA3AF" />
-                      <Text className="text-[#9CA3AF] text-xs font-medium mt-1">Log</Text>
+                      <Image source={require("../../assets/apartments-icon.png")} style={{ width: 24, height: 24, tintColor: "#9CA3AF" }} />
+                      <Text className="text-[#9CA3AF] text-xs font-medium mt-1">Vault</Text>
                     </Pressable>
                   </Animated.View>
                 </View>
@@ -2350,9 +2609,9 @@ export default function HistoryScreen() {
 
               {/* Saved Toast */}
               {savedToastVisible && (
-                <View className="absolute top-20 left-0 right-0 items-center z-50">
+                <View className="absolute left-0 right-0 items-center z-50" style={{ bottom: SCREEN_HEIGHT * 0.2 }}>
                   <View className="rounded-full px-6 py-3" style={{ backgroundColor: activeColor }}>
-                    <Text className="text-[#0F1112] font-bold">Saved</Text>
+                    <Text className="text-[#0F1112] font-bold">Address saved</Text>
                   </View>
                 </View>
               )}
@@ -2365,7 +2624,10 @@ export default function HistoryScreen() {
         visible={viewingPhoto !== null}
         transparent={true}
         animationType="fade"
-        onRequestClose={() => setViewingPhoto(null)}
+        onRequestClose={() => {
+          setViewingPhoto(null);
+          setPhotoDimensions(null);
+        }}
       >
         <View style={{ flex: 1 }}>
           {/* Blurred Background */}
@@ -2388,72 +2650,484 @@ export default function HistoryScreen() {
               left: 0,
               right: 0,
               bottom: 0,
-              backgroundColor: "rgba(0, 0, 0, 0.42)", // 30% more transparent (0.6 * 0.7 = 0.42)
+              backgroundColor: "rgba(0, 0, 0, 0.42)",
             }}
           />
           
+          {/* Background tap area - covers full screen */}
           <Pressable
             style={{
-              flex: 1,
-              justifyContent: "center",
-              alignItems: "center",
+              position: "absolute",
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
             }}
-            onPress={() => setViewingPhoto(null)}
-          >
-            {/* Close Button */}
-            <Pressable
-              onPress={() => setViewingPhoto(null)}
-              style={{
-                position: "absolute",
-                top: insets.top + 16,
-                right: 16,
-                width: 40,
-                height: 40,
-                borderRadius: 20,
-                backgroundColor: "rgba(255, 255, 255, 0.1)",
-                justifyContent: "center",
-                alignItems: "center",
-                zIndex: 10,
-              }}
-              accessibilityLabel="Close photo"
-              accessibilityRole="button"
-            >
-              <Ionicons name="close" size={24} color="#FFFFFF" />
-            </Pressable>
+            onPress={() => {
+              setViewingPhoto(null);
+              setPhotoDimensions(null);
+            }}
+          />
 
-            {/* Photo with Pinch-to-Zoom - prevent tap from closing when tapping on image */}
-            {viewingPhoto && (
-              <Pressable
-                onPress={(e) => e.stopPropagation()}
-                style={{ flex: 1, width: "100%", justifyContent: "center", alignItems: "center" }}
+          {/* Photo container - centered with calculated dimensions */}
+          {viewingPhoto && (() => {
+            // Calculate display dimensions based on actual image size
+            let displayWidth = SCREEN_WIDTH - 64; // Default with padding
+            let displayHeight = SCREEN_HEIGHT - insets.top - insets.bottom - 100; // Default with padding
+            
+            if (photoDimensions) {
+              const { width: imgWidth, height: imgHeight } = photoDimensions;
+              const aspectRatio = imgWidth / imgHeight;
+              const maxWidth = SCREEN_WIDTH - 64;
+              const maxHeight = SCREEN_HEIGHT - insets.top - insets.bottom - 100;
+              
+              // Scale to fit within max bounds while maintaining aspect ratio
+              if (aspectRatio > maxWidth / maxHeight) {
+                // Width is the limiting factor
+                displayWidth = maxWidth;
+                displayHeight = maxWidth / aspectRatio;
+              } else {
+                // Height is the limiting factor
+                displayHeight = maxHeight;
+                displayWidth = maxHeight * aspectRatio;
+              }
+            }
+            
+            return (
+              <View
+                style={{
+                  position: "absolute",
+                  top: "50%",
+                  left: "50%",
+                  width: displayWidth,
+                  height: displayHeight,
+                  marginLeft: -displayWidth / 2,
+                  marginTop: -displayHeight / 2,
+                }}
+                pointerEvents="box-none"
               >
-                <ScrollView
-                  style={{ flex: 1, width: "100%" }}
-                  contentContainerStyle={{
-                    flex: 1,
+                {/* Close Button - positioned relative to photo */}
+                <Pressable
+                  onPress={() => {
+                    setViewingPhoto(null);
+                    setPhotoDimensions(null);
+                  }}
+                  style={{
+                    position: "absolute",
+                    top: -8,
+                    right: -8,
+                    width: 36,
+                    height: 36,
+                    borderRadius: 18,
+                    backgroundColor: "rgba(0, 0, 0, 0.6)",
                     justifyContent: "center",
                     alignItems: "center",
+                    zIndex: 10,
                   }}
-                  maximumZoomScale={3}
-                  minimumZoomScale={1}
-                  showsHorizontalScrollIndicator={false}
-                  showsVerticalScrollIndicator={false}
-                  bouncesZoom={true}
+                  accessibilityLabel="Close photo"
+                  accessibilityRole="button"
                 >
-                  <Image
-                    source={{ uri: viewingPhoto }}
-                    style={{
-                      width: SCREEN_WIDTH - 32,
-                      height: SCREEN_HEIGHT - insets.top - insets.bottom - 64,
-                      resizeMode: "contain",
+                  <Ionicons name="close" size={20} color="#FFFFFF" />
+                </Pressable>
+
+                {/* Zoomable Image */}
+                <Pressable
+                  onPress={(e) => e.stopPropagation()}
+                  style={{ width: "100%", height: "100%" }}
+                >
+                  <ScrollView
+                    style={{ width: "100%", height: "100%" }}
+                    contentContainerStyle={{
+                      width: "100%",
+                      height: "100%",
+                      justifyContent: "center",
+                      alignItems: "center",
                     }}
-                  />
-                </ScrollView>
+                    maximumZoomScale={3}
+                    minimumZoomScale={1}
+                    showsHorizontalScrollIndicator={false}
+                    showsVerticalScrollIndicator={false}
+                    bouncesZoom={true}
+                  >
+                    <Image
+                      source={{ uri: viewingPhoto }}
+                      style={{
+                        width: displayWidth,
+                        height: displayHeight,
+                        resizeMode: "contain",
+                      }}
+                    />
+                  </ScrollView>
+                </Pressable>
+              </View>
+            );
+          })()}
+        </View>
+        </Modal>
+
+      {/* Stop Action Modal (Vault/Delete/Cancel) */}
+      <Modal
+        visible={stopActionModal !== null}
+        transparent={true}
+        animationType="none"
+        onRequestClose={() => setStopActionModal(null)}
+      >
+        <Animated.View
+          style={{
+            flex: 1,
+            backgroundColor: "rgba(0, 0, 0, 0.5)",
+            justifyContent: "center",
+            alignItems: "center",
+            opacity: stopModalFadeAnim,
+          }}
+        >
+          <Pressable
+            style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
+            onPress={() => setStopActionModal(null)}
+          />
+          <Animated.View
+            style={{
+              backgroundColor: "#1A1B1D",
+              borderRadius: 16,
+              padding: 20,
+              width: SCREEN_WIDTH - 64,
+              maxWidth: 400,
+              transform: [{ scale: stopModalScaleAnim }],
+            }}
+          >
+            <Text className="text-white font-semibold text-lg mb-4 text-center">Stop Options</Text>
+            
+            <Pressable
+              onPress={handleVaultStop}
+              className="flex-row items-center justify-center py-4 mb-3 rounded-lg active:opacity-70"
+              style={{ backgroundColor: "rgba(255, 255, 255, 0.05)" }}
+            >
+              <Text className="text-white font-medium">Save address to Vault</Text>
+            </Pressable>
+            
+            <Pressable
+              onPress={handleDeleteStop}
+              className="flex-row items-center justify-center py-4 mb-3 rounded-lg active:opacity-70"
+              style={{ backgroundColor: "rgba(255, 255, 255, 0.05)" }}
+            >
+              <Text className="text-white font-medium">Remove stop</Text>
+            </Pressable>
+            
+            <Pressable
+              onPress={() => setStopActionModal(null)}
+              className="flex-row items-center justify-center py-4 rounded-lg active:opacity-70"
+              style={{ backgroundColor: "rgba(255, 255, 255, 0.05)" }}
+            >
+              <Text className="text-[#9CA3AF] font-medium">Cancel</Text>
+            </Pressable>
+          </Animated.View>
+        </Animated.View>
+      </Modal>
+
+      {/* Vault Add Modal */}
+      <Modal
+        visible={showVaultAddModal || isClosingVaultModal}
+        transparent={true}
+        animationType="none"
+        onRequestClose={handleCloseVaultModal}
+      >
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: "rgba(0, 0, 0, 0.2)",
+          }}
+        >
+          {Platform.OS === "ios" ? (
+            <Animated.View
+              style={{
+                position: "absolute",
+                top: 0,
+                left: 0,
+                right: 0,
+                bottom: 0,
+                opacity: vaultModalBlurOpacity,
+              }}
+            >
+              <BlurView intensity={20} tint="dark" style={{ flex: 1 }} />
+            </Animated.View>
+          ) : null}
+          <Pressable
+            style={{ flex: 1 }}
+            onPress={handleCloseVaultModal}
+          />
+          <Animated.View
+            style={{
+              position: "absolute",
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              width: SCREEN_WIDTH,
+              height: SCREEN_HEIGHT,
+              transform: [{ translateX: vaultModalSlideAnim }],
+            }}
+            pointerEvents={isClosingVaultModal ? "none" : "auto"}
+          >
+            <Pressable
+              style={{ flex: 1 }}
+              onPress={handleCloseVaultModal}
+              disabled={isClosingVaultModal}
+            />
+            <Animated.View
+              style={{
+                position: "absolute",
+                top: insets.top + 60,
+                left: 0,
+                right: 0,
+                bottom: 0,
+                width: SCREEN_WIDTH,
+                transform: [{ translateX: vaultModalSlideAnim }],
+              }}
+              pointerEvents={isClosingVaultModal ? "none" : "auto"}
+            >
+              <Pressable
+                style={{ flex: 1 }}
+                onPress={(e) => e.stopPropagation()}
+                disabled={isClosingVaultModal}
+              >
+                <KeyboardAvoidingView
+                  behavior={Platform.OS === "ios" ? "padding" : "height"}
+                  style={{ flex: 1 }}
+                >
+                  {Platform.OS === "ios" ? (
+                    <BlurView intensity={80} tint="dark" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} />
+                  ) : null}
+                  <View
+                    style={{
+                      backgroundColor: "#0F1112",
+                      flex: 1,
+                      position: "relative",
+                      borderTopLeftRadius: 24,
+                      borderTopRightRadius: 24,
+                      overflow: "hidden",
+                    }}
+                  >
+                    {/* Header */}
+                    <View className="flex-row items-center justify-between px-6 pt-4 pb-4" style={{ paddingTop: 16 }}>
+                      <Pressable
+                        onPress={handleCloseVaultModal}
+                        className="items-center justify-center active:opacity-70"
+                      >
+                        <Ionicons name="chevron-back" size={25} color="#FFFFFF" />
+                      </Pressable>
+                      <Text className="text-white font-semibold text-lg">Save Address</Text>
+                      <View style={{ width: 25 }} />
+                    </View>
+
+                <ScrollView
+                  className="flex-1 px-6"
+                  showsVerticalScrollIndicator={false}
+                  contentContainerStyle={{ paddingBottom: 100 }}
+                >
+                  {/* Name */}
+                  <View className="mb-3.5">
+                    <Text className="text-[#9CA3AF] font-bold mb-2" style={{ fontSize: 15.6 }}>Name</Text>
+                    <TextInput
+                      value={vaultFormName}
+                      onChangeText={setVaultFormName}
+                      placeholder="Name"
+                      placeholderTextColor="#7A7F8A"
+                      className="bg-white/5 rounded-md px-4 py-3 text-white text-base"
+                      keyboardAppearance={colorScheme === "dark" ? "dark" : "light"}
+                    />
+                  </View>
+
+                  {/* Addresses */}
+                  <View className="mb-3.5">
+                    <Text className="text-[#9CA3AF] font-bold mb-2" style={{ fontSize: 15.6 }}>Address{vaultFormAddresses.length > 1 ? "es" : ""}</Text>
+                    {vaultFormAddresses.map((address, index) => (
+                      <View key={index} className="mb-2">
+                        <View className="flex-row items-center bg-white/5 rounded-md px-4 py-3">
+                          <Ionicons name="location" size={18} color={activeColor} style={{ marginRight: 8 }} />
+                          <TextInput
+                            value={address}
+                            onChangeText={(text) => {
+                              const newAddresses = [...vaultFormAddresses];
+                              newAddresses[index] = text;
+                              setVaultFormAddresses(newAddresses);
+                            }}
+                            placeholder={`Address ${index + 1}`}
+                            placeholderTextColor="#7A7F8A"
+                            className="flex-1 text-white text-base"
+                            keyboardAppearance={colorScheme === "dark" ? "dark" : "light"}
+                          />
+                          {vaultFormAddresses.length > 1 && (
+                            <Pressable
+                              onPress={() => {
+                                const newAddresses = vaultFormAddresses.filter((_, i) => i !== index);
+                                setVaultFormAddresses(newAddresses.length > 0 ? newAddresses : [""]);
+                              }}
+                              className="ml-2 p-1"
+                              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                            >
+                              <Ionicons name="close-circle" size={20} color="#9CA3AF" />
+                            </Pressable>
+                          )}
+                        </View>
+                      </View>
+                    ))}
+                    <Pressable
+                      onPress={() => {
+                        setVaultFormAddresses([...vaultFormAddresses, ""]);
+                      }}
+                      className="flex-row items-center mt-2"
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    >
+                      <Ionicons name="add-circle-outline" size={20} color={activeColor} style={{ marginRight: 8 }} />
+                      <Text style={{ color: activeColor, fontSize: 15 }}>Add Address</Text>
+                    </Pressable>
+                  </View>
+
+                  {/* Gate Code and Apt/Unit */}
+                  <View className="flex-row gap-3 mb-3.5">
+                    <View style={{ flex: 0.5 }}>
+                      <View className="bg-white/5 rounded-md px-4 py-3 flex-row items-center">
+                        <Text className="text-white text-base" style={{ marginRight: 8 }}>Gate Code</Text>
+                        <TextInput
+                          value={vaultFormGateCode}
+                          onChangeText={setVaultFormGateCode}
+                          placeholder=""
+                          placeholderTextColor="#7A7F8A"
+                          maxLength={6}
+                          className="flex-1 text-base"
+                          style={{ textAlign: 'right', color: activeColor }}
+                          keyboardAppearance={colorScheme === "dark" ? "dark" : "light"}
+                        />
+                      </View>
+                    </View>
+                    <View style={{ flex: 0.5 }}>
+                      <View className="bg-white/5 rounded-md px-4 py-3 flex-row items-center">
+                        <Text className="text-white text-base" style={{ marginRight: 8 }}>Apt/Unit</Text>
+                        <TextInput
+                          value={vaultFormAptUnit}
+                          onChangeText={setVaultFormAptUnit}
+                          placeholder=""
+                          placeholderTextColor="#7A7F8A"
+                          className="flex-1 text-base"
+                          style={{ textAlign: 'right', color: activeColor }}
+                          keyboardAppearance={colorScheme === "dark" ? "dark" : "light"}
+                        />
+                      </View>
+                    </View>
+                  </View>
+
+                  {/* Notes */}
+                  <View className="mb-3.5">
+                    <TextInput
+                      value={vaultFormNotes}
+                      onChangeText={setVaultFormNotes}
+                      placeholder="Notes"
+                      placeholderTextColor="#7A7F8A"
+                      multiline
+                      textAlignVertical="top"
+                      keyboardAppearance={colorScheme === "dark" ? "dark" : "light"}
+                      className="bg-white/5 rounded-md px-4 py-3 text-white text-base"
+                      style={{ minHeight: 80 }}
+                    />
+                  </View>
+
+                  {/* Photo */}
+                  <View className="mb-3.5">
+                    <Text className="text-[#9CA3AF] font-bold mb-2" style={{ fontSize: 15.6 }}>Photo</Text>
+                    {vaultFormPhotoUri ? (
+                      <View className="relative">
+                        <Image
+                          source={{ uri: vaultFormPhotoUri }}
+                          className="w-full h-48 rounded-md"
+                          resizeMode="cover"
+                        />
+                        <Pressable
+                          onPress={() => setVaultFormPhotoUri(undefined)}
+                          className="absolute top-2 right-2 bg-[#0F1112]/80 rounded-full p-2"
+                        >
+                          <Ionicons name="close" size={20} color={activeColor} />
+                        </Pressable>
+                      </View>
+                    ) : (
+                      <Pressable
+                        onPress={handlePickVaultPhoto}
+                        className="bg-white/5 rounded-md items-center justify-center active:opacity-60"
+                        style={{ width: 120, height: 120 }}
+                      >
+                        <Ionicons name="image-outline" size={32} color="#FFFFFF" />
+                        <Text className="text-white text-xs font-medium mt-1">Add Photo</Text>
+                      </Pressable>
+                    )}
+                  </View>
+                  </ScrollView>
+
+                  {/* Save Button */}
+                  <View className="absolute bottom-0 left-0 right-0 bg-[#0F1112] px-6 pt-4 pb-6" style={{ paddingBottom: 60 }}>
+                    <Animated.View
+                      style={{
+                        transform: [{ scale: vaultSaveButtonScale }],
+                      }}
+                    >
+                      <Pressable
+                        onPressIn={() => {
+                          if (isSavingVaultEntry) return;
+                          setShowVaultSaveCheckmark(true);
+                          setVaultSaveCheckmarkNonce((n) => n + 1);
+                          setTimeout(() => {
+                            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                          }, 600);
+                          Animated.parallel([
+                            Animated.spring(vaultSaveButtonScale, {
+                              toValue: 1.01237,
+                              useNativeDriver: true,
+                              tension: 430,
+                              friction: 10,
+                            }),
+                            Animated.timing(vaultSaveButtonTextOpacity, {
+                              toValue: 0,
+                              duration: 150,
+                              useNativeDriver: true,
+                            }),
+                            Animated.timing(vaultSaveButtonCheckOpacity, {
+                              toValue: 1,
+                              duration: 150,
+                              useNativeDriver: true,
+                            }),
+                          ]).start();
+                        }}
+                        onPressOut={async () => {
+                          if (isSavingVaultEntry) return;
+                          await handleSaveVaultEntry();
+                        }}
+                        disabled={isSavingVaultEntry}
+                        className="rounded-xl items-center justify-center"
+                        style={{ paddingHorizontal: 100, paddingTop: 26, paddingBottom: 26, backgroundColor: activeColor }}
+                      >
+                        <Animated.View style={{ position: 'absolute', opacity: vaultSaveButtonTextOpacity }}>
+                          <Text className="font-bold" style={{ fontSize: 21, color: '#1A1A1A' }}>Save</Text>
+                        </Animated.View>
+                        <Animated.View style={{ position: 'absolute', opacity: vaultSaveButtonCheckOpacity }}>
+                          {showVaultSaveCheckmark && (
+                            <AppLottie
+                              key={vaultSaveCheckmarkNonce}
+                              source={require("../../assets/lotties/checkmark.json")}
+                              size={42.5}
+                              loop={false}
+                              autoPlay={true}
+                              renderMode="HARDWARE"
+                            />
+                          )}
+                        </Animated.View>
+                      </Pressable>
+                    </Animated.View>
+                  </View>
+                  </View>
+                </KeyboardAvoidingView>
               </Pressable>
-            )}
-          </Pressable>
+            </Animated.View>
+          </Animated.View>
         </View>
       </Modal>
-    </SafeAreaView>
-  );
-}
+      </SafeAreaView>
+    );
+  }

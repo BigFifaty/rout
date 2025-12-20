@@ -59,6 +59,7 @@ interface DeliveryState {
   clearHistory: () => void;
   clearRoutesOnly: () => void;
   deleteRouteFromHistory: (routeId: string) => void;
+  removeAddressFromRoute: (routeId: string, addressId: string) => void;
   updateHistoryAddress: (routeId: string, addressId: string, updates: Partial<DeliveryAddress>) => void;
   updateRouteEstimatedDuration: (routeId: string, estimatedDuration: number | null) => void;
   resetUsageData: () => void;
@@ -288,6 +289,25 @@ export const useDeliveryStore = create<DeliveryState>()(
       deleteRouteFromHistory: (routeId: string) => {
         set((state) => ({
           routeHistory: state.routeHistory.filter((route) => route.id !== routeId),
+        }));
+      },
+
+      removeAddressFromRoute: (routeId: string, addressId: string) => {
+        set((state) => ({
+          routeHistory: state.routeHistory.map((route) => {
+            if (route.id === routeId && route.addresses) {
+              const updatedAddresses = route.addresses.filter((addr) => addr.id !== addressId);
+              // Regenerate mapUrl with updated addresses
+              const newMapUrl = generateAppleMapsUrl(updatedAddresses);
+              return {
+                ...route,
+                addresses: updatedAddresses,
+                addressCount: updatedAddresses.length,
+                mapUrl: newMapUrl,
+              };
+            }
+            return route;
+          }),
         }));
       },
 

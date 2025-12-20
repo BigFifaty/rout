@@ -18,6 +18,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import PlusIcon from "../../assets/plus.png";
+import ApartmentsIcon from "../../assets/apartments-icon.png";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { BlurView } from "expo-blur";
 import { useVaultStore, VaultEntry, VaultFilter } from "../state/vault-store";
@@ -32,6 +33,7 @@ import { canAddVaultEntry } from "../utils/pro-gating";
 import ProPaywallModal from "../components/ProPaywallModal";
 import { useSettingsStore, isProActive, HERO_THEMES } from "../state/settings-store";
 import AppLottie from "../components/ui/app-lottie";
+import { openSingleAddressInMaps } from "../utils/maps";
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 
@@ -64,76 +66,85 @@ export default function VaultScreen() {
   const [toastMessage, setToastMessage] = useState("");
   const toastOpacity = useRef(new Animated.Value(0)).current;
 
-  // New state for delete modal
-  const [deleteTarget, setDeleteTarget] = useState<VaultEntry | null>(null);
-  const [showDeleteModal, setShowDeleteModal] = useState(false);
-  const isClosingDeleteModal = useRef(false);
+  // New state for address action modal (Route/Delete/Cancel)
+  const [addressActionModal, setAddressActionModal] = useState<VaultEntry | null>(null);
+  
+  // Address Action Modal Animations (center pop-up style)
+  const addressModalFadeAnim = useRef(new Animated.Value(0)).current;
+  const addressModalScaleAnim = useRef(new Animated.Value(0.85)).current;
 
-  // Delete Modal Animations
-  const deleteFadeAnim = useRef(new Animated.Value(0)).current;
-  const deleteSlideAnim = useRef(new Animated.Value(40)).current;
-
-  // Handle closing the delete modal with animation
-  const closeDeleteModal = () => {
-    // Prevent multiple simultaneous close animations
-    if (isClosingDeleteModal.current) return;
-    isClosingDeleteModal.current = true;
-
-    // Stop any running animations first
-    deleteFadeAnim.stopAnimation();
-    deleteSlideAnim.stopAnimation();
-
-    // Animate slide-down first, then set showDeleteModal to false after animation completes
-    Animated.parallel([
-      Animated.timing(deleteFadeAnim, {
-        toValue: 0,
-        duration: 180,
-        useNativeDriver: true,
-        easing: Easing.out(Easing.cubic),
-      }),
-      Animated.timing(deleteSlideAnim, {
-        toValue: 40,
-        duration: 180,
-        useNativeDriver: true,
-        easing: Easing.out(Easing.cubic),
-      })
-    ]).start(() => {
-      // Only toggle showDeleteModal AFTER animation completes
-      isClosingDeleteModal.current = false;
-      setShowDeleteModal(false);
-      setDeleteTarget(null);
-    });
+  // Handle Route action from address action modal
+  const handleRouteAddress = async () => {
+    if (!addressActionModal) return;
+    
+    const address = addressActionModal.addresses && addressActionModal.addresses.length > 0
+      ? addressActionModal.addresses[0]
+      : (addressActionModal.address || "");
+    
+    if (!address) {
+      Alert.alert("Error", "No address found for this entry.");
+      setAddressActionModal(null);
+      return;
+    }
+    
+    try {
+      await openSingleAddressInMaps(address);
+      setAddressActionModal(null);
+    } catch (error) {
+      Alert.alert("Error", "Could not open maps. Please try again.");
+      setAddressActionModal(null);
+    }
   };
 
-  useEffect(() => {
-    if (showDeleteModal) {
-      // Reset closing flag when opening
-      isClosingDeleteModal.current = false;
-      
-      // Stop any running animations first
-      deleteFadeAnim.stopAnimation();
-      deleteSlideAnim.stopAnimation();
-      
-      // Opening animation: slide up and fade in
-      deleteFadeAnim.setValue(0);
-      deleteSlideAnim.setValue(40);
+  // Handle Delete action from address action modal
+  const handleDeleteAddress = () => {
+    if (!addressActionModal) return;
+    
+    Alert.alert(
+      "Delete address?",
+      "This will permanently delete this address from your Vault.",
+      [
+        { text: "Cancel", style: "cancel", onPress: () => setAddressActionModal(null) },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: () => {
+            deleteEntry(addressActionModal.id);
+            showToast("Deleted");
+            setAddressActionModal(null);
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          },
+        },
+      ]
+    );
+  };
 
+  // Animate address action modal when it opens/closes
+  useEffect(() => {
+    if (addressActionModal !== null) {
+      // Opening: animate fade in and scale up
+      addressModalFadeAnim.setValue(0);
+      addressModalScaleAnim.setValue(0.85);
+      
       Animated.parallel([
-        Animated.timing(deleteFadeAnim, {
+        Animated.timing(addressModalFadeAnim, {
           toValue: 1,
-          duration: 180,
+          duration: 200,
           useNativeDriver: true,
-          easing: Easing.out(Easing.cubic),
         }),
-        Animated.spring(deleteSlideAnim, {
-          toValue: 0,
+        Animated.spring(addressModalScaleAnim, {
+          toValue: 1,
+          tension: 100,
           friction: 8,
-          tension: 120,
           useNativeDriver: true,
-        })
+        }),
       ]).start();
+    } else {
+      // Closing: reset immediately without animation
+      addressModalFadeAnim.setValue(0);
+      addressModalScaleAnim.setValue(0.85);
     }
-  }, [showDeleteModal]);
+  }, [addressActionModal]);
   
   // Animation value for stats button scale
   const statsButtonScale = useRef(new Animated.Value(1.104)).current; // Start at the base scale
@@ -161,14 +172,27 @@ export default function VaultScreen() {
     hotel: new Animated.Value(0),
   }).current;
   
-  // Check for navigation params to open stats modal (from notification tap)
+  // Check for navigation params to open stats modal (from notification tap) or prefill form
   useFocusEffect(
     React.useCallback(() => {
-      const params = route.params as { openStats?: boolean } | undefined;
+      const params = route.params as { openStats?: boolean; prefillData?: any } | undefined;
       if (params?.openStats) {
         setShowStatsModal(true);
         // Clear the param so it doesn't open again on next focus
         navigation.setParams({ openStats: undefined } as any);
+      }
+      if (params?.prefillData) {
+        const data = params.prefillData;
+        setFormName(data.name || "");
+        setFormAddresses(data.addresses || [""]);
+        setFormGateCode(data.gateCode || "");
+        setFormAptUnit(data.apartmentNumber || "");
+        setFormNotes(data.notes || "");
+        setFormCategory(data.category || "apartment");
+        setEditingEntry(null);
+        setShowAddModal(true);
+        // Clear the param so it doesn't prefill again on next focus
+        navigation.setParams({ prefillData: undefined } as any);
       }
     }, [route.params, navigation])
   );
@@ -232,7 +256,7 @@ export default function VaultScreen() {
 
   // Form state
   const [formName, setFormName] = useState("");
-  const [formAddress, setFormAddress] = useState("");
+  const [formAddresses, setFormAddresses] = useState<string[]>([""]);
   const [formGateCode, setFormGateCode] = useState("");
   const [formAptUnit, setFormAptUnit] = useState("");
   const [formNotes, setFormNotes] = useState("");
@@ -275,7 +299,11 @@ export default function VaultScreen() {
 
   const handleEditEntry = (entry: VaultEntry) => {
     setFormName(entry.name);
-    setFormAddress(entry.address);
+    // Load all addresses (migrate legacy address field if needed)
+    const addresses = entry.addresses && entry.addresses.length > 0 
+      ? entry.addresses 
+      : (entry.address ? [entry.address] : [""]);
+    setFormAddresses(addresses.length > 0 ? addresses : [""]);
     setFormGateCode(entry.gateCodes[0] || "");
     setFormAptUnit("");
     setFormNotes(entry.notes);
@@ -345,7 +373,7 @@ export default function VaultScreen() {
 
   const resetForm = () => {
     setFormName("");
-    setFormAddress("");
+    setFormAddresses([""]);
     setFormGateCode("");
     setFormAptUnit("");
     setFormNotes("");
@@ -357,8 +385,13 @@ export default function VaultScreen() {
     if (isSavingEntry) return;
     setIsSavingEntry(true);
 
-    if (!formName.trim() || !formAddress.trim()) {
-      Alert.alert("Missing Info", "Please enter at least a name and address.");
+    // Filter out empty addresses and trim
+    const validAddresses = formAddresses
+      .map((addr) => addr.trim())
+      .filter((addr) => addr.length > 0);
+
+    if (!formName.trim() || validAddresses.length === 0) {
+      Alert.alert("Missing Info", "Please enter at least a name and one address.");
       setIsSavingEntry(false);
       return;
     }
@@ -369,7 +402,7 @@ export default function VaultScreen() {
       // Editing existing entry - no gating needed
       updateEntry(editingEntry.id, {
         name: formName.trim(),
-        address: formAddress.trim(),
+        addresses: validAddresses,
         gateCodes,
         notes: formNotes.trim(),
         photoUri: formPhotoUri,
@@ -386,7 +419,7 @@ export default function VaultScreen() {
 
       addEntry({
         name: formName.trim(),
-        address: formAddress.trim(),
+        addresses: validAddresses,
         gateCodes,
         notes: formNotes.trim(),
         photoUri: formPhotoUri,
@@ -495,9 +528,9 @@ export default function VaultScreen() {
     setViewingPhoto(photoUri);
   };
 
-  const filters: { label: string; value: VaultFilter; icon: keyof typeof Ionicons.glyphMap; text: string; squareColor: string }[] = [
+  const filters: { label: string; value: VaultFilter; icon: string; text: string; squareColor: string }[] = [
     { label: "All", value: "all", icon: "apps", text: "All", squareColor: "#1A1A1A" }, // Dark grey
-    { label: "Apartments", value: "apartment", icon: "business", text: "Apartments", squareColor: "#1A1A1A" }, // Dark grey
+    { label: "Apartments", value: "apartment", icon: "custom", text: "Apartments", squareColor: "#1A1A1A" }, // Dark grey
     { label: "Hotels", value: "hotel", icon: "bed", text: "Hotels", squareColor: "#1A1A1A" }, // Dark grey
   ];
 
@@ -687,39 +720,55 @@ export default function VaultScreen() {
                   alignItems: "center",
                   marginRight: 8,
                 }}>
-                  <View style={{ position: "relative" }}>
-                    {/* Icon color: darker grey when unselected (matches text) */}
-                    <Animated.View
-                      style={{
-                        position: "absolute",
-                        opacity: animValue.interpolate({
-                          inputRange: [0, 1],
-                          outputRange: [1, 0],
-                        }),
-                      }}
-                    >
+                <View style={{ position: "relative" }}>
+                  {/* Icon color: darker grey when unselected (matches text) */}
+                  <Animated.View
+                    style={{
+                      position: "absolute",
+                      opacity: animValue.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [1, 0],
+                      }),
+                    }}
+                  >
+                    {filter.value === "apartment" ? (
+                      <Image
+                        source={ApartmentsIcon}
+                        style={{ width: 18, height: 18, tintColor: "#6B7280" }}
+                        resizeMode="contain"
+                      />
+                    ) : (
                       <Ionicons
-                        name={filter.icon}
+                        name={filter.icon as any}
                         size={18}
                         color="#6B7280"
                       />
-                    </Animated.View>
-                    {/* Icon color: white when selected (matches text) */}
-                    <Animated.View
-                      style={{
-                        opacity: animValue.interpolate({
-                          inputRange: [0, 1],
-                          outputRange: [0, 1],
-                        }),
-                      }}
-                    >
+                    )}
+                  </Animated.View>
+                  {/* Icon color: white when selected (matches text) */}
+                  <Animated.View
+                    style={{
+                      opacity: animValue.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [0, 1],
+                      }),
+                    }}
+                  >
+                    {filter.value === "apartment" ? (
+                      <Image
+                        source={ApartmentsIcon}
+                        style={{ width: 18, height: 18, tintColor: "#FFFFFF" }}
+                        resizeMode="contain"
+                      />
+                    ) : (
                       <Ionicons
-                        name={filter.icon}
+                        name={filter.icon as any}
                         size={18}
                         color="#FFFFFF"
                       />
-                    </Animated.View>
-                  </View>
+                    )}
+                  </Animated.View>
+                </View>
                 </View>
                 {/* Text label */}
                 <Animated.Text style={{
@@ -776,11 +825,6 @@ export default function VaultScreen() {
             const cardWidth = (SCREEN_WIDTH - 24 - 12) / 2; // Screen width - padding (12*2) - gap (12) / 2 columns
             const cardHeight = 186; // Fixed height cards (196px reduced by 5%)
 
-            // Get icon name based on category
-            const getCategoryIcon = (category: string): keyof typeof Ionicons.glyphMap => {
-              if (category === "hotel") return "bed";
-              return "business"; // apartment, business, other all use business icon
-            };
 
             // Get category display text
             const getCategoryText = (category: string): string => {
@@ -803,7 +847,13 @@ export default function VaultScreen() {
                       friction: 10,
                     }).start();
                   }}
-                  onLongPress={() => { setDeleteTarget(entry); setShowDeleteModal(true); }}
+                  onLongPress={() => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                    // Reset animations before opening
+                    addressModalFadeAnim.setValue(0);
+                    addressModalScaleAnim.setValue(0.85);
+                    setAddressActionModal(entry);
+                  }}
                   delayLongPress={300}
                   style={{ width: cardWidth, height: cardHeight, marginBottom: 0 }}
                 >
@@ -852,12 +902,26 @@ export default function VaultScreen() {
                         paddingBottom: 20,
                       }}
                     >
-                      <Ionicons
-                        name={getCategoryIcon(entry.category)}
-                        size={48}
-                        color={activeColor}
-                        style={{ opacity: 0.2 }}
-                      />
+                      {entry.category === "apartment" ? (
+                        <Image
+                          source={ApartmentsIcon}
+                          style={{
+                            width: 60,
+                            height: 60,
+                            opacity: 0.2,
+                            tintColor: activeColor,
+                            transform: [{ translateY: -5 }],
+                          }}
+                          resizeMode="contain"
+                        />
+                      ) : (
+                        <Ionicons
+                          name={entry.category === "hotel" ? "bed" : "business"}
+                          size={48}
+                          color={activeColor}
+                          style={{ opacity: 0.2, transform: [{ translateY: -5 }] }}
+                        />
+                      )}
                     </View>
                   )}
 
@@ -926,7 +990,9 @@ export default function VaultScreen() {
                             numberOfLines={1}
                             ellipsizeMode="tail"
                           >
-                            {entry.address}
+                            {entry.addresses && entry.addresses.length > 0 
+                              ? entry.addresses[0] 
+                              : (entry.address || "")}
                           </Text>
                           {/* Gate Code Chip */}
                           <View
@@ -994,7 +1060,9 @@ export default function VaultScreen() {
                             numberOfLines={1}
                             ellipsizeMode="tail"
                           >
-                            {entry.address}
+                            {entry.addresses && entry.addresses.length > 0 
+                              ? entry.addresses[0] 
+                              : (entry.address || "")}
                           </Text>
                           {/* Gate Code Chip */}
                           <View
@@ -1281,24 +1349,57 @@ export default function VaultScreen() {
                       </View>
                     </View>
 
-                    {/* Row 2: Address full-width with pin icon */}
+                    {/* Row 2: Addresses (multiple) */}
                     <View className="mb-3.5">
-                      <Text className="text-[#9CA3AF] font-bold mb-2" style={{ fontSize: 15.6 }}>Address</Text>
-                      <View className="flex-row items-center bg-white/5 rounded-md px-4 py-3">
-                        <Ionicons name="location" size={18} color={activeColor} style={{ marginRight: 8 }} />
-                        <TextInput
-                          ref={addressInputRef}
-                          value={formAddress}
-                          onChangeText={setFormAddress}
-                          placeholder="Address"
-                          placeholderTextColor="#7A7F8A"
-                          className="flex-1 text-white text-base"
-                          style={{ minWidth: 0, flexShrink: 1 }}
-                          returnKeyType="next"
-                          onSubmitEditing={() => gateCodeInputRef.current?.focus()}
-                          keyboardAppearance={colorScheme === "dark" ? "dark" : "light"}
-                        />
-                      </View>
+                      <Text className="text-[#9CA3AF] font-bold mb-2" style={{ fontSize: 15.6 }}>Address{formAddresses.length > 1 ? "es" : ""}</Text>
+                      {formAddresses.map((address, index) => (
+                        <View key={index} className="mb-2">
+                          <View className="flex-row items-center bg-white/5 rounded-md px-4 py-3">
+                            <Ionicons name="location" size={18} color={activeColor} style={{ marginRight: 8 }} />
+                            <TextInput
+                              value={address}
+                              onChangeText={(text) => {
+                                const newAddresses = [...formAddresses];
+                                newAddresses[index] = text;
+                                setFormAddresses(newAddresses);
+                              }}
+                              placeholder={`Address ${index + 1}`}
+                              placeholderTextColor="#7A7F8A"
+                              className="flex-1 text-white text-base"
+                              style={{ minWidth: 0, flexShrink: 1 }}
+                              returnKeyType={index === formAddresses.length - 1 ? "next" : "done"}
+                              onSubmitEditing={() => {
+                                if (index === formAddresses.length - 1) {
+                                  gateCodeInputRef.current?.focus();
+                                }
+                              }}
+                              keyboardAppearance={colorScheme === "dark" ? "dark" : "light"}
+                            />
+                            {formAddresses.length > 1 && (
+                              <Pressable
+                                onPress={() => {
+                                  const newAddresses = formAddresses.filter((_, i) => i !== index);
+                                  setFormAddresses(newAddresses.length > 0 ? newAddresses : [""]);
+                                }}
+                                className="ml-2 p-1"
+                                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                              >
+                                <Ionicons name="close-circle" size={20} color="#9CA3AF" />
+                              </Pressable>
+                            )}
+                          </View>
+                        </View>
+                      ))}
+                      <Pressable
+                        onPress={() => {
+                          setFormAddresses([...formAddresses, ""]);
+                        }}
+                        className="flex-row items-center mt-2"
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      >
+                        <Ionicons name="add-circle-outline" size={20} color={activeColor} style={{ marginRight: 8 }} />
+                        <Text style={{ color: activeColor, fontSize: 15 }}>Add Address</Text>
+                      </Pressable>
                     </View>
 
                     {/* Row 3: Gate Code (50%) + Apt/Unit (50%) */}
@@ -1551,60 +1652,65 @@ export default function VaultScreen() {
         visible={showPaywall}
         onClose={() => setShowPaywall(false)}
       />
-    {/* Delete Modal (Long-press) */}
+    {/* Address Action Modal (Route/Delete/Cancel) */}
     <Modal
-      visible={showDeleteModal}
-      transparent
+      visible={addressActionModal !== null}
+      transparent={true}
       animationType="none"
-      onRequestClose={closeDeleteModal}
+      onRequestClose={() => setAddressActionModal(null)}
     >
-      <Pressable
-        style={{ flex: 1 }}
-        onPress={closeDeleteModal}
+      <Animated.View
+        style={{
+          flex: 1,
+          backgroundColor: "rgba(0, 0, 0, 0.5)",
+          justifyContent: "center",
+          alignItems: "center",
+          opacity: addressModalFadeAnim,
+        }}
       >
+        <Pressable
+          style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
+          onPress={() => setAddressActionModal(null)}
+        />
         <Animated.View
           style={{
-            flex: 1,
-            justifyContent: "flex-end",
-            backgroundColor: "rgba(0,0,0,0.4)",
-            opacity: deleteFadeAnim,
+            backgroundColor: "#1A1B1D",
+            borderRadius: 16,
+            padding: 20,
+            width: SCREEN_WIDTH - 64,
+            maxWidth: 400,
+            transform: [{ scale: addressModalScaleAnim }],
           }}
         >
+          <Text className="text-white font-semibold text-lg mb-4 text-center">Address Options</Text>
+          
           <Pressable
-            onPress={(e) => e.stopPropagation()}
+            onPress={handleRouteAddress}
+            className="flex-row items-center justify-center py-4 mb-3 rounded-lg active:opacity-70"
+            style={{ backgroundColor: "rgba(255, 255, 255, 0.05)" }}
           >
-            <Animated.View
-              style={{
-                transform: [{ translateY: deleteSlideAnim }],
-                backgroundColor: "#1A1B1D",
-                padding: 20,
-                borderTopLeftRadius: 20,
-                borderTopRightRadius: 20
-              }}
-            >
-              <Pressable
-                onPress={() => {
-                  if (deleteTarget) {
-                    deleteEntry(deleteTarget.id);
-                    showToast("Deleted");
-                  }
-                  closeDeleteModal();
-                }}
-                style={{ paddingVertical: 16 }}
-              >
-                <Text style={{ color: "#F87171", textAlign: "center", fontSize: 18, fontWeight: "700" }}>Delete</Text>
-              </Pressable>
-
-              <Pressable
-                onPress={closeDeleteModal}
-                style={{ paddingVertical: 16 }}
-              >
-                <Text style={{ color: "#9CA3AF", textAlign: "center", fontSize: 16 }}>Cancel</Text>
-              </Pressable>
-            </Animated.View>
+            <Ionicons name="navigate" size={20} color="#9CA3AF" style={{ marginRight: 8 }} />
+            <Text className="text-white font-medium">Route</Text>
+          </Pressable>
+          
+          <Pressable
+            onPress={handleDeleteAddress}
+            className="flex-row items-center justify-center py-4 mb-3 rounded-lg active:opacity-70"
+            style={{ backgroundColor: "rgba(255, 255, 255, 0.05)" }}
+          >
+            <Ionicons name="trash-outline" size={20} color="#9CA3AF" style={{ marginRight: 8 }} />
+            <Text className="text-white font-medium">Delete</Text>
+          </Pressable>
+          
+          <Pressable
+            onPress={() => setAddressActionModal(null)}
+            className="flex-row items-center justify-center py-4 rounded-lg active:opacity-70"
+            style={{ backgroundColor: "rgba(255, 255, 255, 0.05)" }}
+          >
+            <Text className="text-[#9CA3AF] font-medium">Cancel</Text>
           </Pressable>
         </Animated.View>
-      </Pressable>
+      </Animated.View>
     </Modal>
     </GestureHandlerRootView>
   );
