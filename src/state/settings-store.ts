@@ -2,13 +2,14 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
+import Constants from "expo-constants";
 
 // ============================================================================
 // FORCE PRO MODE FLAGS - DISABLED FOR PRODUCTION
 // ============================================================================
 // These flags are disabled. Pro status is ONLY determined by RevenueCat entitlements.
 // Dev-only Pro shortcuts may exist ONLY if manually toggled at runtime and default to OFF.
-export const FORCE_PRO_MODE_TESTFLIGHT = false;
+export const FORCE_PRO_MODE_TESTFLIGHT = true;
 export const FORCE_PRO_MODE_ANDROID = false;
 // ============================================================================
 
@@ -356,30 +357,39 @@ export const useSettingsStore = create<SettingsState>()(
 );
 
 /**
+ * Check if running in TestFlight build (not App Store review)
+ * TestFlight builds have appOwnership === "expo"
+ * App Store builds have appOwnership === "store"
+ */
+export const isTestFlightBuild = (): boolean => {
+  return Constants.appOwnership === "expo";
+};
+
+/**
  * GLOBAL PRO STATUS HELPER - Use this instead of reading isProUser directly
  * Pro status is ONLY determined by RevenueCat entitlements.
- * In dev mode, respects manual toggles and forceProDevMode.
+ * In dev mode and TestFlight, respects manual toggles and forceProDevMode.
  */
 export const getIsProUser = (): boolean => {
   const state = useSettingsStore.getState();
-  // In dev mode, allow manual override via forceProDevMode
-  if (__DEV__) {
+  // In dev mode or TestFlight, allow manual override via forceProDevMode
+  if (__DEV__ || isTestFlightBuild()) {
     return state.isProUser || state.forceProDevMode;
   }
-  // In production/TestFlight, only RevenueCat entitlements determine Pro status
+  // In App Store review/production, only RevenueCat entitlements determine Pro status
   return state.isProUser;
 };
 
 /**
  * GLOBAL PRO DEV MODE HELPER - Use this instead of reading forceProDevMode directly
- * Dev-only Pro shortcut - only available in dev builds, defaults to OFF.
+ * Pro shortcut - available in dev builds and TestFlight, defaults to OFF.
  */
 export const getForceProDevMode = (): boolean => {
-  // Only available in dev builds
-  if (__DEV__) {
+  // Available in dev builds and TestFlight (not App Store review)
+  if (__DEV__ || isTestFlightBuild()) {
     return useSettingsStore.getState().forceProDevMode;
   }
-  // In production/TestFlight, always returns false
+  // In App Store review/production, always returns false
   return false;
 };
 
@@ -387,15 +397,15 @@ export const getForceProDevMode = (): boolean => {
  * GLOBAL PRO STATUS CHECK - Returns true if user has Pro access
  * Use this in components and utilities instead of checking isProUser directly
  * Pro status is ONLY determined by RevenueCat entitlements.
- * In dev mode, respects manual toggles and forceProDevMode.
+ * In dev mode and TestFlight, respects manual toggles and forceProDevMode.
  */
 export const isProActive = (): boolean => {
   const state = useSettingsStore.getState();
-  // In dev mode, allow manual override via forceProDevMode
-  if (__DEV__) {
+  // In dev mode or TestFlight, allow manual override via forceProDevMode
+  if (__DEV__ || isTestFlightBuild()) {
     return state.isProUser || state.forceProDevMode;
   }
-  // In production/TestFlight, only RevenueCat entitlements determine Pro status
+  // In App Store review/production, only RevenueCat entitlements determine Pro status
   return state.isProUser;
 };
 

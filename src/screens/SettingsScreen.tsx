@@ -1082,25 +1082,27 @@ export default function SettingsScreen() {
                   />
                 </View>
 
-                <View className="flex-row items-center justify-between mb-4">
-                  <View className="flex-1">
-                    <Text className="text-white text-base font-bold mb-1">
-                      Enable Pro Mode (Dev Only)
-                    </Text>
-                    <Text className="text-[#9CA3AF] text-sm">
-                      Override Pro restrictions for testing
-                    </Text>
+                {/* Pro Mode Toggle - Only visible in TestFlight builds */}
+                {Constants.appOwnership === "expo" && (
+                  <View className="flex-row items-center justify-between mb-4">
+                    <View className="flex-1">
+                      <Text className="text-white text-base font-bold mb-1">
+                        Pro Mode (TestFlight)
+                      </Text>
+                      <Text className="text-[#9CA3AF] text-sm">
+                        Manually enable/disable Pro features for testing
+                      </Text>
+                    </View>
+                    <Switch
+                      value={forceProDevMode}
+                      onValueChange={(value) => {
+                        setForceProDevMode(value);
+                      }}
+                      trackColor={{ false: "#374151", true: activeColor }}
+                      thumbColor={forceProDevMode ? "#FFFFFF" : "#9CA3AF"}
+                    />
                   </View>
-                  <Switch
-                    value={forceProDevMode}
-                    onValueChange={(value) => {
-                      setForceProDevMode(value);
-                      setProUser(value); // Also set isProUser when dev mode is toggled
-                    }}
-                    trackColor={{ false: "#374151", true: activeColor }}
-                    thumbColor={forceProDevMode ? "#FFFFFF" : "#9CA3AF"}
-                  />
-                </View>
+                )}
 
                 <Pressable
                   onPress={async () => {
