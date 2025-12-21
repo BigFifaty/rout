@@ -2020,7 +2020,11 @@ export default function HomeScreen() {
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 className="active:opacity-60"
               >
-                <Ionicons name="calendar-outline" size={26} color="#7A7F8A" />
+                <Image
+                  source={require("../../assets/summary.png")}
+                  style={{ width: 28.6, height: 28.6, tintColor: "#868C98" }}
+                  resizeMode="contain"
+                />
               </Pressable>
               {/* Settings Button */}
               <Pressable

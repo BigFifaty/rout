@@ -24,6 +24,7 @@ import { startOfDay, endOfDay, isToday } from "date-fns";
 import Svg, { Circle } from "react-native-svg";
 import * as Haptics from "expo-haptics";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import ProPaywallModal from "../components/ProPaywallModal";
 
 // Format money helper
 const formatMoney = (n: number | null | undefined): string => {
@@ -191,7 +192,8 @@ export default function DailySummaryScreen() {
 
   // Theme integration
   const { heroThemeId, mileageRate } = useSettingsStore();
-  const effectiveThemeId = isProActive() ? heroThemeId : "rout-blue";
+  const isPro = isProActive();
+  const effectiveThemeId = isPro ? heroThemeId : "rout-blue";
   const currentTheme = HERO_THEMES.find((t) => t.id === effectiveThemeId) || HERO_THEMES[0];
   const activeColor = currentTheme.colors.iconGlow;
 
@@ -221,6 +223,18 @@ export default function DailySummaryScreen() {
   const tooltipOpacity = useRef(new Animated.Value(0)).current;
   const tooltipScale = useRef(new Animated.Value(0.9)).current;
   const overlayOpacity = useRef(new Animated.Value(0)).current;
+
+  // Pro paywall state
+  const [showPaywall, setShowPaywall] = useState(false);
+
+  // ProPill badge for Pro-locked features
+  const ProPill = () => (
+    <View className="ml-2 px-2 py-0.5 rounded-full" style={{ backgroundColor: activeColor }}>
+      <Text className="text-[#0F1112] text-[10px] font-bold tracking-wide">
+        PRO
+      </Text>
+    </View>
+  );
 
   const dismissBroomTooltip = async () => {
     if (broomTooltipTimeoutRef.current) {
@@ -284,10 +298,10 @@ export default function DailySummaryScreen() {
     ]).start();
   };
 
-  // Check if broom tooltip should be shown on mount
+  // Check if broom tooltip should be shown on mount (Pro users only)
   useEffect(() => {
     const checkBroomTooltip = async () => {
-      if (!todayShift) return;
+      if (!todayShift || !isPro) return;
       
       try {
         const hasSeenTooltip = await AsyncStorage.getItem("rout.broomTooltip.shown");
@@ -313,7 +327,7 @@ export default function DailySummaryScreen() {
         clearTimeout(broomTooltipTimeoutRef.current);
       }
     };
-  }, [todayShift?.id]);
+  }, [todayShift?.id, isPro]);
 
   // Calculate metrics from shift - always calculate if shift exists
   // Include liveUpdate in dependencies to trigger recalculation for active shifts
@@ -556,8 +570,8 @@ export default function DailySummaryScreen() {
           </View>
         </View>
         
-        {/* Header Action: Photo Cleanup */}
-        {todayShift && (
+        {/* Header Action: Photo Cleanup (Pro-only) */}
+        {todayShift && isPro && (
           <View style={{ position: "relative", zIndex: 1000 }}>
             <Pressable
               onPress={() => {
@@ -723,7 +737,7 @@ export default function DailySummaryScreen() {
               </View>
             </View>
 
-            {/* Row 2: Tips & Mileage Pay (50/50 when rate is set, or Tips only otherwise) */}
+            {/* Row 2: Tips & Mileage Pay (50/50 when Pro and rate is set, or Tips only otherwise) */}
             <View className="flex-row" style={{ gap: 12 }}>
               <View className="flex-1 bg-white/5 rounded-2xl p-4">
                 <View className="flex-row items-center mb-2">
@@ -734,7 +748,7 @@ export default function DailySummaryScreen() {
                   {formatMoney(metrics.summary.totalEarnings)}
                 </Text>
               </View>
-              {metrics.mileagePay !== null && (
+              {isPro && metrics.mileagePay !== null && (
                 <View className="flex-1 bg-white/5 rounded-2xl p-4">
                   <View className="flex-row items-center mb-2">
                     <Ionicons name="car-outline" size={16} color="#9CA3AF" style={{ marginRight: 6 }} />
@@ -747,8 +761,8 @@ export default function DailySummaryScreen() {
               )}
             </View>
 
-            {/* Estimated Total - Only show when mileage rate is set */}
-            {metrics.mileagePay !== null && (
+            {/* Estimated Total - Only show when Pro and mileage rate is set */}
+            {isPro && metrics.mileagePay !== null && (
               <View className="bg-white/5 rounded-2xl p-4">
                 <View className="flex-row items-center mb-3">
                   <Ionicons name="calculator-outline" size={18} color="#9CA3AF" style={{ marginRight: 6 }} />
@@ -780,27 +794,46 @@ export default function DailySummaryScreen() {
               </View>
             )}
 
-            {/* Row 3: Efficiency Metrics - Earnings per Mile & per Delivery */}
-            <View className="flex-row" style={{ gap: 12 }}>
-              <View className="flex-1 bg-white/5 rounded-2xl p-4">
-                <View className="flex-row items-center mb-2">
-                  <Ionicons name="trending-up-outline" size={16} color="#9CA3AF" style={{ marginRight: 6 }} />
-                  <Text className="text-[#9CA3AF] text-xs font-medium">Earnings/Mile</Text>
+            {/* Row 3: Efficiency Metrics - Earnings per Mile & per Delivery (Pro-only) */}
+            {isPro ? (
+              <View className="flex-row" style={{ gap: 12 }}>
+                <View className="flex-1 bg-white/5 rounded-2xl p-4">
+                  <View className="flex-row items-center mb-2">
+                    <Ionicons name="trending-up-outline" size={16} color="#9CA3AF" style={{ marginRight: 6 }} />
+                    <Text className="text-[#9CA3AF] text-xs font-medium">Earnings/Mile</Text>
+                  </View>
+                  <Text className="text-white text-2xl font-bold">
+                    {metrics.summary.totalMileage > 0 ? formatMoney(metrics.earningsPerMile) : "N/A"}
+                  </Text>
                 </View>
-                <Text className="text-white text-2xl font-bold">
-                  {metrics.summary.totalMileage > 0 ? formatMoney(metrics.earningsPerMile) : "N/A"}
-                </Text>
-              </View>
-              <View className="flex-1 bg-white/5 rounded-2xl p-4">
-                <View className="flex-row items-center mb-2">
-                  <Ionicons name="pricetag-outline" size={16} color="#9CA3AF" style={{ marginRight: 6 }} />
-                  <Text className="text-[#9CA3AF] text-xs font-medium">Average/Delivery</Text>
+                <View className="flex-1 bg-white/5 rounded-2xl p-4">
+                  <View className="flex-row items-center mb-2">
+                    <Ionicons name="pricetag-outline" size={16} color="#9CA3AF" style={{ marginRight: 6 }} />
+                    <Text className="text-[#9CA3AF] text-xs font-medium">Average/Delivery</Text>
+                  </View>
+                  <Text className="text-white text-2xl font-bold">
+                    {metrics.summary.totalStops > 0 ? formatMoney(metrics.earningsPerDelivery) : "N/A"}
+                  </Text>
                 </View>
-                <Text className="text-white text-2xl font-bold">
-                  {metrics.summary.totalStops > 0 ? formatMoney(metrics.earningsPerDelivery) : "N/A"}
-                </Text>
               </View>
-            </View>
+            ) : (
+              <Pressable
+                onPress={() => setShowPaywall(true)}
+                className="bg-white/5 rounded-2xl p-4 active:opacity-70"
+              >
+                <View className="flex-row items-center justify-between">
+                  <View className="flex-1">
+                    <View className="flex-row items-center mb-2">
+                      <Ionicons name="trending-up-outline" size={16} color="#9CA3AF" style={{ marginRight: 6 }} />
+                      <Text className="text-[#9CA3AF] text-xs font-medium">Efficiency Metrics</Text>
+                      <ProPill />
+                    </View>
+                    <Text className="text-[#9CA3AF] text-sm">Earnings per mile and per delivery</Text>
+                  </View>
+                  <Ionicons name="lock-closed" size={20} color={activeColor} />
+                </View>
+              </Pressable>
+            )}
 
             {/* Row 4: Deliveries & Mileage */}
             <View className="flex-row" style={{ gap: 12 }}>
@@ -892,6 +925,11 @@ export default function DailySummaryScreen() {
           </Pressable>
         </View>
       )}
+
+      <ProPaywallModal
+        visible={showPaywall}
+        onClose={() => setShowPaywall(false)}
+      />
     </SafeAreaView>
   );
 }

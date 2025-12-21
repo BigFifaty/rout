@@ -99,7 +99,7 @@ export default function SettingsScreen() {
   const [showPaywall, setShowPaywall] = useState(false);
   const [showDevOptions, setShowDevOptions] = useState(false);
   const [versionTapCount, setVersionTapCount] = useState(0);
-  const [photoCleanupTimeRange, setPhotoCleanupTimeRange] = useState<PhotoCleanupTimeRange>("7d");
+  const [photoCleanupTimeRange, setPhotoCleanupTimeRange] = useState<PhotoCleanupTimeRange>("24h");
   const [photoCleanupLoading, setPhotoCleanupLoading] = useState(false);
   const [permissionStatus, setPermissionStatus] = useState({
     location: { granted: false, hasAlways: false },
@@ -719,70 +719,89 @@ export default function SettingsScreen() {
             />
 
             {/* Mileage Rate Field */}
-            <View className="bg-[#1A1D20] rounded-md p-4 mb-3">
-              <View className="flex-row items-center mb-2">
-                <View className="w-10 h-10 rounded-full items-center justify-center mr-3" style={{ backgroundColor: activeColor }}>
-                  <Ionicons name="cash-outline" size={20} color="#0F1112" />
-                </View>
-                <View className="flex-1">
-                  <Text className="text-white text-base font-bold mb-1">
-                    Mileage Rate ($ per mile)
-                  </Text>
-                  <Text className="text-[#9CA3AF] text-sm leading-relaxed mb-3">
-                    Optional compensation rate for delivery mileage. Leave empty to disable.
-                  </Text>
-                  <TextInput
-                    value={mileageRateText}
-                    onChangeText={(text) => {
-                      // Allow only numbers and decimal point
-                      if (text === "" || /^\d*\.?\d*$/.test(text)) {
-                        setMileageRateText(text);
-                        // Update the store value when text is complete
-                        const trimmed = text.trim();
-                        if (trimmed === "") {
-                          setMileageRate(null);
-                        } else {
-                          // Only parse if it's a complete number (not ending with just a decimal point)
-                          if (!trimmed.endsWith(".") || trimmed.length > 1) {
+            <Pressable
+              onPress={() => {
+                if (!isProActive()) {
+                  setShowPaywall(true);
+                }
+              }}
+              disabled={isProActive()}
+            >
+              <View className="bg-[#1A1D20] rounded-md p-4 mb-3" style={{ opacity: isProActive() ? 1 : 0.5 }}>
+                <View className="flex-row items-center mb-2">
+                  <View className="w-10 h-10 rounded-full items-center justify-center mr-3" style={{ backgroundColor: activeColor }}>
+                    <Ionicons name="cash-outline" size={20} color="#0F1112" />
+                  </View>
+                  <View className="flex-1">
+                    <View className="flex-row items-center mb-1">
+                      <Text className="text-white text-base font-bold">
+                        Mileage Rate ($ per mile)
+                      </Text>
+                      {!isProActive() && <ProPill />}
+                    </View>
+                    <Text className="text-[#9CA3AF] text-sm leading-relaxed mb-3">
+                      Optional compensation rate for delivery mileage. Leave empty to disable.
+                    </Text>
+                    {isProActive() ? (
+                      <TextInput
+                        value={mileageRateText}
+                        onChangeText={(text) => {
+                          // Allow only numbers and decimal point
+                          if (text === "" || /^\d*\.?\d*$/.test(text)) {
+                            setMileageRateText(text);
+                            // Update the store value when text is complete
+                            const trimmed = text.trim();
+                            if (trimmed === "") {
+                              setMileageRate(null);
+                            } else {
+                              // Only parse if it's a complete number (not ending with just a decimal point)
+                              if (!trimmed.endsWith(".") || trimmed.length > 1) {
+                                const num = parseFloat(trimmed);
+                                if (!isNaN(num) && num >= 0) {
+                                  setMileageRate(num);
+                                } else if (trimmed === ".") {
+                                  // User just typed a decimal point, don't update store yet
+                                  setMileageRate(null);
+                                }
+                              }
+                            }
+                          }
+                        }}
+                        onBlur={() => {
+                          // When user finishes editing, ensure final value is set
+                          const trimmed = mileageRateText.trim();
+                          if (trimmed === "" || trimmed === ".") {
+                            setMileageRate(null);
+                            setMileageRateText("");
+                          } else {
                             const num = parseFloat(trimmed);
                             if (!isNaN(num) && num >= 0) {
                               setMileageRate(num);
-                            } else if (trimmed === ".") {
-                              // User just typed a decimal point, don't update store yet
+                              setMileageRateText(num.toString());
+                            } else {
                               setMileageRate(null);
+                              setMileageRateText("");
                             }
                           }
-                        }
-                      }
-                    }}
-                    onBlur={() => {
-                      // When user finishes editing, ensure final value is set
-                      const trimmed = mileageRateText.trim();
-                      if (trimmed === "" || trimmed === ".") {
-                        setMileageRate(null);
-                        setMileageRateText("");
-                      } else {
-                        const num = parseFloat(trimmed);
-                        if (!isNaN(num) && num >= 0) {
-                          setMileageRate(num);
-                          setMileageRateText(num.toString());
-                        } else {
-                          setMileageRate(null);
-                          setMileageRateText("");
-                        }
-                      }
-                    }}
-                    placeholder="e.g., 0.65"
-                    placeholderTextColor="#7A7F8A"
-                    className="bg-white/10 rounded-xl px-4 py-3 text-white text-base"
-                    style={{ color: "#FFFFFF" }}
-                    keyboardAppearance={colorScheme === "dark" ? "dark" : "light"}
-                    keyboardType="decimal-pad"
-                    multiline={false}
-                  />
+                        }}
+                        placeholder="e.g., 0.65"
+                        placeholderTextColor="#7A7F8A"
+                        className="bg-white/10 rounded-xl px-4 py-3 text-white text-base"
+                        style={{ color: "#FFFFFF" }}
+                        keyboardAppearance={colorScheme === "dark" ? "dark" : "light"}
+                        keyboardType="decimal-pad"
+                        multiline={false}
+                      />
+                    ) : (
+                      <View className="bg-white/10 rounded-xl px-4 py-3 flex-row items-center justify-between">
+                        <Text className="text-[#7A7F8A] text-base">Pro feature</Text>
+                        <Ionicons name="lock-closed" size={20} color={activeColor} />
+                      </View>
+                    )}
+                  </View>
                 </View>
               </View>
-            </View>
+            </Pressable>
 
             <SettingRow
               icon="phone-portrait"
@@ -799,36 +818,58 @@ export default function SettingsScreen() {
             </Text>
 
             <SettingRow
-              icon="navigate"
-              title="Auto-start Route"
-              description="Skip the route preview and start navigation immediately"
-              value={autoStartRoute}
-              onValueChange={setAutoStartRoute}
-              isLocked={!isProActive()}
-              onLockedPress={() => setShowPaywall(true)}
-              badge={!isProActive() ? <ProPill /> : undefined}
-            />
-
-            {Platform.OS !== "android" && (
-              <SettingRow
-                icon="image"
-                title="Auto-select Last Screenshot"
-                description="Automatically select the most recent screenshot when scanning"
-                value={autoSelectLastScreenshot}
-                onValueChange={setAutoSelectLastScreenshot}
-                isLocked={!isProActive()}
-                onLockedPress={() => setShowPaywall(true)}
-                badge={!isProActive() ? <ProPill /> : undefined}
-              />
-            )}
-
-            <SettingRow
               icon="storefront-outline"
               title="Return to Store Widget"
               description="Show the Return section at the top of the Home screen"
               value={showReturnToStoreWidget}
               onValueChange={setShowReturnToStoreWidget}
             />
+
+            <Pressable
+              onPress={() => {
+                if (!isProActive()) {
+                  setShowPaywall(true);
+                }
+              }}
+              disabled={isProActive()}
+            >
+              <View style={{ opacity: isProActive() ? 1 : 0.5 }}>
+                <SettingRow
+                  icon="navigate"
+                  title="Auto-start Route"
+                  description="Skip the route preview and start navigation immediately"
+                  value={autoStartRoute}
+                  onValueChange={setAutoStartRoute}
+                  isLocked={!isProActive()}
+                  onLockedPress={() => setShowPaywall(true)}
+                  badge={!isProActive() ? <ProPill /> : undefined}
+                />
+              </View>
+            </Pressable>
+
+            {Platform.OS !== "android" && (
+              <Pressable
+                onPress={() => {
+                  if (!isProActive()) {
+                    setShowPaywall(true);
+                  }
+                }}
+                disabled={isProActive()}
+              >
+                <View style={{ opacity: isProActive() ? 1 : 0.5 }}>
+                  <SettingRow
+                    icon="image"
+                    title="Auto-select Last Screenshot"
+                    description="Automatically select the most recent screenshot when scanning"
+                    value={autoSelectLastScreenshot}
+                    onValueChange={setAutoSelectLastScreenshot}
+                    isLocked={!isProActive()}
+                    onLockedPress={() => setShowPaywall(true)}
+                    badge={!isProActive() ? <ProPill /> : undefined}
+                  />
+                </View>
+              </Pressable>
+            )}
           </View>
 
           <View className="mb-6">
@@ -836,16 +877,27 @@ export default function SettingsScreen() {
               Appearance
             </Text>
 
-            <SettingRow
-              icon="infinite"
-              title="Marching Ants Animation"
-              description="Show moving dashed border animation on the upload button"
-              value={marchingAntsEnabled}
-              onValueChange={setMarchingAntsEnabled}
-              isLocked={!isProActive()}
-              onLockedPress={() => setShowPaywall(true)}
-              badge={!isProActive() ? <ProPill /> : undefined}
-            />
+            <Pressable
+              onPress={() => {
+                if (!isProActive()) {
+                  setShowPaywall(true);
+                }
+              }}
+              disabled={isProActive()}
+            >
+              <View style={{ opacity: isProActive() ? 1 : 0.5 }}>
+                <SettingRow
+                  icon="infinite"
+                  title="Marching Ants Animation"
+                  description="Show moving dashed border animation on the upload button"
+                  value={marchingAntsEnabled}
+                  onValueChange={setMarchingAntsEnabled}
+                  isLocked={!isProActive()}
+                  onLockedPress={() => setShowPaywall(true)}
+                  badge={!isProActive() ? <ProPill /> : undefined}
+                />
+              </View>
+            </Pressable>
 
             <Pressable 
               onPress={() => {
@@ -1111,44 +1163,64 @@ export default function SettingsScreen() {
 
               {/* Time Range Selector */}
               <View className="mb-4">
-                <Text className="text-[#9CA3AF] text-xs font-bold mb-2 uppercase tracking-wide">
-                  Time Range
-                </Text>
+                <View className="flex-row items-center mb-2">
+                  <Text className="text-[#9CA3AF] text-xs font-bold uppercase tracking-wide">
+                    Time Range
+                  </Text>
+                  {!isProActive() && <ProPill />}
+                </View>
                 <View className="flex-row flex-wrap" style={{ gap: 8 }}>
                   {([
-                    { value: "24h" as PhotoCleanupTimeRange, label: "Last 24 hours" },
-                    { value: "3d" as PhotoCleanupTimeRange, label: "Last 3 days" },
-                    { value: "7d" as PhotoCleanupTimeRange, label: "Last 7 days" },
-                    { value: "all" as PhotoCleanupTimeRange, label: "All" },
-                  ]).map((option) => (
-                    <Pressable
-                      key={option.value}
-                      onPress={() => {
-                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                        setPhotoCleanupTimeRange(option.value);
-                      }}
-                      className={`rounded-md py-2 px-3 ${
-                        photoCleanupTimeRange === option.value ? "" : "bg-white/5"
-                      }`}
-                      style={{
-                        ...(photoCleanupTimeRange === option.value ? { backgroundColor: activeColor } : {}),
-                      }}
-                    >
-                      <Text
-                        className={`text-xs font-semibold ${
-                          photoCleanupTimeRange === option.value ? "text-[#0F1112]" : "text-[#9CA3AF]"
+                    { value: "24h" as PhotoCleanupTimeRange, label: "Last 24 hours", proOnly: false },
+                    { value: "3d" as PhotoCleanupTimeRange, label: "Last 3 days", proOnly: true },
+                    { value: "7d" as PhotoCleanupTimeRange, label: "Last 7 days", proOnly: true },
+                    { value: "all" as PhotoCleanupTimeRange, label: "All", proOnly: true },
+                  ]).map((option) => {
+                    const isLocked = option.proOnly && !isProActive();
+                    const isSelected = photoCleanupTimeRange === option.value;
+                    
+                    return (
+                      <Pressable
+                        key={option.value}
+                        onPress={() => {
+                          if (isLocked) {
+                            setShowPaywall(true);
+                            return;
+                          }
+                          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                          setPhotoCleanupTimeRange(option.value);
+                        }}
+                        className={`rounded-md py-2 px-3 ${
+                          isSelected ? "" : "bg-white/5"
                         }`}
+                        style={{
+                          ...(isSelected ? { backgroundColor: activeColor } : {}),
+                          opacity: isLocked ? 0.5 : 1,
+                        }}
                       >
-                        {option.label}
-                      </Text>
-                    </Pressable>
-                  ))}
+                        <Text
+                          className={`text-xs font-semibold ${
+                            isSelected ? "text-[#0F1112]" : "text-[#9CA3AF]"
+                          }`}
+                        >
+                          {option.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
                 </View>
               </View>
 
               {/* Clean Up Button */}
               <Pressable
                 onPress={async () => {
+                  // Check if free user is trying to use Pro-only range
+                  const proOnlyRanges: PhotoCleanupTimeRange[] = ["3d", "7d", "all"];
+                  if (!isProActive() && proOnlyRanges.includes(photoCleanupTimeRange)) {
+                    setShowPaywall(true);
+                    return;
+                  }
+
                   const rangeLabels: Record<PhotoCleanupTimeRange, string> = {
                     "24h": "last 24 hours",
                     "3d": "last 3 days",
