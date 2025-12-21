@@ -25,6 +25,10 @@ import Svg, { Circle } from "react-native-svg";
 import * as Haptics from "expo-haptics";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import ProPaywallModal from "../components/ProPaywallModal";
+import ScheduleScannerModal from "../components/ScheduleScannerModal";
+import ScheduleConfirmationScreen from "../components/ScheduleConfirmationScreen";
+import ScheduleViewerModal from "../components/ScheduleViewerModal";
+import { useScheduleStore } from "../state/schedule-store";
 
 // Format money helper
 const formatMoney = (n: number | null | undefined): string => {
@@ -226,6 +230,22 @@ export default function DailySummaryScreen() {
 
   // Pro paywall state
   const [showPaywall, setShowPaywall] = useState(false);
+
+  // Schedule scanner state
+  const [showScheduleScanner, setShowScheduleScanner] = useState(false);
+  const [showScheduleConfirmation, setShowScheduleConfirmation] = useState(false);
+  const [showScheduleViewer, setShowScheduleViewer] = useState(false);
+  const [parsedScheduleEntries, setParsedScheduleEntries] = useState<{ dayOfWeek: number; startTime: string }[]>([]);
+  
+  // Check if schedule exists
+  const scheduleStore = useScheduleStore();
+  const hasSchedule = scheduleStore.hasSchedule();
+  
+  // #region agent log
+  React.useEffect(() => {
+    fetch('http://127.0.0.1:7242/ingest/a3b6ab55-5801-4a62-a515-2b69d361d07c',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'DailySummaryScreen.tsx:242',message:'hasSchedule computed',data:{hasSchedule,entriesCount:scheduleStore.entries.length,hasImage:!!scheduleStore.scheduleImageUri},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'E'})}).catch(()=>{});
+  }, [hasSchedule, scheduleStore.entries.length, scheduleStore.scheduleImageUri]);
+  // #endregion
 
   // ProPill badge for Pro-locked features
   const ProPill = () => (
@@ -570,8 +590,27 @@ export default function DailySummaryScreen() {
           </View>
         </View>
         
-        {/* Header Action: Photo Cleanup (Pro-only) */}
-        {todayShift && isPro && (
+        {/* Header Actions */}
+        <View className="flex-row items-center" style={{ gap: 8 }}>
+          {/* Schedule Scanner Icon (Always visible) */}
+          <Pressable
+            onPress={() => {
+              // #region agent log
+              fetch('http://127.0.0.1:7242/ingest/a3b6ab55-5801-4a62-a515-2b69d361d07c',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'DailySummaryScreen.tsx:591',message:'Calendar icon pressed',data:{hasSchedule:hasSchedule,entriesCount:scheduleStore.entries.length,hasImage:!!scheduleStore.scheduleImageUri},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'A'})}).catch(()=>{});
+              // #endregion
+              if (hasSchedule) {
+                setShowScheduleViewer(true);
+              } else {
+                setShowScheduleScanner(true);
+              }
+            }}
+            className="p-2 active:opacity-70"
+          >
+            <Ionicons name="calendar-outline" size={24} color={activeColor} />
+          </Pressable>
+
+          {/* Photo Cleanup (Pro-only) */}
+          {todayShift && isPro && (
           <View style={{ position: "relative", zIndex: 1000 }}>
             <Pressable
               onPress={() => {
@@ -657,7 +696,8 @@ export default function DailySummaryScreen() {
               </Animated.View>
             )}
           </View>
-        )}
+          )}
+        </View>
       </View>
 
       <ScrollView
@@ -929,6 +969,31 @@ export default function DailySummaryScreen() {
       <ProPaywallModal
         visible={showPaywall}
         onClose={() => setShowPaywall(false)}
+      />
+
+      <ScheduleScannerModal
+        visible={showScheduleScanner}
+        onClose={() => setShowScheduleScanner(false)}
+        onScheduleExtracted={(entries: { dayOfWeek: number; startTime: string }[]) => {
+          setParsedScheduleEntries(entries);
+          setShowScheduleScanner(false);
+          setShowScheduleConfirmation(true);
+        }}
+      />
+
+      <ScheduleConfirmationScreen
+        visible={showScheduleConfirmation}
+        onClose={() => setShowScheduleConfirmation(false)}
+        parsedEntries={parsedScheduleEntries}
+      />
+
+      <ScheduleViewerModal
+        visible={showScheduleViewer}
+        onClose={() => setShowScheduleViewer(false)}
+        onReplaceSchedule={() => {
+          setShowScheduleViewer(false);
+          setShowScheduleScanner(true);
+        }}
       />
     </SafeAreaView>
   );

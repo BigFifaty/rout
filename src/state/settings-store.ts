@@ -246,6 +246,7 @@ export const HERO_THEMES: HeroTheme[] = [
   gateCodePreAlertEnabled: boolean; // Show gate code banner when approaching a delivery
   heroThemeId: string; // ID of the selected hero button theme
   mileageRate: number | null; // Mileage compensation rate ($ per mile), null when not set
+  scheduleNotificationMinutesBefore: number | null; // Minutes before shift to notify (30, 60, or null for OFF)
 
   // Actions
   setProximityAlerts: (enabled: boolean) => void;
@@ -275,6 +276,7 @@ export const HERO_THEMES: HeroTheme[] = [
   setGateCodePreAlert: (enabled: boolean) => void;
   setHeroThemeId: (id: string) => void;
   setMileageRate: (rate: number | null) => void;
+  setScheduleNotificationMinutesBefore: (minutes: number | null) => void;
 }
 
 // Default store address (fallback if user hasn't set one)
@@ -310,6 +312,7 @@ export const useSettingsStore = create<SettingsState>()(
       gateCodePreAlertEnabled: true, // Default ON for Pro users
       heroThemeId: "rout-blue", // Default theme
       mileageRate: null, // No mileage rate set by default
+      scheduleNotificationMinutesBefore: 30, // Default to 30 minutes
 
       setProximityAlerts: (enabled) => set({ proximityAlertsEnabled: enabled }),
       setBackgroundGeofencing: (enabled) => set({ backgroundGeofencingEnabled: enabled }),
@@ -344,6 +347,11 @@ export const useSettingsStore = create<SettingsState>()(
       setGateCodePreAlert: (enabled) => set({ gateCodePreAlertEnabled: enabled }),
       setHeroThemeId: (id) => set({ heroThemeId: id }),
       setMileageRate: (rate) => set({ mileageRate: rate }),
+      setScheduleNotificationMinutesBefore: (minutes) => {
+        // Validate that minutes is either 30, 60, or null (OFF)
+        const validMinutes = minutes === null || minutes === 30 || minutes === 60 ? minutes : 30;
+        set({ scheduleNotificationMinutesBefore: validMinutes });
+      },
     }),
     {
       name: "rout-settings-storage",

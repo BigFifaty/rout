@@ -270,3 +270,128 @@ Message: ${message.substring(0, 200)}`;
     throw error;
   }
 };
+
+/**
+ * Extract schedule entries (day of week and start time) from a schedule image
+ * @param asset - The image asset from ImagePicker
+ * @returns Array of schedule entries with dayOfWeek (0-6) and startTime (HH:MM format)
+ */
+export const extractScheduleFromImage = async (
+  asset: ImagePickerAsset
+): Promise<{ dayOfWeek: number; startTime: string }[]> => {
+  try {
+    const client = getOpenAIClient();
+
+    if (!client) {
+      throw new Error("OpenAI client not initialized. Please check your API key configuration.");
+    }
+
+    // Normalize the image for upload (handles iOS ph:// URIs and downscaling)
+    const { base64DataUrl } = await normalizePickedImageForUpload(asset);
+
+    const prompt = `You are a work schedule extraction assistant. Analyze this image and extract work schedule information.
+
+Extract the following information:
+1. **Day of week** - Extract day names (Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday) or abbreviations (Mon, Tue, Wed, Thu, Fri, Sat, Sun)
+2. **Start time** - Extract the start time for each shift (ignore end times). Handle various formats:
+   - 12-hour format: "5:00 PM", "5PM", "5:00pm"
+   - 24-hour format: "17:00", "17:00:00"
+   - Any other time format you can identify
+
+The schedule may be in various formats:
+- Table format (rows with days and times)
+- List format (bullet points or numbered lists)
+- Calendar view (grid layout)
+- Text format (paragraphs describing schedule)
+
+Return the results as a JSON array with this exact structure:
+[
+  {
+    "dayOfWeek": 1,
+    "startTime": "17:00"
+  },
+  {
+    "dayOfWeek": 3,
+    "startTime": "17:00"
+  }
+]
+
+Rules:
+- **dayOfWeek must be a number**: 0 = Sunday, 1 = Monday, 2 = Tuesday, 3 = Wednesday, 4 = Thursday, 5 = Friday, 6 = Saturday
+- **startTime must be in 24-hour format (HH:MM)**: Convert all times to 24-hour format (e.g., "5:00 PM" becomes "17:00", "9:00 AM" becomes "09:00")
+- Only extract start times, ignore end times
+- If multiple shifts on the same day, create separate entries for each
+- If no schedule is found or the image doesn't contain schedule information, return an empty array []
+- Handle various day name formats (full names, abbreviations, case variations)
+- If time format is ambiguous, use your best judgment but always convert to 24-hour HH:MM format
+- Return ONLY the JSON array, no other text`;
+
+    const response = await client.chat.completions.create({
+      model: "gpt-4o",
+      messages: [
+        {
+          role: "user",
+          content: [
+            { type: "text", text: prompt },
+            {
+              type: "image_url",
+              image_url: {
+                url: base64DataUrl,
+              },
+            },
+          ],
+        },
+      ],
+      max_tokens: 1000,
+      temperature: 0.2,
+    });
+
+    const content = response.choices[0]?.message?.content;
+
+    // Ensure content is a string
+    if (!content || typeof content !== "string") {
+      console.warn("[ScheduleOCR] Invalid response from API: missing or invalid content");
+      return [];
+    }
+
+    // Extract JSON from the response
+    const jsonMatch = content.match(/\[[\s\S]*\]/);
+    if (!jsonMatch) {
+      console.warn("[ScheduleOCR] Failed to extract JSON from response");
+      return [];
+    }
+
+    let scheduleEntries: { dayOfWeek: number; startTime: string }[];
+    try {
+      scheduleEntries = JSON.parse(jsonMatch[0]);
+    } catch (parseError) {
+      console.error("[ScheduleOCR] Failed to parse JSON response:", parseError);
+      return [];
+    }
+
+    // Validate entries
+    const validEntries = scheduleEntries.filter((entry) => {
+      // Validate dayOfWeek (0-6)
+      if (typeof entry.dayOfWeek !== "number" || entry.dayOfWeek < 0 || entry.dayOfWeek > 6) {
+        return false;
+      }
+
+      // Validate startTime format (HH:MM)
+      if (typeof entry.startTime !== "string") {
+        return false;
+      }
+      const timePattern = /^([0-1][0-9]|2[0-3]):[0-5][0-9]$/;
+      if (!timePattern.test(entry.startTime)) {
+        return false;
+      }
+
+      return true;
+    });
+
+    return validEntries;
+  } catch (error) {
+    console.error("[ScheduleOCR] Error extracting schedule from image:", error);
+    // Return empty array on error (low confidence or no schedule found)
+    return [];
+  }
+};

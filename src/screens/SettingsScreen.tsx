@@ -15,7 +15,6 @@ import { useDeliveryStore } from "../state/delivery-store";
 import { useTipHistoryStore } from "../state/tip-history-store";
 import { useVaultStore } from "../state/vault-store";
 import { useMileageStore } from "../state/mileage-store";
-import { resetUsageData } from "../utils/data-reset";
 import { clearGeocodingCache } from "../utils/geocoding-service";
 import { addDummyData, removeDummyData } from "../utils/dummy-data-manager";
 import { exportMileageCSV } from "../utils/mileage-export";
@@ -27,6 +26,7 @@ import MonthPickerModal from "../components/MonthPickerModal";
 import ProPaywallModal from "../components/ProPaywallModal";
 import * as Notifications from "expo-notifications";
 import { bulkDeletePhotos, PhotoCleanupTimeRange } from "../utils/photo-cleanup";
+import { useScheduleStore } from "../state/schedule-store";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
@@ -39,7 +39,6 @@ export default function SettingsScreen() {
   const navigation = useNavigation();
   const colorScheme = useColorScheme();
   const deliveryStore = useDeliveryStore();
-  const { clearTodayTips } = useTipHistoryStore();
   const {
     proximityAlertsEnabled,
     notificationsEnabled,
@@ -77,6 +76,8 @@ export default function SettingsScreen() {
     setGateCodePreAlert,
     heroThemeId,
     setHeroThemeId,
+    scheduleNotificationMinutesBefore,
+    setScheduleNotificationMinutesBefore,
   } = useSettingsStore();
 
   // THEME RULE:
@@ -90,7 +91,6 @@ export default function SettingsScreen() {
 
   const { debugEnabled, setDebugEnabled, setLastError, lastError } =
     useDebugStore();
-  const [isResetting, setIsResetting] = useState(false);
   const [isResettingAppState, setIsResettingAppState] = useState(false);
   const [devToolsOpen, setDevToolsOpen] = useState(false);
   const chevronRotation = useRef(new Animated.Value(0)).current;
@@ -253,85 +253,6 @@ export default function SettingsScreen() {
   const copyToClipboard = async (text: string) => {
     await Clipboard.setStringAsync(text);
     Alert.alert("Copied", "Copied to clipboard");
-  };
-
-  const handleClearRoutesOnly = async () => {
-    Alert.alert(
-      "Clear Routes Only",
-      "This will remove all completed routes from your history. Visit counts and statistics will be preserved.\n\nThis cannot be undone.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Clear Routes",
-          style: "destructive",
-          onPress: async () => {
-            try {
-              await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-              deliveryStore.clearRoutesOnly();
-              await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-              Alert.alert("Success", "All routes cleared.");
-            } catch (error) {
-              console.error("[Settings] Failed to clear routes:", error);
-              Alert.alert("Error", "Failed to clear routes. Please try again.");
-            }
-          },
-        },
-      ]
-    );
-  };
-
-  const handleClearTodayTips = async () => {
-    Alert.alert(
-      "Clear Today's Tips",
-      "This will remove all tips added today (after 3am). Historical tips and statistics will be preserved.\n\nThis cannot be undone.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Clear Today's Tips",
-          style: "destructive",
-          onPress: async () => {
-            try {
-              await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-              clearTodayTips();
-              await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-              Alert.alert("Success", "Today's tips cleared.");
-            } catch (error) {
-              console.error("[Settings] Failed to clear today's tips:", error);
-              Alert.alert("Error", "Failed to clear today's tips. Please try again.");
-            }
-          },
-        },
-      ]
-    );
-  };
-
-  const handleResetUsageData = async () => {
-    Alert.alert(
-      "Reset Usage Data",
-      "This will permanently clear all route history, visit counts, and statistics on this device. Geofencing data will be preserved.\n\nThis cannot be undone.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Reset",
-          style: "destructive",
-          onPress: async () => {
-            setIsResetting(true);
-            try {
-              await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-              await resetUsageData();
-              deliveryStore.resetUsageData();
-              await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-              Alert.alert("Success", "History & stats reset on this device.");
-            } catch (error) {
-              console.error("[Settings] Failed to reset usage data:", error);
-              Alert.alert("Error", "Failed to reset data. Please try again.");
-            } finally {
-              setIsResetting(false);
-            }
-          },
-        },
-      ]
-    );
   };
 
   const handleResetAppState = async () => {
@@ -531,9 +452,7 @@ export default function SettingsScreen() {
   }) => (
     <View className="bg-[#1A1D20] rounded-md p-4 mb-3">
       <View className="flex-row items-start">
-        <View className="w-10 h-10 rounded-full items-center justify-center mr-3" style={{ backgroundColor: activeColor }}>
-          <Ionicons name={icon} size={20} color="#0F1112" />
-        </View>
+        <Ionicons name={icon} size={17} color="#9CA3AF" style={{ marginRight: 12 }} />
         <View className="flex-1 mr-3">
           <View className="flex-row items-center mb-1">
             <View className="flex-row items-center">
@@ -643,7 +562,7 @@ export default function SettingsScreen() {
                 className="bg-[#1A1D20] rounded-md p-4 mb-3 active:opacity-70"
               >
                 <View className="flex-row items-center">
-                  <View className="w-10 h-10 rounded-full items-center justify-center mr-3" style={{ backgroundColor: `${activeColor}33` }}>
+                  <View className="w-10 h-10 rounded-lg items-center justify-center mr-3" style={{ backgroundColor: `${activeColor}33` }}>
                     <Image
                       source={require("../../assets/R-no-border-1080.png")}
                       style={{ width: 20, height: 20 }}
@@ -678,26 +597,24 @@ export default function SettingsScreen() {
             {/* Store Location Field */}
             <View className="bg-[#1A1D20] rounded-md p-4 mb-3">
               <View className="flex-row items-center mb-2">
-                <View className="w-10 h-10 rounded-full items-center justify-center mr-3" style={{ backgroundColor: activeColor }}>
-                  <Ionicons name="storefront-outline" size={20} color="#0F1112" />
-                </View>
+                <Ionicons name="storefront-outline" size={17} color="#9CA3AF" style={{ marginRight: 12 }} />
                 <View className="flex-1">
-                  <Text className="text-white text-base font-bold mb-1">
+                  <Text className="text-white text-base font-bold mb-2">
                     Store Location
                   </Text>
-                  <Text className="text-[#9CA3AF] text-sm leading-relaxed mb-3">
+                  <TextInput
+                    value={storeAddress}
+                    onChangeText={setStoreAddress}
+                    placeholder="Enter store address"
+                    placeholderTextColor="#7A7F8A"
+                    className="bg-white/10 rounded-xl px-4 py-3 text-white text-base mb-2"
+                    style={{ color: "#FFFFFF" }}
+                    keyboardAppearance={colorScheme === "dark" ? "dark" : "light"}
+                    multiline={false}
+                  />
+                  <Text className="text-[#9CA3AF] text-sm leading-relaxed">
                     Used as your return stop and for ETA calculations.
                   </Text>
-                    <TextInput
-                      value={storeAddress}
-                      onChangeText={setStoreAddress}
-                      placeholder="Enter store address"
-                      placeholderTextColor="#7A7F8A"
-                      className="bg-white/10 rounded-xl px-4 py-3 text-white text-base"
-                      style={{ color: "#FFFFFF" }}
-                      keyboardAppearance={colorScheme === "dark" ? "dark" : "light"}
-                      multiline={false}
-                    />
                 </View>
               </View>
             </View>
@@ -705,7 +622,7 @@ export default function SettingsScreen() {
             <SettingRow
               icon="logo-usd"
               title="Show Tips"
-              description="Display tip amounts on order cards and the Today's Tips header"
+              description="Show/Hide tip amounts UI"
               value={showTips}
               onValueChange={setShowTips}
             />
@@ -718,98 +635,14 @@ export default function SettingsScreen() {
               onValueChange={setTrackMileage}
             />
 
-            {/* Mileage Rate Field */}
-            <Pressable
-              onPress={() => {
-                if (!isProActive()) {
-                  setShowPaywall(true);
-                }
-              }}
-              disabled={isProActive()}
-            >
-              <View className="bg-[#1A1D20] rounded-md p-4 mb-3" style={{ opacity: isProActive() ? 1 : 0.5 }}>
-                <View className="flex-row items-center mb-2">
-                  <View className="w-10 h-10 rounded-full items-center justify-center mr-3" style={{ backgroundColor: activeColor }}>
-                    <Ionicons name="cash-outline" size={20} color="#0F1112" />
-                  </View>
-                  <View className="flex-1">
-                    <View className="flex-row items-center mb-1">
-                      <Text className="text-white text-base font-bold">
-                        Mileage Rate ($ per mile)
-                      </Text>
-                      {!isProActive() && <ProPill />}
-                    </View>
-                    <Text className="text-[#9CA3AF] text-sm leading-relaxed mb-3">
-                      Optional compensation rate for delivery mileage. Leave empty to disable.
-                    </Text>
-                    {isProActive() ? (
-                      <TextInput
-                        value={mileageRateText}
-                        onChangeText={(text) => {
-                          // Allow only numbers and decimal point
-                          if (text === "" || /^\d*\.?\d*$/.test(text)) {
-                            setMileageRateText(text);
-                            // Update the store value when text is complete
-                            const trimmed = text.trim();
-                            if (trimmed === "") {
-                              setMileageRate(null);
-                            } else {
-                              // Only parse if it's a complete number (not ending with just a decimal point)
-                              if (!trimmed.endsWith(".") || trimmed.length > 1) {
-                                const num = parseFloat(trimmed);
-                                if (!isNaN(num) && num >= 0) {
-                                  setMileageRate(num);
-                                } else if (trimmed === ".") {
-                                  // User just typed a decimal point, don't update store yet
-                                  setMileageRate(null);
-                                }
-                              }
-                            }
-                          }
-                        }}
-                        onBlur={() => {
-                          // When user finishes editing, ensure final value is set
-                          const trimmed = mileageRateText.trim();
-                          if (trimmed === "" || trimmed === ".") {
-                            setMileageRate(null);
-                            setMileageRateText("");
-                          } else {
-                            const num = parseFloat(trimmed);
-                            if (!isNaN(num) && num >= 0) {
-                              setMileageRate(num);
-                              setMileageRateText(num.toString());
-                            } else {
-                              setMileageRate(null);
-                              setMileageRateText("");
-                            }
-                          }
-                        }}
-                        placeholder="e.g., 0.65"
-                        placeholderTextColor="#7A7F8A"
-                        className="bg-white/10 rounded-xl px-4 py-3 text-white text-base"
-                        style={{ color: "#FFFFFF" }}
-                        keyboardAppearance={colorScheme === "dark" ? "dark" : "light"}
-                        keyboardType="decimal-pad"
-                        multiline={false}
-                      />
-                    ) : (
-                      <View className="bg-white/10 rounded-xl px-4 py-3 flex-row items-center justify-between">
-                        <Text className="text-[#7A7F8A] text-base">Pro feature</Text>
-                        <Ionicons name="lock-closed" size={20} color={activeColor} />
-                      </View>
-                    )}
-                  </View>
-                </View>
-              </View>
-            </Pressable>
-
             <SettingRow
               icon="phone-portrait"
               title="Haptic Feedback"
-              description="Feel a subtle vibration when approaching stops or completing actions"
+              description="Haptic feedback on actions"
               value={hapticsEnabled}
               onValueChange={setHaptics}
             />
+
           </View>
 
           <View className="mb-6">
@@ -872,118 +705,6 @@ export default function SettingsScreen() {
             )}
           </View>
 
-          <View className="mb-6">
-            <Text className="text-[#9CA3AF] font-bold mb-3 uppercase tracking-wide" style={{ fontSize: 15 }}>
-              Appearance
-            </Text>
-
-            <Pressable
-              onPress={() => {
-                if (!isProActive()) {
-                  setShowPaywall(true);
-                }
-              }}
-              disabled={isProActive()}
-            >
-              <View style={{ opacity: isProActive() ? 1 : 0.5 }}>
-                <SettingRow
-                  icon="infinite"
-                  title="Marching Ants Animation"
-                  description="Show moving dashed border animation on the upload button"
-                  value={marchingAntsEnabled}
-                  onValueChange={setMarchingAntsEnabled}
-                  isLocked={!isProActive()}
-                  onLockedPress={() => setShowPaywall(true)}
-                  badge={!isProActive() ? <ProPill /> : undefined}
-                />
-              </View>
-            </Pressable>
-
-            <Pressable 
-              onPress={() => {
-                if (!isProActive()) {
-                  setShowPaywall(true);
-                }
-              }}
-              disabled={isProActive()}
-            >
-              <View className="bg-[#1A1D20] rounded-md p-4 mb-3" style={{ opacity: isProActive() ? 1 : 0.5 }}>
-                <View className="flex-row items-center justify-between mb-3">
-                  <View className="flex-row items-center">
-                    <View className="w-10 h-10 rounded-full items-center justify-center mr-3" style={{ backgroundColor: activeColor }}>
-                      <Ionicons name="color-palette" size={20} color="#0F1112" />
-                    </View>
-                    <View>
-                      <View className="flex-row items-center">
-                        <Text className="text-white text-base font-bold mr-2">App Theme</Text>
-                        {!isProActive() && <ProPill />}
-                      </View>
-                      <Text className="text-[#9CA3AF] text-sm">Customize the main action button</Text>
-                    </View>
-                  </View>
-                  {!isProActive() && (
-                    <Ionicons name="lock-closed" size={24} color={activeColor} />
-                  )}
-                </View>
-                
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mt-2" pointerEvents={isProActive() ? "auto" : "none"}>
-                  {HERO_THEMES.map((theme) => {
-                    const isSelected = heroThemeId === theme.id;
-                    const isLocked = !isProActive() && theme.id !== "rout-blue";
-                    
-                    return (
-                      <Pressable
-                        key={theme.id}
-                        onPress={() => {
-                          if (!isProActive()) {
-                            setShowPaywall(true);
-                            return;
-                          }
-                          if (isLocked) {
-                            setShowPaywall(true);
-                          } else {
-                            setHeroThemeId(theme.id);
-                            Haptics.selectionAsync();
-                          }
-                        }}
-                        className={`mr-4 items-center ${isSelected ? 'opacity-100' : 'opacity-70'}`}
-                        style={{ opacity: isLocked ? 0.5 : (isSelected ? 1 : 0.7) }}
-                      >
-                      <View 
-                        style={{ 
-                          width: 48, 
-                          height: 48, 
-                          borderRadius: 24, 
-                          borderWidth: 2, 
-                          borderColor: isSelected ? activeColor : 'transparent',
-                          padding: 2,
-                          marginBottom: 4,
-                          position: 'relative'
-                        }}
-                      >
-                        <LinearGradient
-                          colors={theme.colors.gradient as [string, string, ...string[]]}
-                          style={{ flex: 1, borderRadius: 20 }}
-                          start={{ x: 0, y: 0 }}
-                          end={{ x: 1, y: 1 }}
-                        />
-                        {isLocked && (
-                          <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}>
-                            <Ionicons name="lock-closed" size={12} color="white" />
-                          </View>
-                        )}
-                      </View>
-                      <Text className={`text-xs ${isSelected ? 'font-bold' : 'text-[#9CA3AF]'}`} style={isSelected ? { color: activeColor } : {}}>
-                        {theme.name}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
-              </View>
-            </Pressable>
-          </View>
-
           {/* Alerts & Notifications Section */}
           <View className="mb-6">
             <Text className="text-[#9CA3AF] font-bold mb-3 uppercase tracking-wide" style={{ fontSize: 15 }}>
@@ -1006,7 +727,7 @@ export default function SettingsScreen() {
             <SettingRow
               icon="location"
               title="Proximity Alerts"
-              description="Get notified when you approach delivery stops within 60 meters. Background geofencing is automatically enabled."
+              description="Alerts within ~60 m of a stop"
               value={proximityAlertsEnabled}
               onValueChange={handleProximityAlertsToggle}
               warningMessage={
@@ -1025,6 +746,236 @@ export default function SettingsScreen() {
                 onValueChange={setGateCodePreAlert}
               />
             )}
+
+            {/* Shift Reminder Timing */}
+            <View className="bg-[#1A1D20] rounded-md p-4 mb-3">
+              <View className="flex-row items-center mb-3">
+                <Ionicons name="time-outline" size={17} color="#9CA3AF" style={{ marginRight: 12 }} />
+                <View className="flex-1">
+                  <Text className="text-white text-base font-bold mb-1">
+                    Shift Reminder Timing
+                  </Text>
+                  <Text className="text-[#9CA3AF] text-sm leading-relaxed">
+                    When to receive notifications before your shift starts
+                  </Text>
+                </View>
+              </View>
+              <View className="flex-row" style={{ gap: 8 }}>
+                <Pressable
+                  onPress={async () => {
+                    setScheduleNotificationMinutesBefore(null);
+                    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    // Notifications will be cancelled on next app start
+                  }}
+                  style={{
+                    backgroundColor: scheduleNotificationMinutesBefore === null 
+                      ? activeColor 
+                      : "rgba(255, 255, 255, 0.1)",
+                    flex: 1,
+                  }}
+                  className="rounded-xl p-4 items-center active:opacity-70"
+                >
+                  <Text
+                    style={{
+                      color: scheduleNotificationMinutesBefore === null
+                        ? "#FFFFFF"
+                        : "#9CA3AF"
+                    }}
+                    className="text-base font-semibold"
+                  >
+                    OFF
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={async () => {
+                    setScheduleNotificationMinutesBefore(30);
+                    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    // Notifications will be rescheduled on next app start
+                  }}
+                  style={{
+                    backgroundColor: scheduleNotificationMinutesBefore === 30 
+                      ? activeColor 
+                      : "rgba(255, 255, 255, 0.1)",
+                    flex: 1,
+                  }}
+                  className="rounded-xl p-4 items-center active:opacity-70"
+                >
+                  <Text
+                    style={{
+                      color: scheduleNotificationMinutesBefore === 30
+                        ? "#FFFFFF"
+                        : "#9CA3AF"
+                    }}
+                    className="text-base font-semibold"
+                  >
+                    30 min
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={async () => {
+                    setScheduleNotificationMinutesBefore(60);
+                    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    // Notifications will be rescheduled on next app start
+                  }}
+                  style={{
+                    backgroundColor: scheduleNotificationMinutesBefore === 60 
+                      ? activeColor 
+                      : "rgba(255, 255, 255, 0.1)",
+                    flex: 1,
+                  }}
+                  className="rounded-xl p-4 items-center active:opacity-70"
+                >
+                  <Text
+                    style={{
+                      color: scheduleNotificationMinutesBefore === 60
+                        ? "#FFFFFF"
+                        : "#9CA3AF"
+                    }}
+                    className="text-base font-semibold"
+                  >
+                    60 min
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+          </View>
+
+          {/* Mileage Section */}
+          <View className="mb-6">
+            <Text className="text-[#9CA3AF] font-bold mb-3 uppercase tracking-wide" style={{ fontSize: 15 }}>
+              Mileage
+            </Text>
+
+            {/* Mileage Rate Field */}
+            <Pressable
+              onPress={() => {
+                if (!isProActive()) {
+                  setShowPaywall(true);
+                }
+              }}
+              disabled={isProActive()}
+            >
+              <View className="bg-[#1A1D20] rounded-md p-4 mb-3" style={{ opacity: isProActive() ? 1 : 0.5 }}>
+                <View className="flex-row items-center mb-2">
+                  <Ionicons name="cash-outline" size={17} color="#9CA3AF" style={{ marginRight: 12 }} />
+                  <View className="flex-1">
+                    <View className="flex-row items-center justify-between mb-1">
+                      <View className="flex-row items-center flex-1">
+                        <Text className="text-white text-base font-bold">
+                          Mileage Rate ($ per mile)
+                        </Text>
+                        {!isProActive() && <ProPill />}
+                      </View>
+                      {isProActive() ? (
+                        <TextInput
+                          value={mileageRateText}
+                          onChangeText={(text) => {
+                            // Allow only numbers and decimal point
+                            if (text === "" || /^\d*\.?\d*$/.test(text)) {
+                              setMileageRateText(text);
+                              // Update the store value when text is complete
+                              const trimmed = text.trim();
+                              if (trimmed === "") {
+                                setMileageRate(null);
+                              } else {
+                                // Only parse if it's a complete number (not ending with just a decimal point)
+                                if (!trimmed.endsWith(".") || trimmed.length > 1) {
+                                  const num = parseFloat(trimmed);
+                                  if (!isNaN(num) && num >= 0) {
+                                    setMileageRate(num);
+                                  } else if (trimmed === ".") {
+                                    // User just typed a decimal point, don't update store yet
+                                    setMileageRate(null);
+                                  }
+                                }
+                              }
+                            }
+                          }}
+                          onBlur={() => {
+                            // When user finishes editing, ensure final value is set
+                            const trimmed = mileageRateText.trim();
+                            if (trimmed === "" || trimmed === ".") {
+                              setMileageRate(null);
+                              setMileageRateText("");
+                            } else {
+                              const num = parseFloat(trimmed);
+                              if (!isNaN(num) && num >= 0) {
+                                setMileageRate(num);
+                                setMileageRateText(num.toString());
+                              } else {
+                                setMileageRate(null);
+                                setMileageRateText("");
+                              }
+                            }
+                          }}
+                          placeholder="0.65"
+                          placeholderTextColor="#7A7F8A"
+                          className="bg-white/10 rounded-lg px-3 py-2 text-white text-sm"
+                          style={{ color: "#FFFFFF", width: 64, textAlign: "center" }}
+                          keyboardAppearance={colorScheme === "dark" ? "dark" : "light"}
+                          keyboardType="decimal-pad"
+                          multiline={false}
+                        />
+                      ) : (
+                        <View
+                          className="bg-white/10 rounded-lg px-3 py-2"
+                          style={{ width: 64, alignItems: "center", justifyContent: "center" }}
+                        >
+                          <Text className="text-[#7A7F8A] text-sm">Locked</Text>
+                        </View>
+                      )}
+                    </View>
+                    <Text className="text-[#9CA3AF] text-sm leading-relaxed">
+                      Compensation rate for delivery mileage.
+                    </Text>
+                  </View>
+                </View>
+              </View>
+            </Pressable>
+
+            <Pressable
+              onPress={async () => {
+                await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                setShowMonthPicker(true);
+              }}
+              className="bg-[#1A1D20] rounded-md p-4 mb-3 active:opacity-70"
+            >
+              <View className="flex-row items-center">
+                  <Ionicons name="document-text-outline" size={17} color="#9CA3AF" style={{ marginRight: 12 }} />
+                <View className="flex-1">
+                  <Text className="text-white text-base font-bold mb-1">
+                    Export Mileage (CSV)
+                  </Text>
+                  <Text className="text-[#9CA3AF] text-sm leading-relaxed">
+                    Export mileage data as a CSV file
+                  </Text>
+                </View>
+              </View>
+            </Pressable>
+          </View>
+
+          {/* Appearance Section */}
+          <View className="mb-6">
+            <Text className="text-[#9CA3AF] font-bold mb-3 uppercase tracking-wide" style={{ fontSize: 15 }}>
+              Appearance
+            </Text>
+
+            <Pressable
+              onPress={() => {
+                navigation.navigate("Appearance" as never);
+              }}
+              className="bg-[#1A1D20] rounded-md p-4 mb-3 active:opacity-70"
+            >
+              <View className="flex-row items-center justify-between">
+                <View className="flex-row items-center flex-1">
+                  <Ionicons name="color-palette" size={17} color="#9CA3AF" style={{ marginRight: 12 }} />
+                  <Text className="text-white text-base font-bold">
+                    Appearance
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={20} color="#9CA3AF" />
+              </View>
+            </Pressable>
           </View>
 
           {/* Data Management Section */}
@@ -1034,66 +985,19 @@ export default function SettingsScreen() {
             </Text>
 
             <Pressable
-              onPress={handleClearTodayTips}
-              disabled={isResetting}
+              onPress={() => {
+                navigation.navigate("DataManagement" as never);
+              }}
               className="bg-[#1A1D20] rounded-md p-4 mb-3 active:opacity-70"
             >
-              <View className="flex-row items-center">
-                <View className="w-10 h-10 rounded-full items-center justify-center mr-3" style={{ backgroundColor: `${activeColor}33` }}>
-                  <Ionicons name="calendar-outline" size={20} color={activeColor} />
-                </View>
-                <View className="flex-1">
-                  <Text className="text-white text-base font-bold mb-1">
-                    Clear Today's Tips
-                  </Text>
-                  <Text className="text-[#9CA3AF] text-sm leading-relaxed">
-                    Remove all tips added today (after 3am)
+              <View className="flex-row items-center justify-between">
+                <View className="flex-row items-center flex-1">
+                <Ionicons name="folder-open-outline" size={17} color="#9CA3AF" style={{ marginRight: 12 }} />
+                  <Text className="text-white text-base font-bold">
+                    Data Management
                   </Text>
                 </View>
-              </View>
-            </Pressable>
-
-            <Pressable
-              onPress={handleClearRoutesOnly}
-              disabled={isResetting}
-              className="bg-[#1A1D20] rounded-md p-4 mb-3 active:opacity-70"
-            >
-              <View className="flex-row items-center">
-                <View className="w-10 h-10 rounded-full items-center justify-center mr-3" style={{ backgroundColor: `${activeColor}33` }}>
-                  <Ionicons name="trash-outline" size={20} color={activeColor} />
-                </View>
-                <View className="flex-1">
-                  <Text className="text-white text-base font-bold mb-1">
-                    Clear Routes Only
-                  </Text>
-                  <Text className="text-[#9CA3AF] text-sm leading-relaxed">
-                    Remove all completed routes from history
-                  </Text>
-                </View>
-              </View>
-            </Pressable>
-
-            <Pressable
-              onPress={handleResetUsageData}
-              disabled={isResetting}
-              className="bg-[#1A1D20] rounded-md p-4 mb-3 active:opacity-70"
-            >
-              <View className="flex-row items-center">
-                <View className="bg-red-500/20 w-10 h-10 rounded-full items-center justify-center mr-3">
-                  {isResetting ? (
-                    <ActivityIndicator size="small" color="#EF4444" />
-                  ) : (
-                    <Ionicons name="trash" size={20} color="#EF4444" />
-                  )}
-                </View>
-                <View className="flex-1">
-                  <Text className="text-white text-base font-bold mb-1">
-                    Reset Usage Data
-                  </Text>
-                  <Text className="text-[#9CA3AF] text-sm leading-relaxed">
-                    Clear all route history, visit counts, and statistics
-                  </Text>
-                </View>
+                <Ionicons name="chevron-forward" size={20} color="#9CA3AF" />
               </View>
             </Pressable>
           </View>
@@ -1113,7 +1017,7 @@ export default function SettingsScreen() {
                 className="bg-[#1A1D20] rounded-md p-4 mb-3 active:opacity-70"
               >
                 <View className="flex-row items-center">
-                  <View className="w-10 h-10 rounded-full items-center justify-center mr-3" style={{ backgroundColor: `${activeColor}33` }}>
+                  <View className="w-10 h-10 rounded-lg items-center justify-center mr-3" style={{ backgroundColor: `${activeColor}33` }}>
                     <Image
                       source={require("../../assets/R-no-border-1080.png")}
                       style={{ width: 20, height: 20 }}
@@ -1148,9 +1052,7 @@ export default function SettingsScreen() {
 
             <View className="bg-[#1A1D20] rounded-md p-4 mb-3">
               <View className="flex-row items-center mb-4">
-                <View className="w-10 h-10 rounded-full items-center justify-center mr-3" style={{ backgroundColor: `${activeColor}33` }}>
-                  <Ionicons name="images-outline" size={20} color={activeColor} />
-                </View>
+                <Ionicons name="images-outline" size={17} color="#9CA3AF" style={{ marginRight: 12 }} />
                 <View className="flex-1">
                   <Text className="text-white text-base font-bold mb-1">
                     Photo Cleanup
@@ -1279,51 +1181,8 @@ export default function SettingsScreen() {
             </View>
           </View>
 
-          {/* Mileage Export Section */}
-          <View className="mb-6">
-            <Text className="text-[#9CA3AF] font-bold mb-3 uppercase tracking-wide" style={{ fontSize: 15 }}>
-              Mileage Export
-            </Text>
 
-            <Pressable
-              onPress={async () => {
-                await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                setShowMonthPicker(true);
-              }}
-              className="bg-[#1A1D20] rounded-md p-4 mb-3 active:opacity-70"
-            >
-              <View className="flex-row items-center">
-                <View className="w-10 h-10 rounded-full items-center justify-center mr-3" style={{ backgroundColor: `${activeColor}33` }}>
-                  <Ionicons name="document-text-outline" size={20} color={activeColor} />
-                </View>
-                <View className="flex-1">
-                  <Text className="text-white text-base font-bold mb-1">
-                    Export Mileage (CSV)
-                  </Text>
-                  <Text className="text-[#9CA3AF] text-sm leading-relaxed">
-                    Export mileage data as a CSV file
-                  </Text>
-                </View>
-              </View>
-            </Pressable>
-          </View>
 
-          {/* Background Location Info Section */}
-          <View className="rounded-md p-4 mb-6" style={{ backgroundColor: `${activeColor}1A` }}>
-            <View className="flex-row items-start">
-              <Ionicons name="information-circle" size={20} color={activeColor} />
-              <View className="flex-1 ml-3">
-                <Text className="text-white text-sm font-bold mb-1">
-                  Background Location
-                </Text>
-                <Text className="text-[#9CA3AF] text-xs leading-relaxed">
-                  Proximity alerts require background location access to work
-                  while the app is in the background or when your screen is
-                  locked. You can manage this in Settings → Rout → Location.
-                </Text>
-              </View>
-            </View>
-          </View>
 
           {/* Developer Options Section - Visible in TestFlight and dev builds */}
           {(Constants.appOwnership === "expo" || __DEV__) && (
@@ -1372,7 +1231,7 @@ export default function SettingsScreen() {
               >
                 <View className="flex-row items-center justify-between">
                   <View className="flex-row items-center flex-1">
-                    <View className="w-10 h-10 rounded-full items-center justify-center mr-3" style={{ backgroundColor: activeColor }}>
+                    <View className="w-10 h-10 rounded-lg items-center justify-center mr-3" style={{ backgroundColor: activeColor }}>
                       <Ionicons name="code-slash" size={20} color="#0F1112" />
                     </View>
                     <Text className="text-white text-base font-bold">
@@ -1483,9 +1342,7 @@ export default function SettingsScreen() {
                     className="bg-[#1A1D20] rounded-md p-4 mb-3 active:opacity-70"
                   >
                     <View className="flex-row items-center">
-                      <View className="w-10 h-10 rounded-full items-center justify-center mr-3" style={{ backgroundColor: activeColor }}>
-                        <Ionicons name="medical" size={20} color="#0F1112" />
-                      </View>
+                        <Ionicons name="medical" size={17} color="#9CA3AF" style={{ marginRight: 12 }} />
                       <View className="flex-1">
                         <Text className="text-white text-base font-bold mb-1">
                           Diagnostics
@@ -1505,13 +1362,11 @@ export default function SettingsScreen() {
                     className="bg-[#1A1D20] rounded-md p-4 mb-3 active:opacity-70"
                   >
                     <View className="flex-row items-center">
-                      <View className="bg-red-500/20 w-10 h-10 rounded-full items-center justify-center mr-3">
-                        {isResettingAppState ? (
-                          <ActivityIndicator size="small" color="#EF4444" />
-                        ) : (
-                          <Ionicons name="refresh" size={20} color="#EF4444" />
-                        )}
-                      </View>
+                      {isResettingAppState ? (
+                        <ActivityIndicator size="small" color="#EF4444" style={{ marginRight: 12 }} />
+                      ) : (
+                        <Ionicons name="refresh" size={17} color="#EF4444" style={{ marginRight: 12 }} />
+                      )}
                       <View className="flex-1">
                         <Text className="text-white text-base font-bold mb-1">
                           Reset App State (Fresh Install Mode)

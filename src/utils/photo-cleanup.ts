@@ -121,7 +121,7 @@ export const getPhotoStorageInfo = async (): Promise<{
  * This does NOT interact with the Photos library - use deletePhoto for that
  * Camera-captured photos should only use this function
  */
-const deleteInternalPhotoFile = async (photoUri: string): Promise<boolean> => {
+export const deleteInternalPhotoFile = async (photoUri: string): Promise<boolean> => {
   try {
     // Check if file exists before attempting deletion
     const fileInfo = await FileSystem.getInfoAsync(photoUri);

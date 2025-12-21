@@ -15,6 +15,8 @@ import DrivingModeScreen from "../screens/DrivingModeScreen";
 import DiagnosticsScreen from "../screens/DiagnosticsScreen";
 import ManualAddStopScreen from "../screens/ManualAddStopScreen";
 import DailySummaryScreen from "../screens/DailySummaryScreen";
+import DataManagementScreen from "../screens/DataManagementScreen";
+import AppearanceScreen from "../screens/AppearanceScreen";
 
 const RootStack = createNativeStackNavigator();
 const Stack = createNativeStackNavigator();
@@ -118,6 +120,20 @@ function HomeStack() {
         component={DiagnosticsScreen}
         options={{
           presentation: "modal",
+        }}
+      />
+      <Stack.Screen
+        name="DataManagement"
+        component={DataManagementScreen}
+        options={{
+          animation: "slide_from_right",
+        }}
+      />
+      <Stack.Screen
+        name="Appearance"
+        component={AppearanceScreen}
+        options={{
+          animation: "slide_from_right",
         }}
       />
     </Stack.Navigator>

@@ -229,6 +229,9 @@ export default function App() {
             // Initialize stats notifications
             await initializeStatsNotifications();
 
+            // Initialize schedule notifications
+            await initializeScheduleNotifications();
+
             console.log("App initialization complete");
           })(),
           new Promise((_, reject) =>
