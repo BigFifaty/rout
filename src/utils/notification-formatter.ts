@@ -23,6 +23,47 @@ const isApartment = (stop: DeliveryAddress | GeofenceStop): boolean => {
 };
 
 /**
+ * Format customer name as "FirstName L." or just the name if single word
+ * Matches the format used in order cards
+ */
+const formatCustomerName = (name: string | undefined): string | null => {
+  if (!name || !name.trim()) return null;
+  
+  const trimmed = name.trim();
+  const parts = trimmed.split(/\s+/).filter(p => p.length > 0);
+  
+  if (parts.length === 0) return null;
+  if (parts.length === 1) return parts[0];
+  
+  // Multiple words: "FirstName L."
+  const firstName = parts[0];
+  const lastName = parts[parts.length - 1];
+  const lastInitial = lastName.charAt(0).toUpperCase();
+  
+  return `${firstName} ${lastInitial}.`;
+};
+
+/**
+ * Validate gate code - only show if it contains numbers or valid symbols (#, *)
+ * Filters out invalid OCR results like "is", "the", etc.
+ */
+const isValidGateCode = (gateCode: string | undefined): boolean => {
+  if (!gateCode || !gateCode.trim()) return false;
+  
+  const trimmed = gateCode.trim();
+  
+  // Must contain at least one number or valid symbol
+  const hasNumber = /\d/.test(trimmed);
+  const hasValidSymbol = /[#*]/.test(trimmed);
+  
+  // Invalid if it's a common word without numbers/symbols
+  const commonWords = ["is", "the", "a", "an", "and", "or", "but", "in", "on", "at", "to", "for", "of", "with"];
+  const isCommonWord = commonWords.includes(trimmed.toLowerCase());
+  
+  return (hasNumber || hasValidSymbol) && !isCommonWord;
+};
+
+/**
  * Format notification for a delivery stop
  * Returns title and body that match what appears on order cards
  */
@@ -35,7 +76,7 @@ export const formatNotificationForStop = (
   const streetAddress = stop.address.split(",")[0].trim();
   const title = `${locationEmoji} ${streetAddress}`;
 
-  // Body: instruction subtitle (matches order card display) + gate code on separate line if present
+  // Body: customer name (if present) + instruction subtitle + gate code on separate line if valid
   const instructions = parseDeliveryInstructions(
     stop.notes ?? (stop as DeliveryAddress).originalInstructions,
     stop.specialInstructions,
@@ -43,13 +84,22 @@ export const formatNotificationForStop = (
   );
   
   const instructionSubtitle = formatInstructionSubtitle(instructions);
+  const customerName = formatCustomerName((stop as DeliveryAddress).customerName);
   
   const bodyLines: string[] = [];
+  
+  // Add customer name as first line (matches order card format)
+  if (customerName) {
+    bodyLines.push(customerName);
+  }
+  
+  // Add instruction subtitle
   if (instructionSubtitle) {
     bodyLines.push(instructionSubtitle);
   }
   
-  if (stop.gateCode) {
+  // Add gate code only if valid (contains numbers or valid symbols)
+  if (stop.gateCode && isValidGateCode(stop.gateCode)) {
     bodyLines.push(`🔑 Gate code: ${stop.gateCode}`);
   }
 

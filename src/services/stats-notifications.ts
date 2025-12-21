@@ -402,10 +402,35 @@ export const checkAndSendBestHours = async (): Promise<void> => {
   
   if (!isInBestHour) return;
   
+  // Convert 24-hour format to 12-hour format for display
+  const formatHour12 = (hour24: number): { hour: number; period: string } => {
+    if (hour24 === 0) return { hour: 12, period: "AM" };
+    if (hour24 < 12) return { hour: hour24, period: "AM" };
+    if (hour24 === 12) return { hour: 12, period: "PM" };
+    return { hour: hour24 - 12, period: "PM" };
+  };
+  
   const bestHour = topHours[0];
-  const hourRange = topHours.length > 1 
-    ? `${topHours[topHours.length - 1].hour}-${bestHour.hour} PM`
-    : `${bestHour.hour} PM`;
+  let hourRange: string;
+  
+  if (topHours.length > 1) {
+    // Multiple hours: create a range (e.g., "5–6 PM")
+    // Sort by hour value to ensure correct range order
+    const sortedHours = [...topHours].sort((a, b) => a.hour - b.hour);
+    const startHour = formatHour12(sortedHours[0].hour);
+    const endHour = formatHour12(sortedHours[sortedHours.length - 1].hour);
+    
+    // If same period, show range; otherwise show both with periods
+    if (startHour.period === endHour.period) {
+      hourRange = `${startHour.hour}–${endHour.hour} ${startHour.period}`;
+    } else {
+      hourRange = `${startHour.hour} ${startHour.period}–${endHour.hour} ${endHour.period}`;
+    }
+  } else {
+    // Single hour
+    const hour12 = formatHour12(bestHour.hour);
+    hourRange = `${hour12.hour} ${hour12.period}`;
+  }
   
   const weekdayName = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][weekday];
   const message = `Your last 4 ${weekdayName}s peaked ${hourRange}. You're in your money hour now. 🔥`;
