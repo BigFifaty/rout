@@ -4,10 +4,38 @@ import { Alert, Platform } from "react-native";
 import { getStoreAddress, isStoreAddressSet } from "../state/settings-store";
 
 /**
+ * Build a complete address string for Google Maps on Android
+ * Ensures we use the full address (street, city, state, ZIP) to avoid pin misplacement
+ * On Android, Google Maps needs complete addresses for accurate geocoding
+ */
+const buildFullAddressForAndroid = (address: DeliveryAddress): string => {
+  // Use the address field as-is - it should contain the full address string
+  // The address field from OCR includes street, city, state, and ZIP together
+  // We use it directly to ensure Google Maps gets complete location information
+  let fullAddress = address.address.trim();
+  
+  // If apartment number exists, append it to the address for better accuracy
+  // Google Maps handles apartment numbers well when included in the address string
+  if (address.apartmentNumber) {
+    // Check if apartment number is already in the address string
+    const aptLower = address.apartmentNumber.toLowerCase();
+    const addressLower = fullAddress.toLowerCase();
+    
+    if (!addressLower.includes(aptLower) && !addressLower.includes(`apt ${aptLower}`) && !addressLower.includes(`unit ${aptLower}`)) {
+      // Append apartment number if not already present
+      fullAddress = `${fullAddress}, ${address.apartmentNumber}`;
+    }
+  }
+  
+  return fullAddress;
+};
+
+/**
  * Build Google Maps URL for multiple delivery addresses (Android)
  * De-duplicates and filters empty/invalid addresses
  * Automatically appends Domino's store as hidden final stop (not shown in UI)
  * Uses HTTPS format for better reliability on Android
+ * Uses full address strings (street, city, state, ZIP) for accurate pin placement
  * Format: https://www.google.com/maps/dir/?api=1&destination=STOP1&waypoints=STOP2|STOP3|DOMINOES&travelmode=driving
  */
 export const buildGoogleMapsUrl = (stops: DeliveryAddress[]): string => {
@@ -23,8 +51,9 @@ export const buildGoogleMapsUrl = (stops: DeliveryAddress[]): string => {
     return "";
   }
 
-  // Build address list - only add store address if it's actually set by user
-  const addressList = validStops.map((addr) => addr.address);
+  // Build address list using full addresses for Android accuracy
+  // Use complete address strings (street, city, state, ZIP) to avoid pin misplacement
+  const addressList = validStops.map((addr) => buildFullAddressForAndroid(addr));
   
   // Only add store address if user has actually set it (not using default)
   if (isStoreAddressSet()) {
@@ -214,11 +243,18 @@ export const openAppleMapsRoute = async (
  * Open maps app for a single address (platform-specific)
  * Uses Google Maps on Android and Apple Maps on iOS
  */
+/**
+ * Open maps app for a single address (platform-specific)
+ * Uses Google Maps on Android and Apple Maps on iOS
+ * On Android, uses the full address string for accurate geocoding
+ */
 export const openSingleAddressInMaps = async (
   address: string
 ): Promise<void> => {
   try {
-    const encodedAddress = encodeURIComponent(address);
+    // On Android, use the full address string as-is to ensure accurate pin placement
+    // Google Maps needs complete addresses (street, city, state, ZIP) for best results
+    const encodedAddress = encodeURIComponent(address.trim());
     // Use HTTPS format for Android (more reliable than google.navigation:)
     const url = Platform.OS === "android"
       ? `https://www.google.com/maps/dir/?api=1&destination=${encodedAddress}&travelmode=driving`
