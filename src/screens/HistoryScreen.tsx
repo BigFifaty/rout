@@ -1525,16 +1525,20 @@ export default function HistoryScreen() {
 
                           // Format order number (handles auto-assigned negative numbers)
                           const orderNumber = formatOrderNumber(addr.orderNumber);
+                          const hasOrderNumber = orderNumber !== "-";
+                          
+                          // Determine building type: apartment if has apartmentNumber, house otherwise
+                          const isApartment = !!addr.apartmentNumber;
 
                           // Auto-scale font size based on digit count (or "-" character)
                           const orderNumberStr = String(orderNumber);
                           const digits = orderNumberStr === "-" ? 1 : orderNumberStr.length;
-                          const baseFontSize = 18;
+                          const baseFontSize = 14; // Reduced from 18
                           let fontSize = baseFontSize;
                           if (digits >= 4) {
-                            fontSize = Math.round(baseFontSize * 0.68); // ~12pt for 4+ digits
+                            fontSize = Math.round(baseFontSize * 0.68); // ~9pt for 4+ digits
                           } else if (digits >= 3) {
-                            fontSize = Math.round(baseFontSize * 0.78); // ~14pt for 3 digits
+                            fontSize = Math.round(baseFontSize * 0.78); // ~11pt for 3 digits
                           }
                           const letterSpacing = digits >= 3 ? -0.5 : 0;
 
@@ -1587,7 +1591,8 @@ export default function HistoryScreen() {
                                     borderRadius:3,
                                     backgroundColor: activeColor,
                                     alignItems: "center",
-                                    justifyContent: "center",
+                                    justifyContent: hasOrderNumber ? "flex-start" : "center",
+                                    paddingTop: hasOrderNumber ? 8 : 0,
                                     paddingHorizontal: 2, // Small inset for text breathing room
                                     // Theme glow effect
                                     shadowColor: activeColor,
@@ -1599,21 +1604,46 @@ export default function HistoryScreen() {
                                   accessible={true}
                                   accessibilityLabel={`Order ${orderNumber}`}
                                 >
-                                  <Text
-                                    style={{
-                                      fontSize: fontSize,
-                                      fontWeight: "800",
-                                      color: "#FFFFFF", // White text on blue background
-                                      textAlign: "center",
-                                      includeFontPadding: false,
-                                      letterSpacing: letterSpacing,
-                                    }}
-                                    numberOfLines={1}
-                                    adjustsFontSizeToFit={true}
-                                    minimumFontScale={0.6}
-                                  >
-                                    {orderNumber}
-                                  </Text>
+                                  {/* Building Type Icon */}
+                                  {isApartment ? (
+                                    <Image
+                                      source={require("../../assets/apartments-icon.png")}
+                                      style={{
+                                        width: 18,
+                                        height: 18,
+                                        marginBottom: hasOrderNumber ? 2 : 0,
+                                        tintColor: "#FFFFFF",
+                                      }}
+                                      resizeMode="contain"
+                                    />
+                                  ) : (
+                                    <Ionicons
+                                      name="home"
+                                      size={18}
+                                      color="#FFFFFF"
+                                      style={{
+                                        marginBottom: hasOrderNumber ? 2 : 0,
+                                      }}
+                                    />
+                                  )}
+                                  {/* Order Number Text */}
+                                  {hasOrderNumber && (
+                                    <Text
+                                      style={{
+                                        fontSize: fontSize,
+                                        fontWeight: "800",
+                                        color: "#FFFFFF", // White text on blue background
+                                        textAlign: "center",
+                                        includeFontPadding: false,
+                                        letterSpacing: letterSpacing,
+                                      }}
+                                      numberOfLines={1}
+                                      adjustsFontSizeToFit={true}
+                                      minimumFontScale={0.6}
+                                    >
+                                      {orderNumber}
+                                    </Text>
+                                  )}
                                 </View>
                                 {/* Distance Chip - shown only for most recent route, under order number */}
                                 {isLatest && (() => {

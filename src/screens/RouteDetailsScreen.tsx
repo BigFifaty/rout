@@ -857,16 +857,48 @@ export default function RouteDetailsScreen() {
           className="flex-row items-start p-3.5 active:bg-white/5"
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
-          <View className="w-9 h-9 rounded-full items-center justify-center mr-3 mt-0.5" style={{ backgroundColor: activeColor }}>
-            <Text 
-              className="text-white font-bold"
-              style={{ fontSize: address.orderNumber && String(address.orderNumber).length >= 3 ? 12 : 14 }}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.7}
-            >
-              {address.orderNumber || index + 1}
-            </Text>
+          <View 
+            className="w-9 h-9 rounded-full items-center justify-center mr-3 mt-0.5" 
+            style={{ 
+              backgroundColor: activeColor,
+              justifyContent: address.orderNumber ? "flex-start" : "center",
+              paddingTop: address.orderNumber ? 8 : 0,
+            }}
+          >
+            {/* Building Type Icon */}
+            {address.apartmentNumber ? (
+              <Image
+                source={require("../../assets/apartments-icon.png")}
+                style={{
+                  width: 16,
+                  height: 16,
+                  marginBottom: address.orderNumber ? 2 : 0,
+                  tintColor: "#FFFFFF",
+                }}
+                resizeMode="contain"
+              />
+            ) : (
+              <Ionicons
+                name="home"
+                size={16}
+                color="#FFFFFF"
+                style={{
+                  marginBottom: address.orderNumber ? 2 : 0,
+                }}
+              />
+            )}
+            {/* Order Number Text - only show if order number exists */}
+            {address.orderNumber && (
+              <Text 
+                className="text-white font-bold"
+                style={{ fontSize: String(address.orderNumber).length >= 3 ? 10 : 12 }}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.7}
+              >
+                {address.orderNumber}
+              </Text>
+            )}
           </View>
           <View className="flex-1">
             <Text className="text-white text-base font-bold leading-5">
