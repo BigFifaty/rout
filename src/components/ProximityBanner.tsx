@@ -200,13 +200,13 @@ export default function ProximityBanner({ stop, onDismiss }: ProximityBannerProp
             </Pressable>
           )}
           {stop.phone && (
-            <Pressable
+          <Pressable
               onPress={handleContact}
-              className="bg-[#0F1112] rounded-md py-2.5 px-4 flex-row items-center active:opacity-90"
-            >
-              <Ionicons name="call-outline" size={16} color="#6B9BD4" />
+            className="bg-[#0F1112] rounded-md py-2.5 px-4 flex-row items-center active:opacity-90"
+          >
+            <Ionicons name="call-outline" size={16} color="#6B9BD4" />
               <Text className="text-[#6B9BD4] text-sm font-bold ml-2">Contact</Text>
-            </Pressable>
+          </Pressable>
           )}
           {stop.gateCode && (
             <Pressable

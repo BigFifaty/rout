@@ -9,7 +9,7 @@
     "newArchEnabled": true,
     "ios": {
       "bundleIdentifier": "com.fifty.rout",
-      "buildNumber": "111",
+      "buildNumber": "117",
       "supportsTablet": false,
       "requiresFullScreen": true,
       "icon": "./assets/routappicon.png",

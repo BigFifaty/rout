@@ -73,9 +73,9 @@ export const useVaultStore = create<VaultState>()(
       };
 
       return {
-        entries: [],
+      entries: [],
 
-        addEntry: (entry) => {
+      addEntry: (entry) => {
           // Ensure addresses array is provided and non-empty
           const addresses = entry.addresses && entry.addresses.length > 0 
             ? entry.addresses.filter((addr: string) => addr.trim().length > 0)
@@ -85,17 +85,17 @@ export const useVaultStore = create<VaultState>()(
             throw new Error("At least one address is required");
           }
 
-          const newEntry: VaultEntry = {
-            ...entry,
+        const newEntry: VaultEntry = {
+          ...entry,
             addresses,
-            id: `vault-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-            createdAt: Date.now(),
-            updatedAt: Date.now(),
-          };
-          set((state) => ({
-            entries: [newEntry, ...state.entries],
-          }));
-        },
+          id: `vault-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+        };
+        set((state) => ({
+          entries: [newEntry, ...state.entries],
+        }));
+      },
 
       updateEntry: (id, updates) => {
         set((state) => ({

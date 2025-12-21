@@ -14,6 +14,7 @@ import { useState, useEffect, useLayoutEffect } from "react";
 import { restoreGeofencingOnColdStart, checkLocationPermissions } from "./src/services/geofence-service";
 import { initializeStatsNotifications, onAppActive } from "./src/services/stats-notifications";
 import { handleDeepLink, getInitialDeepLink } from "./src/utils/deep-link-handler";
+import { useShiftStore } from "./src/state/shift-store";
 import * as Linking from "expo-linking";
 import * as Notifications from "expo-notifications";
 import { AppState, Platform, LogBox, useColorScheme } from "react-native";
@@ -220,6 +221,10 @@ export default function App() {
 
             // Check initial permission state
             await checkLocationPermissions();
+
+            // Initialize shift system (retroactive grouping + active shift timer)
+            const shiftStore = useShiftStore.getState();
+            shiftStore.initializeShiftSystem();
 
             // Initialize stats notifications
             await initializeStatsNotifications();

@@ -224,11 +224,11 @@ export const parseDeliveryInstructions = (
         if (!isConditionalContactPhrase(notesSource)) {
           // Imperative phrases like "call on arrival", "text me", "call me"
           callOnArrival = true;
-          
-          if (notesLower.includes("text")) {
-            isText = true;
-          }
-        }
+      
+      if (notesLower.includes("text")) {
+        isText = true;
+      }
+    }
         // If conditional, we still extract phone number but don't set callOnArrival
         // This allows the call button to appear without overriding the delivery action
       }

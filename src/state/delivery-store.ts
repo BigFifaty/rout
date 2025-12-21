@@ -8,6 +8,7 @@ import { recalculateRouteDistances } from "../utils/route-distances";
 import { calculateRouteETA } from "../utils/eta-calculator";
 import { useMileageStore } from "./mileage-store";
 import { useSettingsStore } from "./settings-store";
+import { useShiftStore } from "./shift-store";
 
 // Helper function to extract emoji badges from notes
 export const extractEmojiBadges = (address: DeliveryAddress): string[] => {
@@ -200,6 +201,15 @@ export const useDeliveryStore = create<DeliveryState>()(
           } catch (error) {
             console.error("[DeliveryStore] Error tracking mileage on route completion:", error);
             // Continue - mileage tracking is optional
+          }
+
+          // Trigger shift detection and assignment
+          try {
+            const shiftStore = useShiftStore.getState();
+            shiftStore.detectAndAssignShift(completedRoute.id, completedAt);
+          } catch (error) {
+            console.error("[DeliveryStore] Error detecting/assigning shift:", error);
+            // Continue - shift detection is optional
           }
 
           // Trigger stats notifications after route completion

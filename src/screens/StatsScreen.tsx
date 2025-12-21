@@ -7,6 +7,7 @@ import { useVaultStore } from "../state/vault-store";
 import { useDeliveryStore } from "../state/delivery-store";
 import { useMileageStore } from "../state/mileage-store";
 import { useSettingsStore, isProActive, HERO_THEMES } from "../state/settings-store";
+import { useShiftStore } from "../state/shift-store";
 import { getTodayMiles, getWeeklyMiles, getStartOfDay } from "../utils/stats-analytics";
 import { useNavigation } from "@react-navigation/native";
 import * as Haptics from "expo-haptics";
@@ -27,6 +28,29 @@ const formatMoney = (n: number | null | undefined): string => {
 const formatMoneyNoCents = (n: number | null | undefined): string => {
   if (n === null || n === undefined) return "N/A";
   return `$${Math.round(Number(n))}`;
+};
+
+// Format date/time helper
+const formatDateTime = (timestamp: number): string => {
+  const date = new Date(timestamp);
+  const month = date.getMonth() + 1;
+  const day = date.getDate();
+  const hours = date.getHours();
+  const minutes = date.getMinutes();
+  const ampm = hours >= 12 ? "PM" : "AM";
+  const displayHours = hours % 12 || 12;
+  const displayMinutes = minutes.toString().padStart(2, "0");
+  return `${month}/${day} ${displayHours}:${displayMinutes} ${ampm}`;
+};
+
+// Format duration helper (milliseconds to hours:minutes)
+const formatDuration = (ms: number): string => {
+  const hours = Math.floor(ms / (60 * 60 * 1000));
+  const minutes = Math.floor((ms % (60 * 60 * 1000)) / (60 * 1000));
+  if (hours > 0) {
+    return `${hours}h ${minutes}m`;
+  }
+  return `${minutes}m`;
 };
 
 // Circular Progress Component
@@ -598,6 +622,7 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
     getYesterdayTipsTotal,
     entries,
   } = useTipHistoryStore();
+  const { shifts, getShiftSummary } = useShiftStore();
 
   // Helper function to normalize address for matching
   const normalizeAddress = (address: string): string => {
@@ -1396,6 +1421,94 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
           <Text className="text-sm font-bold mb-2" style={{ color: activeColor }}>Tips by Hour</Text>
           <Text className="text-[#9CA3AF] text-xs mb-3">Average tip by hour (10:30am–1:00am)</Text>
           <HBarChart data={tipsByHour} color={activeColor} />
+        </View>
+
+        {/* Detected Shifts */}
+        <View className="bg-white/5 rounded-md p-4 mb-6">
+          <Text className="text-sm font-bold mb-2" style={{ color: activeColor }}>Detected Shifts</Text>
+          <Text className="text-[#9CA3AF] text-xs mb-3">Shifts detected by 6-hour inactivity windows</Text>
+          {shifts.length === 0 ? (
+            <Text className="text-[#9CA3AF] text-sm py-4">No shifts detected yet</Text>
+          ) : (
+            <View className="overflow-hidden">
+              {shifts
+                .sort((a, b) => b.startTime - a.startTime) // Sort by startTime descending (most recent first)
+                .slice(0, 5)
+                .map((shift, index) => (
+                <View
+                  key={shift.id}
+                  className="p-3"
+                  style={{ 
+                    borderBottomWidth: index < Math.min(shifts.length, 5) - 1 ? 1 : 0, 
+                    borderBottomColor: "rgba(255, 255, 255, 0.1)" 
+                  }}
+                >
+                  <View className="flex-row items-start justify-between mb-2">
+                    <View className="flex-1">
+                      <Text className="text-white text-sm font-medium">
+                        {formatDateTime(shift.startTime)}
+                        {shift.endTime ? ` - ${formatDateTime(shift.endTime)}` : " (Active)"}
+                      </Text>
+                      {shift.finalized && shift.summary && (
+                        <Text className="text-[#9CA3AF] text-xs mt-1">
+                          Duration: {formatDuration(shift.summary.duration)}
+                        </Text>
+                      )}
+                    </View>
+                    {shift.finalized ? (
+                      <View className="bg-[#1A1A1A] px-2 py-1 rounded">
+                        <Text className="text-[#9CA3AF] text-xs">Finalized</Text>
+                      </View>
+                    ) : (
+                      <View className="bg-[#6B9BD4]/20 px-2 py-1 rounded">
+                        <Text className="text-[#6B9BD4] text-xs">Active</Text>
+                      </View>
+                    )}
+                  </View>
+                  {(() => {
+                    // Use summary if available, otherwise calculate on the fly for active shifts
+                    const summary = shift.summary || (shift.finalized ? null : getShiftSummary(shift.id));
+                    
+                    if (summary) {
+                      return (
+                        <View className="flex-row flex-wrap mt-2" style={{ gap: 12 }}>
+                          <View>
+                            <Text className="text-[#9CA3AF] text-xs">Trips</Text>
+                            <Text className="text-white text-sm font-semibold">{summary.totalTrips}</Text>
+                          </View>
+                          <View>
+                            <Text className="text-[#9CA3AF] text-xs">Stops</Text>
+                            <Text className="text-white text-sm font-semibold">{summary.totalStops}</Text>
+                          </View>
+                          <View>
+                            <Text className="text-[#9CA3AF] text-xs">Mileage</Text>
+                            <Text className="text-white text-sm font-semibold">{summary.totalMileage.toFixed(1)} mi</Text>
+                          </View>
+                          <View>
+                            <Text className="text-[#9CA3AF] text-xs">Earnings</Text>
+                            <Text className="text-white text-sm font-semibold">{formatMoney(summary.totalEarnings)}</Text>
+                          </View>
+                        </View>
+                      );
+                    } else {
+                      return (
+                        <View className="mt-2">
+                          <Text className="text-[#9CA3AF] text-xs">
+                            {shift.routeIds.length} route{shift.routeIds.length !== 1 ? "s" : ""} • Summary pending
+                          </Text>
+                        </View>
+                      );
+                    }
+                  })()}
+                </View>
+              ))}
+              {shifts.length > 5 && (
+                <Text className="text-[#9CA3AF] text-xs text-center py-2">
+                  Showing 5 of {shifts.length} shifts
+                </Text>
+              )}
+            </View>
+          )}
         </View>
 
         <View className="h-6" />

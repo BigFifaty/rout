@@ -5,12 +5,10 @@ import { Platform } from "react-native";
 import Constants from "expo-constants";
 
 // ============================================================================
-// FORCE PRO MODE FLAGS - DISABLED FOR PRODUCTION
+// FORCE PRO MODE - Simple toggle for development/testing
 // ============================================================================
-// These flags are disabled. Pro status is ONLY determined by RevenueCat entitlements.
-// Dev-only Pro shortcuts may exist ONLY if manually toggled at runtime and default to OFF.
-export const FORCE_PRO_MODE_TESTFLIGHT = true;
-export const FORCE_PRO_MODE_ANDROID = false;
+// When enabled, all Pro features are unlocked regardless of subscription status
+// Controlled by a single toggle in Settings
 // ============================================================================
 
 export interface HeroTheme {
@@ -227,11 +225,11 @@ export const HERO_THEMES: HeroTheme[] = [
   dummyRouteOnOCR: boolean; // Developer tool: generate dummy route when tapping OCR button
   showTips: boolean; // Show/hide tips on OrdersScreen
   trackMileage: boolean; // Track mileage for routes and stops
-  isProUser: boolean; // Pro subscription status
+  isProUser: boolean; // Pro subscription status from RevenueCat
   lastFreeRouteDate: string | null; // ISO date of last free route used (YYYY-MM-DD)
   freeRouteCountToday: number; // Number of free routes used today (0-3)
   freeRouteCountDate: string | null; // Date for which freeRouteCountToday applies (YYYY-MM-DD)
-  forceProDevMode: boolean; // Developer override for Pro mode
+  forceGlobalPro: boolean; // Force Pro mode override (works in all builds)
   marchingAntsEnabled: boolean; // Toggle for hero button animation
   hasSetMarchingAntsDefault: boolean; // Track if default has been set based on pro status
   gateCodePreAlertEnabled: boolean; // Show gate code banner when approaching a delivery
@@ -256,7 +254,7 @@ export const HERO_THEMES: HeroTheme[] = [
   setShowTips: (enabled: boolean) => void;
   setTrackMileage: (enabled: boolean) => void;
   setProUser: (value: boolean) => void;
-  setForceProDevMode: (value: boolean) => void;
+  setForceGlobalPro: (value: boolean) => void;
   setLastFreeRouteDate: (dateString: string | null) => void;
   setFreeRouteCountToday: (count: number) => void;
   setFreeRouteCountDate: (dateString: string | null) => void;
@@ -293,7 +291,7 @@ export const useSettingsStore = create<SettingsState>()(
       lastFreeRouteDate: null, // No free route used yet (kept for backward compatibility)
       freeRouteCountToday: 0, // Number of free routes used today
       freeRouteCountDate: null, // Date for which freeRouteCountToday applies
-      forceProDevMode: false, // Dev-only Pro shortcut, defaults to OFF
+      forceGlobalPro: false, // Force Pro mode OFF by default
       marchingAntsEnabled: false, // Will be set to true for pro users in onRehydrateStorage
       hasSetMarchingAntsDefault: false, // Track if default has been set
       gateCodePreAlertEnabled: true, // Default ON for Pro users
@@ -320,12 +318,9 @@ export const useSettingsStore = create<SettingsState>()(
         // Pro status is set by RevenueCat entitlements
         set({ isProUser: value });
       },
-      setForceProDevMode: (value) => {
-        // Dev-only Pro shortcut - only available in dev builds
-        if (__DEV__) {
-          set({ forceProDevMode: value });
-        }
-        // In production/TestFlight, this toggle does nothing
+      setForceGlobalPro: (value) => {
+        // Simple Force Pro mode toggle - works in all builds
+        set({ forceGlobalPro: value });
       },
       setLastFreeRouteDate: (dateString) => set({ lastFreeRouteDate: dateString }),
       setFreeRouteCountToday: (count) => set({ freeRouteCountToday: count }),
@@ -357,55 +352,30 @@ export const useSettingsStore = create<SettingsState>()(
 );
 
 /**
- * Check if running in TestFlight build (not App Store review)
- * TestFlight builds have appOwnership === "expo"
- * App Store builds have appOwnership === "store"
- */
-export const isTestFlightBuild = (): boolean => {
-  return Constants.appOwnership === "expo";
-};
-
-/**
- * GLOBAL PRO STATUS HELPER - Use this instead of reading isProUser directly
- * Pro status is ONLY determined by RevenueCat entitlements.
- * In dev mode and TestFlight, respects manual toggles and forceProDevMode.
+ * GLOBAL PRO USER HELPER - Returns RevenueCat subscription status
+ * Does NOT include forceGlobalPro override - use isProActive() for that
  */
 export const getIsProUser = (): boolean => {
-  const state = useSettingsStore.getState();
-  // In dev mode or TestFlight, allow manual override via forceProDevMode
-  if (__DEV__ || isTestFlightBuild()) {
-    return state.isProUser || state.forceProDevMode;
-  }
-  // In App Store review/production, only RevenueCat entitlements determine Pro status
-  return state.isProUser;
-};
-
-/**
- * GLOBAL PRO DEV MODE HELPER - Use this instead of reading forceProDevMode directly
- * Pro shortcut - available in dev builds and TestFlight, defaults to OFF.
- */
-export const getForceProDevMode = (): boolean => {
-  // Available in dev builds and TestFlight (not App Store review)
-  if (__DEV__ || isTestFlightBuild()) {
-    return useSettingsStore.getState().forceProDevMode;
-  }
-  // In App Store review/production, always returns false
-  return false;
+  return useSettingsStore.getState().isProUser;
 };
 
 /**
  * GLOBAL PRO STATUS CHECK - Returns true if user has Pro access
  * Use this in components and utilities instead of checking isProUser directly
- * Pro status is ONLY determined by RevenueCat entitlements.
- * In dev mode and TestFlight, respects manual toggles and forceProDevMode.
+ * 
+ * Pro status is determined by:
+ * 1. forceGlobalPro toggle (if enabled, always returns true)
+ * 2. RevenueCat entitlements (isProUser)
  */
 export const isProActive = (): boolean => {
   const state = useSettingsStore.getState();
-  // In dev mode or TestFlight, allow manual override via forceProDevMode
-  if (__DEV__ || isTestFlightBuild()) {
-    return state.isProUser || state.forceProDevMode;
+  
+  // Force Pro mode override - when enabled, all Pro features are unlocked
+  if (state.forceGlobalPro) {
+    return true;
   }
-  // In App Store review/production, only RevenueCat entitlements determine Pro status
+  
+  // Otherwise, check RevenueCat subscription status
   return state.isProUser;
 };
 

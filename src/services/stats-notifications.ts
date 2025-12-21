@@ -3,6 +3,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useTipHistoryStore } from "../state/tip-history-store";
 import { useDeliveryStore } from "../state/delivery-store";
 import { useSettingsStore } from "../state/settings-store";
+// FUTURE: Import useShiftStore when refactoring to shift-based logic
+// import { useShiftStore } from "../state/shift-store";
 import {
   getTodayWeekdayComparison,
   getRecordChaseInfo,
@@ -117,6 +119,12 @@ const getWeekdayName = (weekday: number): string => {
 
 /**
  * Calculate rolling 7-day summary (last 7 days ending now)
+ * 
+ * FUTURE REFACTOR: This will use shift-based logic instead of calendar days.
+ * Instead of filtering routes by date ranges, use:
+ * - shiftStore.getShiftsByDateRange() to get shifts in the last 7 days
+ * - Aggregate shift summaries instead of individual routes
+ * - Calculate bestNight from shift summaries
  */
 const getRolling7DaySummary = (): {
   totalTips: number;
@@ -280,6 +288,12 @@ const sendNotification = async (
 
 /**
  * Check and send nightly comparison notification
+ * 
+ * FUTURE REFACTOR: This will use shift-based logic instead of time-based logic.
+ * Instead of getStartOfDay() and getTodayTotal(), use:
+ * - shiftStore.getActiveShift() to get current shift
+ * - Calculate shift totals from shift summary
+ * - Compare active shift to previous shifts on same weekday
  */
 export const checkAndSendNightlyComparison = async (): Promise<void> => {
   await loadNotificationState();
@@ -325,6 +339,13 @@ export const checkAndSendRecordChase = async (): Promise<void> => {
 
 /**
  * Check and send pace-to-goal notification
+ * 
+ * FUTURE REFACTOR: This will use shift-based logic instead of time-based logic.
+ * Instead of firstOrderTimestamp and getStartOfDay(), use:
+ * - shiftStore.getActiveShift() to get current shift
+ * - Use shift.startTime instead of firstOrderTimestamp
+ * - Calculate hours worked from shift duration
+ * - Use shift summary totalEarnings instead of todayTotal
  */
 export const checkAndSendPaceToGoal = async (): Promise<void> => {
   await loadNotificationState();

@@ -79,15 +79,15 @@ export const getAddressAutocompleteSuggestions = (
       for (const addr of entryAddresses) {
         const addrLower = addr.toLowerCase().trim();
         if (!seenAddresses.has(addrLower)) {
-          seenAddresses.add(addrLower);
+      seenAddresses.add(addrLower);
           const score = getMatchScore(addr, lowerQuery);
-          allSuggestions.push({
+      allSuggestions.push({
             address: addr,
-            source: "vault",
-            apartmentNumber: entry.notes?.match(/apt|unit|room/i)?.[0] || undefined,
-            gateCode: entry.gateCodes?.[0],
-            score,
-          });
+        source: "vault",
+        apartmentNumber: entry.notes?.match(/apt|unit|room/i)?.[0] || undefined,
+        gateCode: entry.gateCodes?.[0],
+        score,
+      });
         }
       }
     }

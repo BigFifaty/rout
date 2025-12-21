@@ -1,7 +1,7 @@
 import { requestLocationPermissions } from "../utils/permissions-helper";
 import Constants from "expo-constants";
 import React, { useState, useRef, useEffect } from "react";
-import { View, Text, Pressable, ScrollView, Switch, Alert, ActivityIndicator, Animated, LayoutAnimation, UIManager, Platform, PanResponder, Dimensions, Linking, TextInput, useColorScheme, Image } from "react-native";
+import { View, Text, Pressable, ScrollView, Switch, Alert, ActivityIndicator, Animated, LayoutAnimation, UIManager, Platform, PanResponder, Dimensions, Linking, TextInput, useColorScheme, Image, Modal } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSettingsStore, isProActive, HERO_THEMES } from "../state/settings-store";
 import { LinearGradient } from "expo-linear-gradient";
@@ -26,6 +26,7 @@ import AlwaysLocationPrompt from "../components/AlwaysLocationPrompt";
 import MonthPickerModal from "../components/MonthPickerModal";
 import ProPaywallModal from "../components/ProPaywallModal";
 import * as Notifications from "expo-notifications";
+import { bulkDeletePhotos, PhotoCleanupTimeRange } from "../utils/photo-cleanup";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
@@ -65,10 +66,8 @@ export default function SettingsScreen() {
     setDummyRouteOnOCR,
     setShowTips,
     setTrackMileage,
-    isProUser, // Keep for dev toggles
-    forceProDevMode, // Keep for dev toggles
-    setProUser,
-    setForceProDevMode,
+    forceGlobalPro,
+    setForceGlobalPro,
     resetFreeDailyUsage,
     marchingAntsEnabled,
     setMarchingAntsEnabled,
@@ -98,6 +97,8 @@ export default function SettingsScreen() {
   const [showPaywall, setShowPaywall] = useState(false);
   const [showDevOptions, setShowDevOptions] = useState(false);
   const [versionTapCount, setVersionTapCount] = useState(0);
+  const [photoCleanupTimeRange, setPhotoCleanupTimeRange] = useState<PhotoCleanupTimeRange>("7d");
+  const [photoCleanupLoading, setPhotoCleanupLoading] = useState(false);
   const [permissionStatus, setPermissionStatus] = useState({
     location: { granted: false, hasAlways: false },
     notifications: { granted: false },
@@ -597,19 +598,19 @@ export default function SettingsScreen() {
               <View className="flex-row items-center justify-between">
                 <View className="flex-1 mr-3">
                   <Text className="text-white text-base font-bold mb-1">
-                    Force Pro Mode (Dev)
+                    Force Pro Mode
                   </Text>
                   <Text className="text-[#9CA3AF] text-sm leading-relaxed">
-                    Quickly toggle Pro access for testing
+                    Enable all Pro features globally
                   </Text>
                 </View>
                 <Switch
-                  value={isProUser}
+                  value={forceGlobalPro}
                   onValueChange={(value) => {
-                    setProUser(value);
+                    setForceGlobalPro(value);
                   }}
                   trackColor={{ false: "#374151", true: activeColor }}
-                  thumbColor={isProUser ? "#FFFFFF" : "#9CA3AF"}
+                  thumbColor={forceGlobalPro ? "#FFFFFF" : "#9CA3AF"}
                   style={{ transform: [{ scale: 0.9 }] }}
                 />
               </View>
@@ -1009,6 +1010,125 @@ export default function SettingsScreen() {
             </View>
           )}
 
+          {/* Photo Cleanup Section */}
+          <View className="mb-6">
+            <Text className="text-[#9CA3AF] font-bold mb-3 uppercase tracking-wide" style={{ fontSize: 15 }}>
+              Storage
+            </Text>
+
+            <View className="bg-[#1A1D20] rounded-md p-4 mb-3">
+              <View className="flex-row items-center mb-4">
+                <View className="w-10 h-10 rounded-full items-center justify-center mr-3" style={{ backgroundColor: `${activeColor}33` }}>
+                  <Ionicons name="images-outline" size={20} color={activeColor} />
+                </View>
+                <View className="flex-1">
+                  <Text className="text-white text-base font-bold mb-1">
+                    Photo Cleanup
+                  </Text>
+                  <Text className="text-[#9CA3AF] text-sm leading-relaxed">
+                    Delete photos from routes and vault entries
+                  </Text>
+                </View>
+              </View>
+
+              {/* Time Range Selector */}
+              <View className="mb-4">
+                <Text className="text-[#9CA3AF] text-xs font-bold mb-2 uppercase tracking-wide">
+                  Time Range
+                </Text>
+                <View className="flex-row flex-wrap" style={{ gap: 8 }}>
+                  {([
+                    { value: "24h" as PhotoCleanupTimeRange, label: "Last 24 hours" },
+                    { value: "3d" as PhotoCleanupTimeRange, label: "Last 3 days" },
+                    { value: "7d" as PhotoCleanupTimeRange, label: "Last 7 days" },
+                    { value: "all" as PhotoCleanupTimeRange, label: "All" },
+                  ]).map((option) => (
+                    <Pressable
+                      key={option.value}
+                      onPress={() => {
+                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                        setPhotoCleanupTimeRange(option.value);
+                      }}
+                      className={`rounded-md py-2 px-3 ${
+                        photoCleanupTimeRange === option.value ? "" : "bg-white/5"
+                      }`}
+                      style={{
+                        ...(photoCleanupTimeRange === option.value ? { backgroundColor: activeColor } : {}),
+                      }}
+                    >
+                      <Text
+                        className={`text-xs font-semibold ${
+                          photoCleanupTimeRange === option.value ? "text-[#0F1112]" : "text-[#9CA3AF]"
+                        }`}
+                      >
+                        {option.label}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+
+              {/* Clean Up Button */}
+              <Pressable
+                onPress={async () => {
+                  const rangeLabels: Record<PhotoCleanupTimeRange, string> = {
+                    "24h": "last 24 hours",
+                    "3d": "last 3 days",
+                    "7d": "last 7 days",
+                    "all": "all photos",
+                  };
+
+                  Alert.alert(
+                    "Clean Up Photos",
+                    `This will permanently delete ${rangeLabels[photoCleanupTimeRange]} from routes and vault entries. Route data, shift summaries, and logs will remain intact. This action cannot be undone.`,
+                    [
+                      { text: "Cancel", style: "cancel" },
+                      {
+                        text: "Clean Up",
+                        style: "destructive",
+                        onPress: async () => {
+                          await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                          setPhotoCleanupLoading(true);
+                          try {
+                            const result = await bulkDeletePhotos(photoCleanupTimeRange);
+                            if (result.deleted > 0) {
+                              await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                              Alert.alert(
+                                "Success",
+                                `Deleted ${result.deleted} photo${result.deleted !== 1 ? "s" : ""}${result.failed > 0 ? ` (${result.failed} failed)` : ""}.`
+                              );
+                            } else {
+                              Alert.alert("No Photos", "No photos found in the selected time range.");
+                            }
+                          } catch (error) {
+                            console.error("[Settings] Error cleaning up photos:", error);
+                            Alert.alert("Error", "Failed to clean up photos. Please try again.");
+                          } finally {
+                            setPhotoCleanupLoading(false);
+                          }
+                        },
+                      },
+                    ]
+                  );
+                }}
+                disabled={photoCleanupLoading}
+                className="bg-red-500/10 border border-red-500/20 rounded-md p-3 active:opacity-70"
+                style={{ opacity: photoCleanupLoading ? 0.5 : 1 }}
+              >
+                {photoCleanupLoading ? (
+                  <View className="flex-row items-center justify-center">
+                    <ActivityIndicator size="small" color="#EF4444" style={{ marginRight: 8 }} />
+                    <Text className="text-red-500 text-sm font-semibold">Cleaning Up...</Text>
+                  </View>
+                ) : (
+                  <Text className="text-red-500 text-sm font-semibold text-center">
+                    Clean Up Photos
+                  </Text>
+                )}
+              </Pressable>
+            </View>
+          </View>
+
           {/* Mileage Export Section */}
           <View className="mb-6">
             <Text className="text-[#9CA3AF] font-bold mb-3 uppercase tracking-wide" style={{ fontSize: 15 }}>
@@ -1063,47 +1183,6 @@ export default function SettingsScreen() {
               </Text>
 
               <View className="bg-[#1A1D20] rounded-md p-4 mb-3">
-                <View className="flex-row items-center justify-between mb-4">
-                  <View className="flex-1">
-                    <Text className="text-white text-base font-bold mb-1">
-                      Force Pro Mode
-                    </Text>
-                    <Text className="text-[#9CA3AF] text-sm">
-                      Treat user as Pro (updates isProUser)
-                    </Text>
-                  </View>
-                  <Switch
-                    value={isProUser}
-                    onValueChange={(value) => {
-                      setProUser(value);
-                    }}
-                    trackColor={{ false: "#374151", true: activeColor }}
-                    thumbColor={isProUser ? "#FFFFFF" : "#9CA3AF"}
-                  />
-                </View>
-
-                {/* Pro Mode Toggle - Only visible in TestFlight builds */}
-                {Constants.appOwnership === "expo" && (
-                  <View className="flex-row items-center justify-between mb-4">
-                    <View className="flex-1">
-                      <Text className="text-white text-base font-bold mb-1">
-                        Pro Mode (TestFlight)
-                      </Text>
-                      <Text className="text-[#9CA3AF] text-sm">
-                        Manually enable/disable Pro features for testing
-                      </Text>
-                    </View>
-                    <Switch
-                      value={forceProDevMode}
-                      onValueChange={(value) => {
-                        setForceProDevMode(value);
-                      }}
-                      trackColor={{ false: "#374151", true: activeColor }}
-                      thumbColor={forceProDevMode ? "#FFFFFF" : "#9CA3AF"}
-                    />
-                  </View>
-                )}
-
                 <Pressable
                   onPress={async () => {
                     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
