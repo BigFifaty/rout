@@ -43,6 +43,8 @@ export interface Route {
   mapUrl?: string;
   orderNumbers?: number[]; // All order numbers in this route
   imageUri?: string; // URI of the uploaded photo
+  photoSource?: 'screenshot' | 'camera'; // Source of the photo
+  photoAssetIdentifier?: string; // PHAsset.localIdentifier for screenshots from Photos library
   plannedDurationMinutes?: number; // Planned route duration in minutes (store → stops → store)
 }
 
@@ -69,4 +71,6 @@ export interface RouteHistory {
   emojiBadges?: string[]; // Optional for backward compatibility
   orderNumbers?: number[]; // Order numbers as integers
   imageUri?: string; // URI of the uploaded photo
+  photoSource?: 'screenshot' | 'camera'; // Source of the photo
+  photoAssetIdentifier?: string; // PHAsset.localIdentifier for screenshots from Photos library
 }

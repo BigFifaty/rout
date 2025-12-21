@@ -14,6 +14,7 @@ import { useSettingsStore, HERO_THEMES, isProActive } from "../state/settings-st
 import DrivingModeScreen from "../screens/DrivingModeScreen";
 import DiagnosticsScreen from "../screens/DiagnosticsScreen";
 import ManualAddStopScreen from "../screens/ManualAddStopScreen";
+import DailySummaryScreen from "../screens/DailySummaryScreen";
 
 const RootStack = createNativeStackNavigator();
 const Stack = createNativeStackNavigator();
@@ -231,6 +232,15 @@ export function RootNavigator() {
       <RootStack.Screen
         name="RouteDetails"
         component={RouteDetailsScreen}
+        options={{
+          headerShown: false,
+          presentation: "card",
+          animation: "slide_from_right",
+        }}
+      />
+      <RootStack.Screen
+        name="DailySummary"
+        component={DailySummaryScreen}
         options={{
           headerShown: false,
           presentation: "card",

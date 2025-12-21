@@ -145,6 +145,8 @@ export const useDeliveryStore = create<DeliveryState>()(
             emojiBadges: uniqueBadges,
             orderNumbers: current.orderNumbers || [],
             imageUri: current.imageUri || undefined, // Ensure imageUri is preserved
+            photoSource: current.photoSource, // Preserve photo source
+            photoAssetIdentifier: current.photoAssetIdentifier, // Preserve asset identifier
           };
 
           // Update saved locations

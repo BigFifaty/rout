@@ -858,11 +858,23 @@ export default function RouteDetailsScreen() {
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
           <View 
-            className="w-9 h-9 rounded-full items-center justify-center mr-3 mt-0.5" 
             style={{ 
+              width: 47,
+              height: 47,
+              borderRadius: 3,
               backgroundColor: activeColor,
+              alignItems: "center",
               justifyContent: address.orderNumber ? "flex-start" : "center",
               paddingTop: address.orderNumber ? 8 : 0,
+              paddingHorizontal: 2,
+              marginRight: 12,
+              marginTop: 2,
+              // Theme glow effect
+              shadowColor: activeColor,
+              shadowOffset: { width: 0, height: 0 },
+              shadowOpacity: 0.5,
+              shadowRadius: 8,
+              elevation: 6,
             }}
           >
             {/* Building Type Icon */}
@@ -870,8 +882,8 @@ export default function RouteDetailsScreen() {
               <Image
                 source={require("../../assets/apartments-icon.png")}
                 style={{
-                  width: 16,
-                  height: 16,
+                  width: 18,
+                  height: 18,
                   marginBottom: address.orderNumber ? 2 : 0,
                   tintColor: "#FFFFFF",
                 }}
@@ -880,7 +892,7 @@ export default function RouteDetailsScreen() {
             ) : (
               <Ionicons
                 name="home"
-                size={16}
+                size={18}
                 color="#FFFFFF"
                 style={{
                   marginBottom: address.orderNumber ? 2 : 0,

@@ -53,6 +53,7 @@ export default function SettingsScreen() {
     dummyRouteOnOCR,
     showTips,
     trackMileage,
+    mileageRate,
     setProximityAlerts,
     setBackgroundGeofencing,
     setNotifications,
@@ -66,6 +67,7 @@ export default function SettingsScreen() {
     setDummyRouteOnOCR,
     setShowTips,
     setTrackMileage,
+    setMileageRate,
     forceGlobalPro,
     setForceGlobalPro,
     resetFreeDailyUsage,
@@ -103,6 +105,7 @@ export default function SettingsScreen() {
     location: { granted: false, hasAlways: false },
     notifications: { granted: false },
   });
+  const [mileageRateText, setMileageRateText] = useState<string>("");
 
   // Pan animation for swipe to close
   const panX = useRef(new Animated.Value(0)).current;
@@ -198,6 +201,15 @@ export default function SettingsScreen() {
     }
     // Don't remove on mount - let the toggle handler do that when user explicitly disables
   }, []); // Only run on mount
+
+  // Sync mileageRateText with mileageRate from store
+  useEffect(() => {
+    if (mileageRate !== null) {
+      setMileageRateText(mileageRate.toString());
+    } else {
+      setMileageRateText("");
+    }
+  }, [mileageRate]);
 
   // Load permission status
   useEffect(() => {
@@ -705,6 +717,72 @@ export default function SettingsScreen() {
               value={trackMileage}
               onValueChange={setTrackMileage}
             />
+
+            {/* Mileage Rate Field */}
+            <View className="bg-[#1A1D20] rounded-md p-4 mb-3">
+              <View className="flex-row items-center mb-2">
+                <View className="w-10 h-10 rounded-full items-center justify-center mr-3" style={{ backgroundColor: activeColor }}>
+                  <Ionicons name="cash-outline" size={20} color="#0F1112" />
+                </View>
+                <View className="flex-1">
+                  <Text className="text-white text-base font-bold mb-1">
+                    Mileage Rate ($ per mile)
+                  </Text>
+                  <Text className="text-[#9CA3AF] text-sm leading-relaxed mb-3">
+                    Optional compensation rate for delivery mileage. Leave empty to disable.
+                  </Text>
+                  <TextInput
+                    value={mileageRateText}
+                    onChangeText={(text) => {
+                      // Allow only numbers and decimal point
+                      if (text === "" || /^\d*\.?\d*$/.test(text)) {
+                        setMileageRateText(text);
+                        // Update the store value when text is complete
+                        const trimmed = text.trim();
+                        if (trimmed === "") {
+                          setMileageRate(null);
+                        } else {
+                          // Only parse if it's a complete number (not ending with just a decimal point)
+                          if (!trimmed.endsWith(".") || trimmed.length > 1) {
+                            const num = parseFloat(trimmed);
+                            if (!isNaN(num) && num >= 0) {
+                              setMileageRate(num);
+                            } else if (trimmed === ".") {
+                              // User just typed a decimal point, don't update store yet
+                              setMileageRate(null);
+                            }
+                          }
+                        }
+                      }
+                    }}
+                    onBlur={() => {
+                      // When user finishes editing, ensure final value is set
+                      const trimmed = mileageRateText.trim();
+                      if (trimmed === "" || trimmed === ".") {
+                        setMileageRate(null);
+                        setMileageRateText("");
+                      } else {
+                        const num = parseFloat(trimmed);
+                        if (!isNaN(num) && num >= 0) {
+                          setMileageRate(num);
+                          setMileageRateText(num.toString());
+                        } else {
+                          setMileageRate(null);
+                          setMileageRateText("");
+                        }
+                      }
+                    }}
+                    placeholder="e.g., 0.65"
+                    placeholderTextColor="#7A7F8A"
+                    className="bg-white/10 rounded-xl px-4 py-3 text-white text-base"
+                    style={{ color: "#FFFFFF" }}
+                    keyboardAppearance={colorScheme === "dark" ? "dark" : "light"}
+                    keyboardType="decimal-pad"
+                    multiline={false}
+                  />
+                </View>
+              </View>
+            </View>
 
             <SettingRow
               icon="phone-portrait"

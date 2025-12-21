@@ -1,4 +1,6 @@
 import * as FileSystem from "expo-file-system";
+import * as MediaLibrary from "expo-media-library";
+import { Platform } from "react-native";
 import { useDeliveryStore } from "../state/delivery-store";
 import { useVaultStore } from "../state/vault-store";
 
@@ -11,6 +13,8 @@ export interface PhotoInfo {
   routeName?: string;
   vaultEntryName?: string;
   timestamp: number; // Timestamp for sorting (route completedAt/createdAt or vault createdAt)
+  photoSource?: 'screenshot' | 'camera'; // Source of the photo
+  photoAssetIdentifier?: string; // PHAsset.localIdentifier for screenshots
 }
 
 /**
@@ -33,6 +37,8 @@ export const getAllReferencedPhotos = async (): Promise<PhotoInfo[]> => {
           exists: fileInfo.exists,
           size: fileInfo.exists ? fileInfo.size : undefined,
           timestamp: route.completedAt || route.createdAt,
+          photoSource: route.photoSource,
+          photoAssetIdentifier: route.photoAssetIdentifier,
         });
       } catch (error) {
         console.error(`[PhotoCleanup] Error checking photo ${route.imageUri}:`, error);
@@ -42,6 +48,8 @@ export const getAllReferencedPhotos = async (): Promise<PhotoInfo[]> => {
           routeName: route.name,
           exists: false,
           timestamp: route.completedAt || route.createdAt,
+          photoSource: route.photoSource,
+          photoAssetIdentifier: route.photoAssetIdentifier,
         });
       }
     }
@@ -109,11 +117,11 @@ export const getPhotoStorageInfo = async (): Promise<{
 };
 
 /**
- * Delete a photo file and remove its reference from the route/vault entry
- * This is safe - it only removes the photo file and clears the reference
- * Route/vault entry data remains intact
+ * Delete internal photo file and remove its reference from the route/vault entry
+ * This does NOT interact with the Photos library - use deletePhoto for that
+ * Camera-captured photos should only use this function
  */
-export const deletePhoto = async (photoUri: string): Promise<boolean> => {
+const deleteInternalPhotoFile = async (photoUri: string): Promise<boolean> => {
   try {
     // Check if file exists before attempting deletion
     const fileInfo = await FileSystem.getInfoAsync(photoUri);
@@ -151,6 +159,80 @@ export const deletePhoto = async (photoUri: string): Promise<boolean> => {
     }
 
     return true;
+  } catch (error) {
+    console.error(`[PhotoCleanup] Error deleting internal photo file ${photoUri}:`, error);
+    return false;
+  }
+};
+
+/**
+ * Delete a photo file and remove its reference from the route/vault entry
+ * For screenshots, also deletes the Photos library asset if permission is granted
+ * This is safe - it only removes the photo file and clears the reference
+ * Route/vault entry data remains intact
+ * Camera-captured photos never interact with the Photos library
+ */
+export const deletePhoto = async (photoUri: string, photoInfo?: PhotoInfo): Promise<boolean> => {
+  try {
+    // Get photo info if not provided
+    let info = photoInfo;
+    if (!info) {
+      const deliveryStore = useDeliveryStore.getState();
+      const route = deliveryStore.routeHistory.find((r) => r.imageUri === photoUri);
+      if (route) {
+        info = {
+          uri: photoUri,
+          routeId: route.id,
+          photoSource: route.photoSource,
+          photoAssetIdentifier: route.photoAssetIdentifier,
+          exists: false,
+          timestamp: route.completedAt || route.createdAt,
+        };
+      }
+    }
+
+    // Delete Photos library asset for screenshots (iOS only, requires permission)
+    // Camera-captured photos must never interact with the Photos library
+    if (info?.photoSource === 'screenshot' && info.photoAssetIdentifier && Platform.OS === 'ios') {
+      try {
+        const { status } = await MediaLibrary.getPermissionsAsync();
+        if (status === 'granted') {
+          // Verify asset exists by getting its info
+          try {
+            const assetInfo = await MediaLibrary.getAssetInfoAsync(info.photoAssetIdentifier);
+            if (assetInfo) {
+              // Get the full asset object for deletion
+              // MediaLibrary.deleteAssetsAsync requires Asset objects, not just IDs
+              const assets = await MediaLibrary.getAssetsAsync({
+                first: 1000, // Get enough assets to find ours
+                mediaType: MediaLibrary.MediaType.photo,
+                sortBy: MediaLibrary.SortBy.creationTime,
+              });
+              
+              // Find the asset with matching ID
+              const assetToDelete = assets.assets.find(a => a.id === info.photoAssetIdentifier);
+              if (assetToDelete) {
+                await MediaLibrary.deleteAssetsAsync([assetToDelete]);
+                console.log(`[PhotoCleanup] Deleted Photos library asset: ${info.photoAssetIdentifier}`);
+              } else {
+                console.log(`[PhotoCleanup] Photos library asset not found in recent assets: ${info.photoAssetIdentifier}`);
+              }
+            }
+          } catch (assetError) {
+            // Asset might not exist anymore, which is fine
+            console.log(`[PhotoCleanup] Photos library asset not found or already deleted: ${info.photoAssetIdentifier}`);
+          }
+        } else {
+          console.log(`[PhotoCleanup] Photos library permission not granted, skipping asset deletion`);
+        }
+      } catch (photosError) {
+        console.warn(`[PhotoCleanup] Error deleting Photos library asset:`, photosError);
+        // Continue with internal file deletion even if Photos library deletion fails
+      }
+    }
+
+    // Delete internal file and clear references
+    return await deleteInternalPhotoFile(photoUri);
   } catch (error) {
     console.error(`[PhotoCleanup] Error deleting photo ${photoUri}:`, error);
     return false;
@@ -191,6 +273,8 @@ const getTimeRangeCutoff = (range: PhotoCleanupTimeRange): number | null => {
 
 /**
  * Bulk delete photos within a time range
+ * Batch-deletes gallery screenshots in a single PHPhotoLibrary change request
+ * Camera-captured photos remain internal-only and never interact with the photo library
  * Returns the number of photos deleted
  */
 export const bulkDeletePhotos = async (timeRange: PhotoCleanupTimeRange): Promise<{
@@ -205,12 +289,72 @@ export const bulkDeletePhotos = async (timeRange: PhotoCleanupTimeRange): Promis
     ? photos 
     : photos.filter((photo) => photo.timestamp >= cutoff);
 
+  // Separate screenshots (need Photos library deletion) from camera photos (internal only)
+  const screenshotsToDelete = photosToDelete.filter(
+    (photo) => photo.photoSource === 'screenshot' && photo.photoAssetIdentifier && Platform.OS === 'ios'
+  );
+  const cameraPhotosToDelete = photosToDelete.filter(
+    (photo) => photo.photoSource !== 'screenshot' || !photo.photoAssetIdentifier || Platform.OS !== 'ios'
+  );
+
+  // Batch delete all screenshot assets from Photos library in a single request
+  if (screenshotsToDelete.length > 0) {
+    try {
+      const { status } = await MediaLibrary.getPermissionsAsync();
+      if (status === 'granted') {
+        // Collect all screenshot asset identifiers
+        const screenshotIdentifiers = screenshotsToDelete
+          .map((photo) => photo.photoAssetIdentifier!)
+          .filter((id) => id);
+
+        if (screenshotIdentifiers.length > 0) {
+          try {
+            // Get all assets to find the ones we need to delete
+            // We need to fetch enough assets to find all our screenshots
+            const assets = await MediaLibrary.getAssetsAsync({
+              first: 10000, // Get enough assets to find all screenshots
+              mediaType: MediaLibrary.MediaType.photo,
+              sortBy: MediaLibrary.SortBy.creationTime,
+            });
+
+            // Find all matching assets
+            const assetsToDelete = assets.assets.filter((asset) =>
+              screenshotIdentifiers.includes(asset.id)
+            );
+
+            if (assetsToDelete.length > 0) {
+              // Batch delete all screenshot assets in a single PHPhotoLibrary change request
+              // This will show a single iOS confirmation prompt instead of one per photo
+              await MediaLibrary.deleteAssetsAsync(assetsToDelete);
+              console.log(
+                `[PhotoCleanup] Batch deleted ${assetsToDelete.length} screenshot(s) from Photos library in a single request`
+              );
+            } else {
+              console.log(
+                `[PhotoCleanup] No matching screenshot assets found in Photos library (may have been already deleted)`
+              );
+            }
+          } catch (batchDeleteError) {
+            console.warn(`[PhotoCleanup] Error batch deleting screenshot assets:`, batchDeleteError);
+            // Continue with internal file deletion even if Photos library deletion fails
+          }
+        }
+      } else {
+        console.log(`[PhotoCleanup] Photos library permission not granted, skipping screenshot asset deletion`);
+      }
+    } catch (permissionError) {
+      console.warn(`[PhotoCleanup] Error checking Photos library permission:`, permissionError);
+      // Continue with internal file deletion even if permission check fails
+    }
+  }
+
+  // Delete internal files and clear references for all photos (screenshots and camera photos)
+  // Camera-captured photos never interact with the Photos library
   let deleted = 0;
   let failed = 0;
 
-  // Delete each photo
   for (const photo of photosToDelete) {
-    const success = await deletePhoto(photo.uri);
+    const success = await deleteInternalPhotoFile(photo.uri);
     if (success) {
       deleted++;
     } else {

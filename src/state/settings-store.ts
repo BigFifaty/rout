@@ -234,6 +234,7 @@ export const HERO_THEMES: HeroTheme[] = [
   hasSetMarchingAntsDefault: boolean; // Track if default has been set based on pro status
   gateCodePreAlertEnabled: boolean; // Show gate code banner when approaching a delivery
   heroThemeId: string; // ID of the selected hero button theme
+  mileageRate: number | null; // Mileage compensation rate ($ per mile), null when not set
 
   // Actions
   setProximityAlerts: (enabled: boolean) => void;
@@ -262,7 +263,8 @@ export const HERO_THEMES: HeroTheme[] = [
   setMarchingAntsEnabled: (enabled: boolean) => void;
   setGateCodePreAlert: (enabled: boolean) => void;
   setHeroThemeId: (id: string) => void;
- }
+  setMileageRate: (rate: number | null) => void;
+}
 
 // Default store address (fallback if user hasn't set one)
 const DEFAULT_STORE_ADDRESS = "";
@@ -296,6 +298,7 @@ export const useSettingsStore = create<SettingsState>()(
       hasSetMarchingAntsDefault: false, // Track if default has been set
       gateCodePreAlertEnabled: true, // Default ON for Pro users
       heroThemeId: "rout-blue", // Default theme
+      mileageRate: null, // No mileage rate set by default
 
       setProximityAlerts: (enabled) => set({ proximityAlertsEnabled: enabled }),
       setBackgroundGeofencing: (enabled) => set({ backgroundGeofencingEnabled: enabled }),
@@ -329,6 +332,7 @@ export const useSettingsStore = create<SettingsState>()(
       setMarchingAntsEnabled: (enabled) => set({ marchingAntsEnabled: enabled }),
       setGateCodePreAlert: (enabled) => set({ gateCodePreAlertEnabled: enabled }),
       setHeroThemeId: (id) => set({ heroThemeId: id }),
+      setMileageRate: (rate) => set({ mileageRate: rate }),
     }),
     {
       name: "rout-settings-storage",

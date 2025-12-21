@@ -1175,6 +1175,38 @@ export default function HomeScreen() {
         return;
       }
 
+      // Detect photo source and get asset identifier for screenshots
+      let photoSource: 'screenshot' | 'camera' | undefined;
+      let photoAssetIdentifier: string | undefined;
+      
+      // Check if this is a screenshot from Photos library (has assetId or ph:// URI)
+      const isScreenshot = asset.assetId || asset.uri.startsWith("ph://");
+      
+      if (isScreenshot) {
+        photoSource = 'screenshot';
+        try {
+          // Get the asset identifier (PHAsset.localIdentifier)
+          let assetId: string | undefined;
+          if (asset.assetId) {
+            assetId = asset.assetId;
+          } else if (asset.uri.startsWith("ph://")) {
+            assetId = asset.uri.replace("ph://", "").split("/")[0];
+          }
+          
+          if (assetId) {
+            // Use assetId as the identifier (MediaLibrary uses asset IDs, not localIdentifier)
+            // The assetId is sufficient for deletion via MediaLibrary.deleteAssetsAsync
+            photoAssetIdentifier = assetId;
+          }
+        } catch (assetError) {
+          console.warn("Error getting asset identifier:", assetError);
+          // Continue without asset identifier
+        }
+      } else {
+        // Camera-captured photo
+        photoSource = 'camera';
+      }
+
       // Save image to permanent location
       let permanentImageUri: string | undefined;
       try {
@@ -1365,6 +1397,8 @@ export default function HomeScreen() {
         mapUrl: generateAppleMapsUrl(addresses),
         orderNumbers: ocrResult.orderNumbers,
         imageUri: permanentImageUri, // Save the permanent image URI
+        photoSource, // Mark as screenshot or camera
+        photoAssetIdentifier, // Store PHAsset.localIdentifier for screenshots
         plannedDurationMinutes: plannedDurationMinutes || undefined, // Set ETA if calculated
       };
 
@@ -1503,6 +1537,11 @@ export default function HomeScreen() {
   const handleClearRoute = () => {
     clearCurrentRoute();
     showToast();
+  };
+
+  const handleOpenDailySummary = async () => {
+    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    (navigation as any).navigate("DailySummary");
   };
 
   const handleOpenSettings = async () => {
@@ -1967,14 +2006,31 @@ export default function HomeScreen() {
                 </Pressable>
               </Animated.View>
             )}
-            {/* Settings Button */}
-            <Pressable
-              onPress={handleOpenSettings}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              className="active:opacity-60"
+            {/* Daily Summary and Settings Buttons Container - Horizontal */}
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 12,
+              }}
             >
-              <Ionicons name="settings-outline" size={28.8} color="#7A7F8A" /> {/* 20% larger: 24 * 1.2 = 28.8 */}
-            </Pressable>
+              {/* Daily Summary Button */}
+              <Pressable
+                onPress={handleOpenDailySummary}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                className="active:opacity-60"
+              >
+                <Ionicons name="calendar-outline" size={26} color="#7A7F8A" />
+              </Pressable>
+              {/* Settings Button */}
+              <Pressable
+                onPress={handleOpenSettings}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                className="active:opacity-60"
+              >
+                <Ionicons name="settings-outline" size={28.8} color="#7A7F8A" /> {/* 20% larger: 24 * 1.2 = 28.8 */}
+              </Pressable>
+            </View>
           </View>
 
           {/* Permission Banners - Below top header */}
