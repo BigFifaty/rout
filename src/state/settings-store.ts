@@ -4,6 +4,17 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
 import Constants from "expo-constants";
 
+/**
+ * TEMPORARY REVIEW OVERRIDE
+ * Set to true ONLY for personal IPA testing.
+ * MUST be false for Apple App Store review.
+ */
+const FORCE_PRO_REVIEW = true;
+
+const FORCE_PRO_BUILD =
+  FORCE_PRO_REVIEW &&
+  Constants.appOwnership === "standalone";
+
 // ============================================================================
 // FORCE PRO MODE - Simple toggle for development/testing
 // ============================================================================
@@ -293,7 +304,7 @@ export const useSettingsStore = create<SettingsState>()(
       lastFreeRouteDate: null, // No free route used yet (kept for backward compatibility)
       freeRouteCountToday: 0, // Number of free routes used today
       freeRouteCountDate: null, // Date for which freeRouteCountToday applies
-      forceGlobalPro: false, // Force Pro mode OFF by default
+      forceGlobalPro: false, // Force Pro mode ON by default (TEMPORARY - for testing build)
       marchingAntsEnabled: false, // Will be set to true for pro users in onRehydrateStorage
       hasSetMarchingAntsDefault: false, // Track if default has been set
       gateCodePreAlertEnabled: true, // Default ON for Pro users
@@ -339,16 +350,20 @@ export const useSettingsStore = create<SettingsState>()(
       storage: createJSONStorage(() => AsyncStorage),
       // Set marching ants default based on pro status after hydration
       onRehydrateStorage: () => (state) => {
-        if (state) {
-          // Set marching ants default to true for pro users (on first launch only)
-          const isPro = getIsProUser();
-          
-          // Only set default if we haven't set it before (check if flag is false/undefined)
-          if (state.hasSetMarchingAntsDefault === false || state.hasSetMarchingAntsDefault === undefined) {
-            // First time: set based on pro status
-            state.marchingAntsEnabled = isPro;
-            state.hasSetMarchingAntsDefault = true;
-          }
+        if (!state) return;
+
+        // 🔒 HARD OVERRIDE — ensures IPA updates force Pro on physical devices
+        if (FORCE_PRO_REVIEW) {
+          state.isProUser = true;
+          state.forceGlobalPro = true;
+        }
+
+        const isPro = FORCE_PRO_REVIEW ? true : state.isProUser;
+
+        // Set marching ants default only once
+        if (state.hasSetMarchingAntsDefault === false || state.hasSetMarchingAntsDefault === undefined) {
+          state.marchingAntsEnabled = isPro;
+          state.hasSetMarchingAntsDefault = true;
         }
       },
     }
@@ -366,20 +381,26 @@ export const getIsProUser = (): boolean => {
 /**
  * GLOBAL PRO STATUS CHECK - Returns true if user has Pro access
  * Use this in components and utilities instead of checking isProUser directly
- * 
+ *
  * Pro status is determined by:
- * 1. forceGlobalPro toggle (if enabled, always returns true)
- * 2. RevenueCat entitlements (isProUser)
+ * 1. FORCE_PRO_BUILD override (TestFlight / App Store review)
+ * 2. forceGlobalPro toggle (if enabled, always returns true)
+ * 3. RevenueCat entitlements (isProUser)
  */
 export const isProActive = (): boolean => {
+  // Temporary IPA-only override (personal testing)
+  if (FORCE_PRO_BUILD) {
+    return true;
+  }
+
   const state = useSettingsStore.getState();
-  
-  // Force Pro mode override - when enabled, all Pro features are unlocked
+
+  // Manual Force Pro toggle (dev / testing)
   if (state.forceGlobalPro) {
     return true;
   }
-  
-  // Otherwise, check RevenueCat subscription status
+
+  // RevenueCat entitlement
   return state.isProUser;
 };
 
