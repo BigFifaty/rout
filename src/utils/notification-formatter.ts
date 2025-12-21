@@ -85,6 +85,19 @@ export const formatNotificationForStop = (
   
   const instructionSubtitle = formatInstructionSubtitle(instructions);
   const customerName = formatCustomerName((stop as DeliveryAddress).customerName);
+  const deliveryAddress = stop as DeliveryAddress;
+  
+  // Check if this is a cash order with a due amount
+  const isCashOrder = deliveryAddress.isCash === true;
+  const hasDueAmount = deliveryAddress.total !== undefined && 
+                       deliveryAddress.total !== null && 
+                       deliveryAddress.total > 0;
+  const showDueReminder = isCashOrder && hasDueAmount;
+  
+  // Format due amount reminder
+  const dueReminder = showDueReminder 
+    ? ` • Due $${deliveryAddress.total!.toFixed(2)}`
+    : "";
   
   const bodyLines: string[] = [];
   
@@ -93,9 +106,13 @@ export const formatNotificationForStop = (
     bodyLines.push(customerName);
   }
   
-  // Add instruction subtitle
+  // Add instruction subtitle with due amount reminder appended if cash order
+  // Append reminder to instruction line using compact format "• Due $XX.XX"
   if (instructionSubtitle) {
-    bodyLines.push(instructionSubtitle);
+    bodyLines.push(instructionSubtitle + dueReminder);
+  } else if (showDueReminder) {
+    // If no instruction subtitle but there's a due amount, show it on its own line
+    bodyLines.push(`Due $${deliveryAddress.total!.toFixed(2)}`);
   }
   
   // Add gate code only if valid (contains numbers or valid symbols)

@@ -183,6 +183,9 @@ export default function HistoryScreen() {
   // Track if user has manually collapsed an order (to prevent auto-expansion)
   const userCollapsedOrder = useRef(false);
   
+  // Track when Call/Text action menu is open to prevent card interactions
+  const [isActionMenuOpen, setIsActionMenuOpen] = useState(false);
+  
   // Animated values for dimming - one per card
   const dimAnimations = useRef<Map<string, Animated.Value>>(new Map()).current;
   
@@ -1261,10 +1264,18 @@ export default function HistoryScreen() {
                 }}
               >
                 <Pressable
-                  onPress={() => toggleExpand(route.id)}
+                  onPress={() => {
+                    // Prevent card toggle when action menu is open
+                    if (!isActionMenuOpen) {
+                      toggleExpand(route.id);
+                    }
+                  }}
                   onLongPress={() => {
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                    confirmDeleteRoute(route);
+                    // Prevent long press when action menu is open
+                    if (!isActionMenuOpen) {
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                      confirmDeleteRoute(route);
+                    }
                   }}
                   className="rounded-md p-5"
                   style={{ 
@@ -1689,6 +1700,9 @@ export default function HistoryScreen() {
                                               // Clean phone number (remove dashes, spaces, parentheses)
                                               const cleanPhone = phoneNumber.replace(/\D/g, "");
                                               
+                                              // Mark menu as open to prevent card interactions
+                                              setIsActionMenuOpen(true);
+                                              
                                               // Show action sheet for call/text choice
                                               if (Platform.OS === "ios") {
                                                 ActionSheetIOS.showActionSheetWithOptions(
@@ -1697,6 +1711,9 @@ export default function HistoryScreen() {
                                                     cancelButtonIndex: 0,
                                                   },
                                                   async (buttonIndex) => {
+                                                    // Mark menu as closed when dismissed
+                                                    setIsActionMenuOpen(false);
+                                                    
                                                     if (buttonIndex === 1) {
                                                       // Call
                                                       const phoneUrl = `tel:${cleanPhone}`;
@@ -1732,10 +1749,17 @@ export default function HistoryScreen() {
                                                   "Contact Customer",
                                                   "Choose an option",
                                                   [
-                                                    { text: "Cancel", style: "cancel" },
+                                                    { 
+                                                      text: "Cancel", 
+                                                      style: "cancel",
+                                                      onPress: () => {
+                                                        setIsActionMenuOpen(false);
+                                                      }
+                                                    },
                                                     {
                                                       text: "Call",
                                                       onPress: async () => {
+                                                        setIsActionMenuOpen(false);
                                                         const phoneUrl = `tel:${cleanPhone}`;
                                                         try {
                                                           const canOpen = await Linking.canOpenURL(phoneUrl);
@@ -1752,6 +1776,7 @@ export default function HistoryScreen() {
                                                     {
                                                       text: "Text",
                                                       onPress: async () => {
+                                                        setIsActionMenuOpen(false);
                                                         const smsUrl = `sms:${cleanPhone}`;
                                                         try {
                                                           const canOpen = await Linking.canOpenURL(smsUrl);
@@ -1765,7 +1790,13 @@ export default function HistoryScreen() {
                                                         }
                                                       },
                                                     },
-                                                  ]
+                                                  ],
+                                                  {
+                                                    cancelable: true,
+                                                    onDismiss: () => {
+                                                      setIsActionMenuOpen(false);
+                                                    }
+                                                  }
                                                 );
                                               }
                                             }}
