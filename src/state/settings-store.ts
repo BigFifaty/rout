@@ -4,24 +4,6 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
 import Constants from "expo-constants";
 
-/**
- * TEMPORARY REVIEW OVERRIDE
- * Set to true ONLY for personal IPA testing.
- * MUST be false for Apple App Store review.
- */
-const FORCE_PRO_REVIEW = true;
-
-const FORCE_PRO_BUILD =
-  FORCE_PRO_REVIEW &&
-  Constants.appOwnership === "standalone";
-
-// ============================================================================
-// FORCE PRO MODE - Simple toggle for development/testing
-// ============================================================================
-// When enabled, all Pro features are unlocked regardless of subscription status
-// Controlled by a single toggle in Settings
-// ============================================================================
-
 export interface HeroTheme {
   id: string;
   name: string;
@@ -240,7 +222,6 @@ export const HERO_THEMES: HeroTheme[] = [
   lastFreeRouteDate: string | null; // ISO date of last free route used (YYYY-MM-DD)
   freeRouteCountToday: number; // Number of free routes used today (0-3)
   freeRouteCountDate: string | null; // Date for which freeRouteCountToday applies (YYYY-MM-DD)
-  forceGlobalPro: boolean; // Force Pro mode override (works in all builds)
   marchingAntsEnabled: boolean; // Toggle for hero button animation
   hasSetMarchingAntsDefault: boolean; // Track if default has been set based on pro status
   gateCodePreAlertEnabled: boolean; // Show gate code banner when approaching a delivery
@@ -267,7 +248,6 @@ export const HERO_THEMES: HeroTheme[] = [
   setShowTips: (enabled: boolean) => void;
   setTrackMileage: (enabled: boolean) => void;
   setProUser: (value: boolean) => void;
-  setForceGlobalPro: (value: boolean) => void;
   setLastFreeRouteDate: (dateString: string | null) => void;
   setFreeRouteCountToday: (count: number) => void;
   setFreeRouteCountDate: (dateString: string | null) => void;
@@ -306,7 +286,6 @@ export const useSettingsStore = create<SettingsState>()(
       lastFreeRouteDate: null, // No free route used yet (kept for backward compatibility)
       freeRouteCountToday: 0, // Number of free routes used today
       freeRouteCountDate: null, // Date for which freeRouteCountToday applies
-      forceGlobalPro: false, // Force Pro mode ON by default (TEMPORARY - for testing build)
       marchingAntsEnabled: false, // Will be set to true for pro users in onRehydrateStorage
       hasSetMarchingAntsDefault: false, // Track if default has been set
       gateCodePreAlertEnabled: true, // Default ON for Pro users
@@ -335,10 +314,6 @@ export const useSettingsStore = create<SettingsState>()(
         // Pro status is set by RevenueCat entitlements
         set({ isProUser: value });
       },
-      setForceGlobalPro: (value) => {
-        // Simple Force Pro mode toggle - works in all builds
-        set({ forceGlobalPro: value });
-      },
       setLastFreeRouteDate: (dateString) => set({ lastFreeRouteDate: dateString }),
       setFreeRouteCountToday: (count) => set({ freeRouteCountToday: count }),
       setFreeRouteCountDate: (dateString) => set({ freeRouteCountDate: dateString }),
@@ -360,13 +335,7 @@ export const useSettingsStore = create<SettingsState>()(
       onRehydrateStorage: () => (state) => {
         if (!state) return;
 
-        // 🔒 HARD OVERRIDE — ensures IPA updates force Pro on physical devices
-        if (FORCE_PRO_REVIEW) {
-          state.isProUser = true;
-          state.forceGlobalPro = true;
-        }
-
-        const isPro = FORCE_PRO_REVIEW ? true : state.isProUser;
+        const isPro = state.isProUser;
 
         // Set marching ants default only once
         if (state.hasSetMarchingAntsDefault === false || state.hasSetMarchingAntsDefault === undefined) {
@@ -380,7 +349,6 @@ export const useSettingsStore = create<SettingsState>()(
 
 /**
  * GLOBAL PRO USER HELPER - Returns RevenueCat subscription status
- * Does NOT include forceGlobalPro override - use isProActive() for that
  */
 export const getIsProUser = (): boolean => {
   return useSettingsStore.getState().isProUser;
@@ -390,25 +358,10 @@ export const getIsProUser = (): boolean => {
  * GLOBAL PRO STATUS CHECK - Returns true if user has Pro access
  * Use this in components and utilities instead of checking isProUser directly
  *
- * Pro status is determined by:
- * 1. FORCE_PRO_BUILD override (TestFlight / App Store review)
- * 2. forceGlobalPro toggle (if enabled, always returns true)
- * 3. RevenueCat entitlements (isProUser)
+ * Pro status is determined by RevenueCat entitlements (isProUser)
  */
 export const isProActive = (): boolean => {
-  // Temporary IPA-only override (personal testing)
-  if (FORCE_PRO_BUILD) {
-    return true;
-  }
-
   const state = useSettingsStore.getState();
-
-  // Manual Force Pro toggle (dev / testing)
-  if (state.forceGlobalPro) {
-    return true;
-  }
-
-  // RevenueCat entitlement
   return state.isProUser;
 };
 

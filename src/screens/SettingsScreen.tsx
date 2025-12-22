@@ -67,8 +67,6 @@ export default function SettingsScreen() {
     setShowTips,
     setTrackMileage,
     setMileageRate,
-    forceGlobalPro,
-    setForceGlobalPro,
     resetFreeDailyUsage,
     marchingAntsEnabled,
     setMarchingAntsEnabled,
@@ -524,31 +522,8 @@ export default function SettingsScreen() {
 
         {/* Settings List */}
         <ScrollView className="flex-1 px-6 pt-5" showsVerticalScrollIndicator={false}>
-          {(__DEV__ || debugEnabled || Constants.appOwnership === "expo") && (
-            <View className="bg-[#1A1D20] rounded-md p-4 mb-6 active:opacity-70">
-              <View className="flex-row items-center justify-between">
-                <View className="flex-1 mr-3">
-                  <Text className="text-white text-base font-bold mb-1">
-                    Force Pro Mode
-                  </Text>
-                  <Text className="text-[#9CA3AF] text-sm leading-relaxed">
-                    Enable all Pro features globally
-                  </Text>
-                </View>
-                <Switch
-                  value={forceGlobalPro}
-                  onValueChange={(value) => {
-                    setForceGlobalPro(value);
-                  }}
-                  trackColor={{ false: "#374151", true: activeColor }}
-                  thumbColor={forceGlobalPro ? "#FFFFFF" : "#9CA3AF"}
-                  style={{ transform: [{ scale: 0.9 }] }}
-                />
-              </View>
-            </View>
-          )}
           {/* ROUT Pro Section at Top (for non-Pro users) */}
-          {!isProActive() && ( // TESTFLIGHT OVERRIDE: Use global Pro check
+          {!isProActive() && (
             <View className="mb-6">
               <Text className="text-[#9CA3AF] font-bold mb-3 uppercase tracking-wide" style={{ fontSize: 15 }}>
                 ROUT Pro
@@ -574,7 +549,7 @@ export default function SettingsScreen() {
                       <Text className="text-white text-base font-bold">
                         ROUT Pro
                       </Text>
-                      {isProActive() && ( // TESTFLIGHT OVERRIDE: Use global Pro check
+                      {isProActive() && (
                         <View className="ml-2 px-2 py-0.5 rounded-full" style={{ backgroundColor: activeColor }}>
                           <Text className="text-[#0F1112] text-xs font-bold">ACTIVE</Text>
                         </View>
@@ -1003,7 +978,7 @@ export default function SettingsScreen() {
           </View>
 
           {/* ROUT Pro Section (for Pro users only) */}
-          {isProActive() && ( // TESTFLIGHT OVERRIDE: Use global Pro check
+          {isProActive() && (
             <View className="mb-6">
               <Text className="text-[#9CA3AF] font-bold mb-3 uppercase tracking-wide" style={{ fontSize: 15 }}>
                 ROUT Pro
@@ -1029,7 +1004,7 @@ export default function SettingsScreen() {
                       <Text className="text-white text-base font-bold">
                         ROUT Pro
                       </Text>
-                      {isProActive() && ( // TESTFLIGHT OVERRIDE: Use global Pro check
+                      {isProActive() && (
                         <View className="ml-2 px-2 py-0.5 rounded-full" style={{ backgroundColor: activeColor }}>
                           <Text className="text-[#0F1112] text-xs font-bold">ACTIVE</Text>
                         </View>

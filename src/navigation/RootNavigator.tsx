@@ -144,8 +144,8 @@ function TabNavigator() {
   const insets = useSafeAreaInsets();
   
   // Theme integration
-  const { heroThemeId, isProUser, forceProDevMode } = useSettingsStore();
-  // We subscribe to store updates, but check effective pro status via helper (which handles overrides)
+  const { heroThemeId, isProUser } = useSettingsStore();
+  // We subscribe to store updates, but check effective pro status via helper
   // Note: isProActive() reads current state, so it will be accurate during render
   const proActive = isProActive();
   const effectiveThemeId = proActive ? heroThemeId : "rout-blue";

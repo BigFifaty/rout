@@ -5,7 +5,6 @@ import { useSettingsStore, isProActive } from "../state/settings-store";
  * Returns { canCreate: boolean, reason?: string }
  */
 export const canCreateRoute = (): { canCreate: boolean; reason?: string } => {
-  // TESTFLIGHT OVERRIDE: Use global Pro check that respects override
   if (isProActive()) {
     return { canCreate: true };
   }
@@ -37,7 +36,7 @@ export const canCreateRoute = (): { canCreate: boolean; reason?: string } => {
  * Mark that a free route was used today
  */
 export const markFreeRouteUsed = (): void => {
-  // TESTFLIGHT OVERRIDE: Don't track usage if Pro is active (via override or normal)
+  // Don't track usage if Pro is active
   if (isProActive()) {
     return;
   }
@@ -66,7 +65,6 @@ export const canExportMonth = (
   year: number,
   month: number
 ): { canExport: boolean; reason?: string } => {
-  // TESTFLIGHT OVERRIDE: Use global Pro check that respects override
   if (isProActive()) {
     return { canExport: true };
   }
@@ -93,7 +91,6 @@ export const canExportMonth = (
 export const canAddVaultEntry = (
   currentVaultCount: number
 ): { canAdd: boolean; reason?: string } => {
-  // TESTFLIGHT OVERRIDE: Use global Pro check that respects override
   if (isProActive()) {
     return { canAdd: true };
   }

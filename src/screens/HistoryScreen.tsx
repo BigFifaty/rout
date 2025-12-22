@@ -106,7 +106,7 @@ export default function HistoryScreen() {
   const { upsertTip, getTipStats, clearTipsForAddress, clearTipsForRoute, getTodayTipsTotal, entries: tipHistoryEntries } = useTipHistoryStore();
   const { showTips, trackMileage, heroThemeId } = useSettingsStore();
   
-  const isPro = isProActive(); // TESTFLIGHT OVERRIDE: Use global Pro check
+  const isPro = isProActive();
   const effectiveThemeId = isPro ? heroThemeId : "rout-blue";
   const currentTheme = HERO_THEMES.find(t => t.id === effectiveThemeId) || HERO_THEMES[0];
   const activeColor = currentTheme.colors.iconGlow;

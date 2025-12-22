@@ -103,7 +103,7 @@ export default function HomeScreen() {
     marchingAntsEnabled,
     heroThemeId,
   } = useSettingsStore();
-  const isProUser = isProActive(); // TESTFLIGHT OVERRIDE: Use global Pro check
+  const isProUser = isProActive();
 
   // Get current theme (respecting Pro status)
   const effectiveThemeId = isProUser ? heroThemeId : "rout-blue";

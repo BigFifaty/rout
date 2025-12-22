@@ -45,7 +45,7 @@ export default function VaultScreen() {
   const { entries, addEntry, updateEntry, deleteEntry, searchEntries, filterEntries } =
     useVaultStore();
   const { getTipStats } = useTipHistoryStore();
-  const isPro = isProActive(); // TESTFLIGHT OVERRIDE: Use global Pro check
+  const isPro = isProActive();
   const { heroThemeId } = useSettingsStore();
   const effectiveThemeId = isPro ? heroThemeId : "rout-blue";
   const currentTheme = HERO_THEMES.find(t => t.id === effectiveThemeId) || HERO_THEMES[0];

@@ -599,7 +599,7 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
   const { trackMileage } = useSettingsStore();
   const mileageDailyTotals = useMileageStore((state) => state.dailyTotals);
   const [showPaywall, setShowPaywall] = React.useState(false);
-  const isPro = isProActive(); // TESTFLIGHT OVERRIDE: Use global Pro check
+  const isPro = isProActive();
   const { heroThemeId } = useSettingsStore();
   const effectiveThemeId = isPro ? heroThemeId : "rout-blue";
   const currentTheme = HERO_THEMES.find(t => t.id === effectiveThemeId) || HERO_THEMES[0];

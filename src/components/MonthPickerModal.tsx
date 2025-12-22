@@ -41,7 +41,7 @@ export default function MonthPickerModal({
   const [availableMonths, setAvailableMonths] = useState<MonthOption[]>([]);
   const [showCustomPicker, setShowCustomPicker] = useState(false);
   const [showPaywall, setShowPaywall] = useState(false);
-  const isPro = isProActive(); // TESTFLIGHT OVERRIDE: Use global Pro check
+  const isPro = isProActive();
   
   // Animation values
   const backdropOpacity = useRef(new Animated.Value(0)).current;
