@@ -222,6 +222,7 @@ export const HERO_THEMES: HeroTheme[] = [
   lastFreeRouteDate: string | null; // ISO date of last free route used (YYYY-MM-DD)
   freeRouteCountToday: number; // Number of free routes used today (0-3)
   freeRouteCountDate: string | null; // Date for which freeRouteCountToday applies (YYYY-MM-DD)
+  forceGlobalPro: boolean; // Force Pro mode override (dev client only)
   marchingAntsEnabled: boolean; // Toggle for hero button animation
   hasSetMarchingAntsDefault: boolean; // Track if default has been set based on pro status
   gateCodePreAlertEnabled: boolean; // Show gate code banner when approaching a delivery
@@ -248,6 +249,7 @@ export const HERO_THEMES: HeroTheme[] = [
   setShowTips: (enabled: boolean) => void;
   setTrackMileage: (enabled: boolean) => void;
   setProUser: (value: boolean) => void;
+  setForceGlobalPro: (value: boolean) => void;
   setLastFreeRouteDate: (dateString: string | null) => void;
   setFreeRouteCountToday: (count: number) => void;
   setFreeRouteCountDate: (dateString: string | null) => void;
@@ -286,6 +288,7 @@ export const useSettingsStore = create<SettingsState>()(
       lastFreeRouteDate: null, // No free route used yet (kept for backward compatibility)
       freeRouteCountToday: 0, // Number of free routes used today
       freeRouteCountDate: null, // Date for which freeRouteCountToday applies
+      forceGlobalPro: (Constants.appOwnership === "expo" || __DEV__) ? true : false, // Default ON for dev client
       marchingAntsEnabled: false, // Will be set to true for pro users in onRehydrateStorage
       hasSetMarchingAntsDefault: false, // Track if default has been set
       gateCodePreAlertEnabled: true, // Default ON for Pro users
@@ -313,6 +316,10 @@ export const useSettingsStore = create<SettingsState>()(
       setProUser: (value) => {
         // Pro status is set by RevenueCat entitlements
         set({ isProUser: value });
+      },
+      setForceGlobalPro: (value) => {
+        // Force Pro mode toggle (dev client only)
+        set({ forceGlobalPro: value });
       },
       setLastFreeRouteDate: (dateString) => set({ lastFreeRouteDate: dateString }),
       setFreeRouteCountToday: (count) => set({ freeRouteCountToday: count }),
@@ -358,10 +365,21 @@ export const getIsProUser = (): boolean => {
  * GLOBAL PRO STATUS CHECK - Returns true if user has Pro access
  * Use this in components and utilities instead of checking isProUser directly
  *
- * Pro status is determined by RevenueCat entitlements (isProUser)
+ * Pro status is determined by:
+ * 1. forceGlobalPro toggle (dev client only)
+ * 2. RevenueCat entitlements (isProUser)
  */
 export const isProActive = (): boolean => {
   const state = useSettingsStore.getState();
+  
+  // Dev client: check forceGlobalPro override
+  if (Constants.appOwnership === "expo" || __DEV__) {
+    if (state.forceGlobalPro) {
+      return true;
+    }
+  }
+  
+  // RevenueCat entitlement
   return state.isProUser;
 };
 

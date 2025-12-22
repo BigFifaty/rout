@@ -1,6 +1,8 @@
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 import { ScheduleEntry } from "../state/schedule-store";
+import { useScheduleStore } from "../state/schedule-store";
+import { useSettingsStore } from "../state/settings-store";
 
 const NOTIFICATION_ID_PREFIX = "shift-reminder";
 
@@ -294,9 +296,6 @@ export const listPendingShiftReminders = async (): Promise<Notifications.Notific
  */
 export const rescheduleShiftReminders = async (): Promise<void> => {
   try {
-    const { useScheduleStore } = await import("../state/schedule-store");
-    const { useSettingsStore } = await import("../state/settings-store");
-    
     const scheduleStore = useScheduleStore.getState();
     const settingsStore = useSettingsStore.getState();
     
@@ -340,9 +339,6 @@ export const initializeScheduleNotifications = async (): Promise<void> => {
   }
   
   try {
-    const { useScheduleStore } = await import("../state/schedule-store");
-    const { useSettingsStore } = await import("../state/settings-store");
-    
     const scheduleStore = useScheduleStore.getState();
     const settingsStore = useSettingsStore.getState();
     
