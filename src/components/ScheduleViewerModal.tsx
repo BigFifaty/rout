@@ -16,7 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useScheduleStore, ScheduleEntry } from "../state/schedule-store";
-import { cancelAllShiftReminders } from "../services/schedule-notifications";
+import { rescheduleShiftReminders } from "../services/schedule-notifications";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { useSettingsStore } from "../state/settings-store";
 
@@ -148,11 +148,14 @@ export default function ScheduleViewerModal({
         const minutes = editingTime.getMinutes().toString().padStart(2, "0");
         const timeString = `${hours}:${minutes}`;
         
-        // Update entry in store (notifications will be rescheduled on next app start)
+        // Update entry in store
         updateEntry(editingEntryId, {
           dayOfWeek: editingDay,
           startTime: timeString,
         });
+        
+        // Reschedule notifications after update
+        await rescheduleShiftReminders();
         
         setShowEditModal(false);
         setShowDayDropdown(false);
@@ -182,6 +185,8 @@ export default function ScheduleViewerModal({
           style: "destructive",
           onPress: async () => {
             scheduleStore.removeEntry(entryId);
+            // Reschedule notifications after removal
+            await rescheduleShiftReminders();
             await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
           },
         },

@@ -193,15 +193,18 @@ export const scheduleShiftReminders = async (
         },
         trigger: {
           date: nextShift.notifyAt,
-        },
+        } as Notifications.NotificationTriggerInput,
       });
 
       // #region agent log
       fetch('http://127.0.0.1:7242/ingest/a3b6ab55-5801-4a62-a515-2b69d361d07c',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'schedule-notifications.ts:170',message:'Notification scheduled - NEXT SHIFT ONLY',data:{identifier,entryId:nextShift.entry.id,dayName,timeString,shiftStartISO:nextShift.shiftStart.toISOString(),notifyAtISO:nextShift.notifyAt.toISOString(),minutesUntilNotification:(nextShift.notifyAt.getTime()-now)/(60*1000)},timestamp:Date.now(),sessionId:'debug-session',runId:'run4',hypothesisId:'L'})}).catch(()=>{});
       // #endregion
       
+      const minutesUntil = Math.round((nextShift.notifyAt.getTime() - now) / (60 * 1000));
       console.log(
-        `[ScheduleNotifications] Scheduled reminder for NEXT shift: ${dayName} at ${timeString} (notification at ${nextShift.notifyAt.toISOString()}, ${Math.round((nextShift.notifyAt.getTime() - now) / (60 * 1000))} minutes from now)`
+        `[ScheduleNotifications] ✅ Scheduled reminder for NEXT shift: ${dayName} at ${timeString} ` +
+        `(notification at ${nextShift.notifyAt.toISOString()}, ${minutesUntil} minutes from now, ` +
+        `device local time: ${nextShift.notifyAt.toLocaleString()})`
       );
     } catch (error) {
       // #region agent log
@@ -252,6 +255,77 @@ export const cancelAllShiftReminders = async (): Promise<void> => {
 let hasInitialized = false;
 
 /**
+ * List all pending shift reminder notifications (debug helper)
+ */
+export const listPendingShiftReminders = async (): Promise<Notifications.NotificationRequest[]> => {
+  try {
+    const scheduledNotifications = await Notifications.getAllScheduledNotificationsAsync();
+    const shiftReminders = scheduledNotifications.filter(
+      (n) => n.identifier.startsWith(NOTIFICATION_ID_PREFIX)
+    );
+    
+    console.log(`[ScheduleNotifications] Found ${shiftReminders.length} pending shift reminder(s):`);
+    shiftReminders.forEach((notification) => {
+      const trigger = notification.trigger as any;
+      const triggerDate = trigger?.date ? new Date(trigger.date) : null;
+      const now = new Date();
+      const minutesUntil = triggerDate 
+        ? Math.round((triggerDate.getTime() - now.getTime()) / (60 * 1000))
+        : null;
+      
+      console.log(
+        `  - ${notification.identifier}: ` +
+        `title="${notification.content.title}", ` +
+        `trigger=${triggerDate ? triggerDate.toISOString() : 'null'}, ` +
+        `minutesUntil=${minutesUntil !== null ? minutesUntil : 'N/A'}`
+      );
+    });
+    
+    return shiftReminders;
+  } catch (error) {
+    console.error("[ScheduleNotifications] Error listing pending reminders:", error);
+    return [];
+  }
+};
+
+/**
+ * Reschedule shift reminders based on current schedule entries
+ * Can be called after schedule save/edit/remove to ensure notifications are up to date
+ */
+export const rescheduleShiftReminders = async (): Promise<void> => {
+  try {
+    const { useScheduleStore } = await import("../state/schedule-store");
+    const { useSettingsStore } = await import("../state/settings-store");
+    
+    const scheduleStore = useScheduleStore.getState();
+    const settingsStore = useSettingsStore.getState();
+    
+    const entries = scheduleStore.entries;
+    const minutesBefore = settingsStore.scheduleNotificationMinutesBefore ?? scheduleStore.notificationMinutesBefore ?? 30;
+
+    // If minutesBefore is null, notifications are OFF - cancel existing and return
+    if (minutesBefore === null) {
+      console.log("[ScheduleNotifications] Shift reminders are OFF, cancelling existing reminders");
+      await cancelAllShiftReminders();
+      return;
+    }
+
+    if (entries.length > 0) {
+      console.log(`[ScheduleNotifications] Rescheduling reminders for ${entries.length} schedule entry(ies)`);
+      await scheduleShiftReminders(entries, minutesBefore);
+      
+      // Debug: List pending notifications after scheduling
+      await listPendingShiftReminders();
+    } else {
+      console.log("[ScheduleNotifications] No schedule entries found, cancelling all reminders");
+      await cancelAllShiftReminders();
+    }
+  } catch (error) {
+    console.error("[ScheduleNotifications] Error rescheduling shift reminders:", error);
+  }
+};
+
+/**
  * Initialize schedule notifications on app start
  * Reschedules notifications based on current schedule entries
  * 
@@ -285,6 +359,10 @@ export const initializeScheduleNotifications = async (): Promise<void> => {
     if (entries.length > 0) {
       console.log(`[ScheduleNotifications] Initializing ${entries.length} schedule entry(ies) on app start`);
       await scheduleShiftReminders(entries, minutesBefore);
+      
+      // Debug: List pending notifications after scheduling
+      await listPendingShiftReminders();
+      
       hasInitialized = true;
     } else {
       console.log("[ScheduleNotifications] No schedule entries found, skipping initialization");

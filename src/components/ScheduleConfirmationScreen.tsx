@@ -17,6 +17,7 @@ import * as Haptics from "expo-haptics";
 import { useScheduleStore, ScheduleEntry } from "../state/schedule-store";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { useSettingsStore } from "../state/settings-store";
+import { rescheduleShiftReminders } from "../services/schedule-notifications";
 
 const { height: SCREEN_HEIGHT } = Dimensions.get("window");
 
@@ -151,6 +152,8 @@ export default function ScheduleConfirmationScreen({
         savedEntries.push(savedEntry);
       }
 
+      // Reschedule notifications after saving
+      await rescheduleShiftReminders();
 
       // Close modal first, then show success alert
       onClose();

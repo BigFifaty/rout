@@ -11,6 +11,7 @@ import { getStoreAddress, useSettingsStore } from "../state/settings-store";
 import { updateRouteLiveActivity, endRouteLiveActivity } from "../utils/liveActivity";
 import { checkAndTriggerPreAlert } from "./gate-code-pre-alert";
 import { formatNotificationForStop } from "../utils/notification-formatter";
+import { useVaultStore } from "../state/vault-store";
 
 const GEOFENCE_TASK_NAME = "ROUT_GEOFENCE_TASK";
 const ARRIVAL_RADIUS_HOUSE = 80; // 80 meters for houses (increased by 20m)
@@ -258,8 +259,11 @@ const getEmojiCues = (stop: GeofenceStop): string => {
  */
 const sendProximityNotification = async (stop: GeofenceStop): Promise<void> => {
   try {
+    // Get vault entries for gate code lookup
+    const vaultEntries = useVaultStore.getState().entries;
+    
     // Use shared formatter for consistent notification format
-    const { title, body } = formatNotificationForStop(stop);
+    const { title, body } = formatNotificationForStop(stop, vaultEntries);
 
     console.log(`[Proximity] Sending notification for stop ${stop.id}: ${title}`);
 

@@ -581,7 +581,7 @@ export default function DailySummaryScreen() {
             {todayShift && (
               <Text className="text-[#9CA3AF] text-xs">
                 {metrics?.isActive
-                  ? "Today's Shift"
+                  ? "Live stats from today"
                   : metrics?.isManualEnd
                   ? "Manual End"
                   : "Auto-Ended"}
@@ -840,7 +840,7 @@ export default function DailySummaryScreen() {
                 <View className="flex-1 bg-white/5 rounded-2xl p-4">
                   <View className="flex-row items-center mb-2">
                     <Ionicons name="trending-up-outline" size={16} color="#9CA3AF" style={{ marginRight: 6 }} />
-                    <Text className="text-[#9CA3AF] text-xs font-medium">Earnings/Mile</Text>
+                    <Text className="text-[#9CA3AF] text-xs font-medium">Tips/Mile</Text>
                   </View>
                   <Text className="text-white text-2xl font-bold">
                     {metrics.summary.totalMileage > 0 ? formatMoney(metrics.earningsPerMile) : "N/A"}
@@ -849,7 +849,7 @@ export default function DailySummaryScreen() {
                 <View className="flex-1 bg-white/5 rounded-2xl p-4">
                   <View className="flex-row items-center mb-2">
                     <Ionicons name="pricetag-outline" size={16} color="#9CA3AF" style={{ marginRight: 6 }} />
-                    <Text className="text-[#9CA3AF] text-xs font-medium">Average/Delivery</Text>
+                    <Text className="text-[#9CA3AF] text-xs font-medium">Tip Average</Text>
                   </View>
                   <Text className="text-white text-2xl font-bold">
                     {metrics.summary.totalStops > 0 ? formatMoney(metrics.earningsPerDelivery) : "N/A"}
@@ -961,7 +961,7 @@ export default function DailySummaryScreen() {
               </Svg>
               <Ionicons name="power" size={28} color="#EF4444" />
             </View>
-            <Text className="text-[#9CA3AF] text-xs font-medium mt-3 uppercase tracking-wide">Hold to End Shift</Text>
+            <Text className="text-[#9CA3AF] text-xs font-medium mt-3 uppercase tracking-wide">Hold to End</Text>
           </Pressable>
         </View>
       )}
