@@ -18,6 +18,7 @@ import {
 
 const STORAGE_KEY = "rout-stats-notifications-state";
 const WEEKLY_WRAP_STORAGE_KEY = "last-weekly-wrap";
+const WEEKLY_WRAP_SCHEDULED_KEY = "weekly-wrap-scheduled"; // Guard flag to prevent duplicate scheduling
 
 // Dev mode flag - set to true ONLY for explicit testing (default OFF)
 const ENABLE_DEV_WEEKLY_WRAP = false;
@@ -77,9 +78,58 @@ export const markWeeklyWrapSent = async (): Promise<void> => {
   try {
     const currentWeek = getISOWeekString();
     await AsyncStorage.setItem(WEEKLY_WRAP_STORAGE_KEY, currentWeek);
+    // Clear the scheduled flag when wrap is sent
+    await AsyncStorage.removeItem(WEEKLY_WRAP_SCHEDULED_KEY);
     console.log(`[StatsNotifications] Marked weekly wrap sent for week: ${currentWeek}`);
   } catch (error) {
     console.error("[StatsNotifications] Error marking weekly wrap sent:", error);
+  }
+};
+
+/**
+ * Check if user has usage history (completed routes or marked stops)
+ * Returns true if user has at least 1 completed route
+ */
+const hasUsageHistory = (): boolean => {
+  const deliveryStore = useDeliveryStore.getState();
+  const tipStore = useTipHistoryStore.getState();
+  
+  // Check if user has completed at least 1 route
+  const hasCompletedRoute = deliveryStore.routeHistory.some(
+    (route) => route.completedAt !== undefined && route.completedAt !== null
+  );
+  
+  // Check if user has at least 1 tip entry (indicates delivery activity)
+  const hasTipHistory = tipStore.entries.length > 0;
+  
+  return hasCompletedRoute || hasTipHistory;
+};
+
+/**
+ * Get the weekly wrap scheduled flag from AsyncStorage
+ */
+const getWeeklyWrapScheduledFlag = async (): Promise<boolean> => {
+  try {
+    const flag = await AsyncStorage.getItem(WEEKLY_WRAP_SCHEDULED_KEY);
+    return flag === "true";
+  } catch (error) {
+    console.error("[StatsNotifications] Error getting weekly wrap scheduled flag:", error);
+    return false;
+  }
+};
+
+/**
+ * Set the weekly wrap scheduled flag in AsyncStorage
+ */
+const setWeeklyWrapScheduledFlag = async (scheduled: boolean): Promise<void> => {
+  try {
+    if (scheduled) {
+      await AsyncStorage.setItem(WEEKLY_WRAP_SCHEDULED_KEY, "true");
+    } else {
+      await AsyncStorage.removeItem(WEEKLY_WRAP_SCHEDULED_KEY);
+    }
+  } catch (error) {
+    console.error("[StatsNotifications] Error setting weekly wrap scheduled flag:", error);
   }
 };
 
@@ -496,17 +546,30 @@ export const checkAndSendMilestones = async (): Promise<void> => {
 };
 
 /**
- * Schedule weekly wrap notification for next Sunday night at 8:55 PM
- * IMPORTANT: Always schedules for a time in the future to prevent immediate firing
+ * Schedule weekly wrap notification for next Sunday night at configured time
+ * IMPORTANT: Only schedules if user has usage history and conditions are met
  */
 export const scheduleWeeklyWrap = async (): Promise<void> => {
   try {
+    // CRITICAL: Check if user has usage history BEFORE scheduling
+    if (!hasUsageHistory()) {
+      console.log("[StatsNotifications] No usage history found, skipping weekly wrap schedule");
+      return;
+    }
+    
     // Check AsyncStorage guard - only schedule if stored week !== current ISO week
     const lastWeek = await getLastWeeklyWrapWeek();
     const currentWeek = getISOWeekString();
     
     if (lastWeek === currentWeek) {
       console.log(`[StatsNotifications] Weekly wrap already sent for week ${currentWeek}, skipping schedule`);
+      return;
+    }
+    
+    // Check duplicate scheduling guard
+    const alreadyScheduled = await getWeeklyWrapScheduledFlag();
+    if (alreadyScheduled) {
+      console.log("[StatsNotifications] Weekly wrap already scheduled (flag set), skipping duplicate schedule");
       return;
     }
     
@@ -519,14 +582,15 @@ export const scheduleWeeklyWrap = async (): Promise<void> => {
       }
     }
     
-    // Calculate next Sunday at 8:55 PM local time
+    // Calculate next Sunday at configured time (from CONFIG)
     const now = new Date();
     const dayOfWeek = now.getDay(); // 0 = Sunday, 1 = Monday, etc.
     
     // Calculate days until next Sunday
+    // Always schedule for NEXT Sunday (never same day to avoid immediate firing)
     let daysToSunday: number;
     if (dayOfWeek === 0) {
-      // It's Sunday - always schedule for next Sunday (never same day to avoid immediate firing)
+      // It's Sunday - always schedule for next Sunday
       daysToSunday = 7;
     } else {
       daysToSunday = 7 - dayOfWeek; // Days until next Sunday
@@ -534,7 +598,8 @@ export const scheduleWeeklyWrap = async (): Promise<void> => {
     
     const nextSunday = new Date(now);
     nextSunday.setDate(now.getDate() + daysToSunday);
-    nextSunday.setHours(20, 55, 0, 0); // 8:55 PM (hours, minutes, seconds, milliseconds)
+    // Use configured hour from CONFIG (23 = 11pm), but keep minutes at 55 for consistency
+    nextSunday.setHours(CONFIG.WEEKLY_WRAP_HOUR, 55, 0, 0);
     
     // CRITICAL: If computed time <= now, add 7 days to ensure it's always in the future
     // This prevents iOS from firing immediately on app open
@@ -562,10 +627,14 @@ export const scheduleWeeklyWrap = async (): Promise<void> => {
         },
       },
       trigger: {
+        type: "date",
         date: nextSunday,
       },
       identifier: "weekly-wrap",
     });
+    
+    // Set the scheduled flag to prevent duplicate scheduling
+    await setWeeklyWrapScheduledFlag(true);
     
     console.log(`[StatsNotifications] Scheduled weekly wrap for ${nextSunday.toISOString()} (${nextSunday.getTime() - now.getTime()}ms from now)`);
   } catch (error) {
@@ -584,6 +653,24 @@ export const onRouteCompleted = async (routeId: string): Promise<void> => {
     checkAndSendNightlyComparison(),
     checkAndSendRecordChase(),
   ]);
+  
+  // After first route completion, schedule weekly wrap if not already scheduled
+  // This ensures new users get their first wrap-up scheduled after they start using the app
+  const scheduledNotifications = await Notifications.getAllScheduledNotificationsAsync();
+  const hasWeeklyWrap = scheduledNotifications.some(
+    (n) => n.identifier === "weekly-wrap"
+  );
+  
+  if (!hasWeeklyWrap) {
+    const lastWeek = await getLastWeeklyWrapWeek();
+    const currentWeek = getISOWeekString();
+    
+    // Only schedule if we haven't sent for this week
+    if (lastWeek !== currentWeek) {
+      console.log("[StatsNotifications] Route completed - scheduling weekly wrap for first-time user");
+      await scheduleWeeklyWrap();
+    }
+  }
 };
 
 /**
@@ -620,6 +707,12 @@ export const onAppActive = async (): Promise<void> => {
   await checkAndSendBestHours();
   
   // Optionally check if we need to re-schedule (but don't send immediately)
+  // CRITICAL: Only schedule if user has usage history
+  if (!hasUsageHistory()) {
+    console.log("[StatsNotifications] No usage history, skipping weekly wrap re-schedule on app active");
+    return;
+  }
+  
   const lastWeek = await getLastWeeklyWrapWeek();
   const currentWeek = getISOWeekString();
   const scheduledNotifications = await Notifications.getAllScheduledNotificationsAsync();
@@ -637,6 +730,7 @@ export const onAppActive = async (): Promise<void> => {
 /**
  * Initialize stats notifications (call on app start)
  * NO immediate weekly wrap triggers - only scheduling
+ * CRITICAL: Only schedules if user has usage history
  */
 export const initializeStatsNotifications = async (): Promise<void> => {
   await loadNotificationState();
@@ -664,6 +758,24 @@ export const initializeStatsNotifications = async (): Promise<void> => {
     return; // Exit early in dev mode to avoid scheduling
   }
   
+  // CRITICAL: Check usage history BEFORE any scheduling logic
+  // Brand new users should NOT get weekly wrap notifications
+  if (!hasUsageHistory()) {
+    console.log("[StatsNotifications] No usage history found on app start, skipping weekly wrap scheduling");
+    // Clear any existing scheduled notifications for new users
+    const scheduledNotifications = await Notifications.getAllScheduledNotificationsAsync();
+    for (const notification of scheduledNotifications) {
+      if (notification.identifier === "weekly-wrap") {
+        await Notifications.cancelScheduledNotificationAsync(notification.identifier);
+        console.log(`[StatsNotifications] Cancelled weekly wrap notification for new user: ${notification.identifier}`);
+      }
+    }
+    // Clear the scheduled flag
+    await setWeeklyWrapScheduledFlag(false);
+    console.log("[StatsNotifications] Initialized (no usage history)");
+    return;
+  }
+  
   // Get the current week and last sent week
   const currentWeek = getISOWeekString();
   const lastWeek = await getLastWeeklyWrapWeek();
@@ -689,10 +801,11 @@ export const initializeStatsNotifications = async (): Promise<void> => {
       const scheduledDate = new Date(weeklyWrapNotification.trigger.date);
       const now = new Date();
       
-      // If scheduled time is in the past, cancel and reschedule
+      // If scheduled time is in the past, cancel and reschedule (only if user has usage history)
       if (scheduledDate.getTime() <= now.getTime()) {
         console.log("[StatsNotifications] Scheduled weekly wrap is in the past, cancelling and rescheduling");
         await Notifications.cancelScheduledNotificationAsync(weeklyWrapNotification.identifier);
+        await setWeeklyWrapScheduledFlag(false); // Clear flag before rescheduling
         if (lastWeek !== currentWeek) {
           await scheduleWeeklyWrap();
         }

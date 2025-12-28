@@ -203,11 +203,58 @@ const findBestVaultMatch = (address: string, vaultEntries: VaultEntry[]): VaultE
 /**
  * Format notification for a delivery stop
  * Returns title and body that match what appears on order cards
+ * 
+ * For pre-gate proximity notifications (gate code + vault match with name):
+ * - Title: vault entry name (if available) or street address
+ * - Body: gate code only
+ * 
+ * For regular notifications:
+ * - Title: emoji + street address
+ * - Body: customer name + instructions + gate code
  */
 export const formatNotificationForStop = (
   stop: DeliveryAddress | GeofenceStop,
   vaultEntries?: VaultEntry[]
 ): { title: string; body: string } => {
+  // Look up gate code and vault match early to determine if this is a pre-gate notification
+  let gateCodeToShow: string | null = null;
+  let vaultMatch: VaultEntry | null = null;
+  
+  // First, check if stop already has a valid gate code
+  if (stop.gateCode && isValidGateCode(stop.gateCode)) {
+    gateCodeToShow = stop.gateCode;
+  }
+  
+  // Try to find vault match and gate code from Vault
+  if (vaultEntries && vaultEntries.length > 0) {
+    vaultMatch = findBestVaultMatch(stop.address, vaultEntries);
+    
+    // If no gate code on stop, try to find one from Vault
+    if (!gateCodeToShow && vaultMatch && vaultMatch.gateCodes && vaultMatch.gateCodes.length > 0) {
+      // Use the first valid gate code from Vault
+      const vaultGateCode = vaultMatch.gateCodes.find(gc => isValidGateCode(gc));
+      if (vaultGateCode) {
+        gateCodeToShow = vaultGateCode;
+      }
+    }
+  }
+  
+  // Check if this is a pre-gate proximity notification
+  // Criteria: valid gate code exists AND vault match found with a name
+  const isPreGateNotification = gateCodeToShow !== null && 
+                                 vaultMatch !== null && 
+                                 vaultMatch.name && 
+                                 vaultMatch.name.trim().length > 0;
+  
+  // Pre-gate notification: simplified format (vault name + gate code only)
+  if (isPreGateNotification) {
+    const vaultName = vaultMatch!.name.trim();
+    const title = vaultName;
+    const body = `Gate: ${gateCodeToShow}`;
+    return { title, body };
+  }
+  
+  // Regular notification: full format with all details
   // Title: delivery-type emoji + street address (single clean line)
   const isApt = isApartment(stop);
   const locationEmoji = isApt ? "🏢" : "🏠";
@@ -251,26 +298,6 @@ export const formatNotificationForStop = (
   } else if (showDueReminder) {
     // If no instruction subtitle but there's a due amount, show it on its own line
     bodyLines.push(`Due $${deliveryAddress.total!.toFixed(2)}`);
-  }
-  
-  // Look up gate code from Vault if available
-  let gateCodeToShow: string | null = null;
-  
-  // First, check if stop already has a valid gate code
-  if (stop.gateCode && isValidGateCode(stop.gateCode)) {
-    gateCodeToShow = stop.gateCode;
-  }
-  
-  // If no gate code on stop, try to find one from Vault
-  if (!gateCodeToShow && vaultEntries && vaultEntries.length > 0) {
-    const vaultMatch = findBestVaultMatch(stop.address, vaultEntries);
-    if (vaultMatch && vaultMatch.gateCodes && vaultMatch.gateCodes.length > 0) {
-      // Use the first valid gate code from Vault
-      const vaultGateCode = vaultMatch.gateCodes.find(gc => isValidGateCode(gc));
-      if (vaultGateCode) {
-        gateCodeToShow = vaultGateCode;
-      }
-    }
   }
   
   // Add gate code if we found one

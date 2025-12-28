@@ -20,7 +20,7 @@ import { useMileageStore } from "../state/mileage-store";
 import { useSettingsStore, HERO_THEMES, isProActive } from "../state/settings-store";
 import { getAllReferencedPhotos, deleteInternalPhotoFile } from "../utils/photo-cleanup";
 import * as MediaLibrary from "expo-media-library";
-import { startOfDay, endOfDay, isToday } from "date-fns";
+import { startOfDay, endOfDay, isToday, subDays } from "date-fns";
 import Svg, { Circle } from "react-native-svg";
 import * as Haptics from "expo-haptics";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -101,6 +101,51 @@ const getTodayShift = (
   if (todayShifts.length > 0) {
     // Return most recent shift (shifts are sorted newest first)
     return todayShifts[0];
+  }
+
+  return null;
+};
+
+/**
+ * Get yesterday's shift (most recent finalized shift from yesterday)
+ * Also handles dummy data by checking for routes from yesterday even if no shift exists
+ */
+const getYesterdayShift = (
+  shifts: ReturnType<typeof useShiftStore.getState>["shifts"],
+  routeHistory?: ReturnType<typeof useDeliveryStore.getState>["routeHistory"]
+) => {
+  const now = Date.now();
+  const yesterday = subDays(now, 1);
+  const yesterdayStart = startOfDay(yesterday).getTime();
+  const yesterdayEnd = endOfDay(yesterday).getTime();
+
+  const yesterdayShifts = shifts.filter((shift) => {
+    const shiftStart = shift.startTime;
+    return shiftStart >= yesterdayStart && shiftStart <= yesterdayEnd;
+  });
+
+  if (yesterdayShifts.length > 0) {
+    // Return most recent shift from yesterday (shifts are sorted newest first)
+    return yesterdayShifts[0];
+  }
+
+  // For dummy data: if no shift exists but routes exist from yesterday, create a virtual shift
+  if (routeHistory) {
+    const yesterdayRoutes = routeHistory.filter((route) => {
+      const routeTime = route.completedAt || route.createdAt;
+      return routeTime >= yesterdayStart && routeTime <= yesterdayEnd;
+    });
+
+    if (yesterdayRoutes.length > 0) {
+      // Create a virtual shift object for yesterday's routes
+      return {
+        id: `virtual-yesterday-${yesterdayStart}`,
+        startTime: yesterdayStart,
+        endTime: yesterdayEnd,
+        routeIds: yesterdayRoutes.map((r) => r.id),
+        finalized: true,
+      };
+    }
   }
 
   return null;
@@ -205,6 +250,12 @@ export default function DailySummaryScreen() {
   const todayShift = useMemo(
     () => getTodayShift(shifts, getActiveShift),
     [shifts, getActiveShift]
+  );
+
+  // Get yesterday's shift for comparison
+  const yesterdayShift = useMemo(
+    () => getYesterdayShift(shifts, routeHistory),
+    [shifts, routeHistory]
   );
 
   // Live update timer for active shifts (updates idle time and duration)
@@ -386,8 +437,32 @@ export default function DailySummaryScreen() {
 
     // Tips for this shift
     const routeIdsSet = new Set(todayShift.routeIds);
+    const now = Date.now();
+    const todayStart = startOfDay(now).getTime();
+    const todayEnd = endOfDay(now).getTime();
+    
     const shiftTips = tipEntries.filter((entry) => {
       if (!entry.orderKey) return false;
+      
+      // Handle dummy data: dummy tips have orderKeys like "dummy-tip-0-1" or "dummy-tip-older-1"
+      if (entry.orderKey.startsWith("dummy-tip")) {
+        const tipTime = entry.timestamp;
+        // Check if tip timestamp is within today's range
+        const isTodayTip = tipTime >= todayStart && tipTime <= todayEnd;
+        
+        if (isTodayTip) {
+          // Match to today's dummy routes by checking if route is also a dummy route and timestamp is close
+          return routes.some((route) => {
+            if (!route.id.startsWith("dummy-route-")) return false;
+            const routeTime = route.completedAt || route.createdAt;
+            // Match if tip timestamp is within 6 hours of route completion time (very lenient for dummy data)
+            return Math.abs(tipTime - routeTime) < 6 * 60 * 60 * 1000;
+          });
+        }
+        return false;
+      }
+      
+      // Normal tips: orderKey format is "routeId:addressId"
       const routeId = entry.orderKey.split(":")[0];
       return routeIdsSet.has(routeId);
     });
@@ -422,9 +497,112 @@ export default function DailySummaryScreen() {
       ? Math.round(totalMileage * mileageRate * 100) / 100 
       : null;
 
-    // Calculate idle time (time since last activity) - only for active shifts
-    const now = Date.now();
+    // Calculate idle time (time since last activity) - only for active shifts (reuse now from above)
     const idleTime = isActive ? Math.max(0, now - lastActivityTime) : 0;
+
+    // Calculate yesterday's metrics for comparison
+    let yesterdayEarningsPerMile: number | null = null;
+    let yesterdayEarningsPerDelivery: number | null = null;
+    let earningsPerMilePercentDiff: number | null = null;
+    let earningsPerDeliveryPercentDiff: number | null = null;
+
+    // Get yesterday's date range (reuse now variable)
+    const yesterdayStart = startOfDay(subDays(now, 1)).getTime();
+    const yesterdayEnd = endOfDay(subDays(now, 1)).getTime();
+
+    // Get yesterday's routes (from shift if exists, or directly from routeHistory for dummy data)
+    let yesterdayRoutes: typeof routes = [];
+    if (yesterdayShift) {
+      yesterdayRoutes = yesterdayShift.routeIds
+        .map((routeId) => routeHistory.find((r) => r.id === routeId))
+        .filter((r): r is NonNullable<typeof r> => r !== undefined);
+    }
+    
+    // Fallback: if no routes from shift, get routes directly from routeHistory for yesterday (handles dummy data)
+    if (yesterdayRoutes.length === 0) {
+      yesterdayRoutes = routeHistory.filter((route) => {
+        const routeTime = route.completedAt || route.createdAt;
+        return routeTime >= yesterdayStart && routeTime <= yesterdayEnd;
+      });
+    }
+
+    if (yesterdayRoutes.length > 0) {
+      const yesterdayRouteIdsSet = new Set(yesterdayRoutes.map((r) => r.id));
+      
+      const yesterdayShiftTips = tipEntries.filter((entry) => {
+        if (!entry.orderKey) return false;
+        
+        // Handle dummy data: dummy tips have orderKeys like "dummy-tip-0-1" or "dummy-tip-older-1"
+        if (entry.orderKey.startsWith("dummy-tip")) {
+          const tipTime = entry.timestamp;
+          // Check if tip timestamp is within yesterday's range
+          const isYesterdayTip = tipTime >= yesterdayStart && tipTime <= yesterdayEnd;
+          
+          if (isYesterdayTip) {
+            // Match to yesterday's dummy routes by checking if route is also a dummy route and timestamp is close
+            return yesterdayRoutes.some((route) => {
+              if (!route.id.startsWith("dummy-route-")) return false;
+              const routeTime = route.completedAt || route.createdAt;
+              // Match if tip timestamp is within 6 hours of route completion time (very lenient for dummy data)
+              return Math.abs(tipTime - routeTime) < 6 * 60 * 60 * 1000;
+            });
+          }
+          return false;
+        }
+        
+        // Normal tips: orderKey format is "routeId:addressId"
+        const routeId = entry.orderKey.split(":")[0];
+        return yesterdayRouteIdsSet.has(routeId);
+      });
+
+      const yesterdayTotalStops = yesterdayRoutes.reduce((sum, route) => sum + (route.addressCount || 0), 0);
+      const yesterdayTotalMileage = yesterdayRoutes.reduce(
+        (sum, route) => sum + (routeMilesById[route.id] || 0),
+        0
+      );
+
+      const yesterdayUniqueOrders = new Set<string>();
+      let yesterdayTotalEarnings = 0;
+      for (const entry of yesterdayShiftTips) {
+        const key = entry.orderKey || `legacy-${entry.timestamp}`;
+        if (!yesterdayUniqueOrders.has(key)) {
+          yesterdayUniqueOrders.add(key);
+          yesterdayTotalEarnings += entry.tip;
+        }
+      }
+
+      yesterdayEarningsPerMile = yesterdayTotalMileage > 0 ? yesterdayTotalEarnings / yesterdayTotalMileage : 0;
+      yesterdayEarningsPerDelivery = yesterdayTotalStops > 0 ? yesterdayTotalEarnings / yesterdayTotalStops : 0;
+
+      // Calculate percentage differences
+      // Only calculate if both values are valid (> 0) and we have routes/stops
+      if (yesterdayEarningsPerMile > 0 && earningsPerMile > 0 && yesterdayTotalMileage > 0 && totalMileage > 0) {
+        const diff = ((earningsPerMile - yesterdayEarningsPerMile) / yesterdayEarningsPerMile) * 100;
+        earningsPerMilePercentDiff = isNaN(diff) || !isFinite(diff) ? null : diff;
+      }
+      if (yesterdayEarningsPerDelivery > 0 && earningsPerDelivery > 0 && yesterdayTotalStops > 0 && totalStops > 0) {
+        const diff = ((earningsPerDelivery - yesterdayEarningsPerDelivery) / yesterdayEarningsPerDelivery) * 100;
+        earningsPerDeliveryPercentDiff = isNaN(diff) || !isFinite(diff) ? null : diff;
+      }
+      
+      // Debug logging for dummy data
+      if (__DEV__) {
+        console.log("[DailySummary] Yesterday metrics:", {
+          hasYesterdayShift: !!yesterdayShift,
+          yesterdayRoutesCount: yesterdayRoutes.length,
+          yesterdayTipsCount: yesterdayShiftTips.length,
+          yesterdayTotalEarnings,
+          yesterdayTotalMileage,
+          yesterdayTotalStops,
+          yesterdayEarningsPerMile,
+          yesterdayEarningsPerDelivery,
+          todayEarningsPerMile: earningsPerMile,
+          todayEarningsPerDelivery: earningsPerDelivery,
+          earningsPerMilePercentDiff,
+          earningsPerDeliveryPercentDiff,
+        });
+      }
+    }
 
     // Determine shift health based on idle time
     // Active: < 1 hour idle
@@ -457,8 +635,10 @@ export default function DailySummaryScreen() {
       isActive,
       isManualEnd,
       isAutoEnded,
+      earningsPerMilePercentDiff: earningsPerMilePercentDiff !== null && isFinite(earningsPerMilePercentDiff) ? Math.round(earningsPerMilePercentDiff * 10) / 10 : null,
+      earningsPerDeliveryPercentDiff: earningsPerDeliveryPercentDiff !== null && isFinite(earningsPerDeliveryPercentDiff) ? Math.round(earningsPerDeliveryPercentDiff * 10) / 10 : null,
     };
-  }, [todayShift, routeHistory, tipEntries, routeMilesById, liveUpdate, mileageRate]);
+  }, [todayShift, yesterdayShift, routeHistory, tipEntries, routeMilesById, liveUpdate, mileageRate]);
 
   const holdProgress = useRef(new Animated.Value(0)).current;
   const holdTimerRef = useRef<NodeJS.Timeout | null>(null);
@@ -838,18 +1018,54 @@ export default function DailySummaryScreen() {
             {isPro ? (
               <View className="flex-row" style={{ gap: 12 }}>
                 <View className="flex-1 bg-white/5 rounded-2xl p-4">
-                  <View className="flex-row items-center mb-2">
-                    <Ionicons name="trending-up-outline" size={16} color="#9CA3AF" style={{ marginRight: 6 }} />
-                    <Text className="text-[#9CA3AF] text-xs font-medium">Tips/Mile</Text>
+                  <View className="flex-row items-center justify-between mb-2">
+                    <View className="flex-row items-center flex-1">
+                      <Ionicons name="trending-up-outline" size={16} color="#9CA3AF" style={{ marginRight: 6 }} />
+                      <Text className="text-[#9CA3AF] text-xs font-medium">Tips/Mile</Text>
+                    </View>
+                    {metrics.earningsPerMilePercentDiff !== null && (
+                      <View className="flex-row items-center">
+                        <Ionicons 
+                          name={metrics.earningsPerMilePercentDiff >= 0 ? "arrow-up" : "arrow-down"} 
+                          size={12} 
+                          color={metrics.earningsPerMilePercentDiff >= 0 ? "#4ADE80" : "#9CA3AF"} 
+                          style={{ marginRight: 4 }} 
+                        />
+                        <Text 
+                          className="text-xs font-semibold"
+                          style={{ color: metrics.earningsPerMilePercentDiff >= 0 ? "#4ADE80" : "#9CA3AF" }}
+                        >
+                          {Math.abs(metrics.earningsPerMilePercentDiff).toFixed(1)}%
+                        </Text>
+                      </View>
+                    )}
                   </View>
                   <Text className="text-white text-2xl font-bold">
                     {metrics.summary.totalMileage > 0 ? formatMoney(metrics.earningsPerMile) : "N/A"}
                   </Text>
                 </View>
                 <View className="flex-1 bg-white/5 rounded-2xl p-4">
-                  <View className="flex-row items-center mb-2">
-                    <Ionicons name="pricetag-outline" size={16} color="#9CA3AF" style={{ marginRight: 6 }} />
-                    <Text className="text-[#9CA3AF] text-xs font-medium">Tip Average</Text>
+                  <View className="flex-row items-center justify-between mb-2">
+                    <View className="flex-row items-center flex-1">
+                      <Ionicons name="pricetag-outline" size={16} color="#9CA3AF" style={{ marginRight: 6 }} />
+                      <Text className="text-[#9CA3AF] text-xs font-medium">Tip Average</Text>
+                    </View>
+                    {metrics.earningsPerDeliveryPercentDiff !== null && (
+                      <View className="flex-row items-center">
+                        <Ionicons 
+                          name={metrics.earningsPerDeliveryPercentDiff >= 0 ? "arrow-up" : "arrow-down"} 
+                          size={12} 
+                          color={metrics.earningsPerDeliveryPercentDiff >= 0 ? "#4ADE80" : "#9CA3AF"} 
+                          style={{ marginRight: 4 }} 
+                        />
+                        <Text 
+                          className="text-xs font-semibold"
+                          style={{ color: metrics.earningsPerDeliveryPercentDiff >= 0 ? "#4ADE80" : "#9CA3AF" }}
+                        >
+                          {Math.abs(metrics.earningsPerDeliveryPercentDiff).toFixed(1)}%
+                        </Text>
+                      </View>
+                    )}
                   </View>
                   <Text className="text-white text-2xl font-bold">
                     {metrics.summary.totalStops > 0 ? formatMoney(metrics.earningsPerDelivery) : "N/A"}
@@ -961,7 +1177,7 @@ export default function DailySummaryScreen() {
               </Svg>
               <Ionicons name="power" size={28} color="#EF4444" />
             </View>
-            <Text className="text-[#9CA3AF] text-xs font-medium mt-3 uppercase tracking-wide">Hold to End</Text>
+            <Text className="text-[#9CA3AF] text-xs font-medium mt-3 uppercase tracking-wide">Hold to End Shift</Text>
           </Pressable>
         </View>
       )}

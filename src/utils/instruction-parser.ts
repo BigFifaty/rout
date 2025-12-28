@@ -113,12 +113,26 @@ export const hasLeaveInstruction = (
 ): boolean => {
   const combinedText = `${notes || ''} ${specialInstructions || ''}`.toLowerCase();
   
+  // Helper function to check for "place" patterns with word boundaries
+  const hasPlacePattern = (text: string): boolean => {
+    const lowerText = text.toLowerCase();
+    // Use word boundaries to avoid false positives like "replace" or "displace"
+    return (
+      /\bplace\s+on\b/.test(lowerText) ||
+      /\bplace\s+in\b/.test(lowerText) ||
+      /\bplace\s+at\b/.test(lowerText) ||
+      /\bplace\s+by\b/.test(lowerText) ||
+      /\bplace\b/.test(lowerText)
+    );
+  };
+  
   // Check specialInstructions first (user selection takes priority)
   if (specialInstructions) {
     const specialInstructionsLower = specialInstructions.toLowerCase();
     if (
       specialInstructionsLower.includes("leave at door") ||
-      specialInstructionsLower.includes("leave at the door")
+      specialInstructionsLower.includes("leave at the door") ||
+      hasPlacePattern(specialInstructions)
     ) {
       return true;
     }
@@ -142,7 +156,8 @@ export const hasLeaveInstruction = (
     notesLower.includes("leave package") ||
     notesLower.includes("just leave it") ||
     notesLower.includes("contactless") ||
-    combinedText.includes("leave at door and notify")
+    combinedText.includes("leave at door and notify") ||
+    hasPlacePattern(notes || "")
   );
 };
 
@@ -172,66 +187,74 @@ export const parseDeliveryInstructions = (
   let callOnArrival = false;
   let isText = false;
 
-  // Check specialInstructions first (user selection takes priority)
-  // Use centralized detection for consistency
-  if (hasLeaveInstruction(undefined, specialInstructions)) {
+  // CRITICAL: Check for leave instructions (including "place" patterns) first
+  // This ensures "place" patterns override meet-at-door logic if both appear
+  // Check both notes and specialInstructions together for "place" patterns
+  if (hasLeaveInstruction(notes, specialInstructions)) {
     leaveAtDoor = true;
-    meetAtDoor = false; // Mutually exclusive
-  } else if (specialInstructionsLower.includes("meet at door") || specialInstructionsLower.includes("meet")) {
-    meetAtDoor = true;
-    leaveAtDoor = false; // Mutually exclusive
-  } else if (specialInstructionsLower.includes("text on arrival") || specialInstructionsLower.includes("text")) {
-    isText = true;
-    callOnArrival = true; // Text is a form of call
-    meetAtDoor = false;
-    leaveAtDoor = false;
-  } else if (specialInstructionsLower.includes("call on arrival") || specialInstructionsLower.includes("call")) {
-    callOnArrival = true;
-    meetAtDoor = true; // Call means meet (hand to customer)
-    leaveAtDoor = false;
+    meetAtDoor = false; // Mutually exclusive - leave/place overrides meet
+  } else {
+    // Check specialInstructions first (user selection takes priority)
+    // Use centralized detection for consistency
+    if (hasLeaveInstruction(undefined, specialInstructions)) {
+      leaveAtDoor = true;
+      meetAtDoor = false; // Mutually exclusive
+    } else if (specialInstructionsLower.includes("meet at door") || specialInstructionsLower.includes("meet")) {
+      meetAtDoor = true;
+      leaveAtDoor = false; // Mutually exclusive
+    } else if (specialInstructionsLower.includes("text on arrival") || specialInstructionsLower.includes("text")) {
+      isText = true;
+      callOnArrival = true; // Text is a form of call
+      meetAtDoor = false;
+      leaveAtDoor = false;
+    } else if (specialInstructionsLower.includes("call on arrival") || specialInstructionsLower.includes("call")) {
+      callOnArrival = true;
+      meetAtDoor = true; // Call means meet (hand to customer)
+      leaveAtDoor = false;
+    }
+
+    // If no specialInstructions override, parse from notes
+    // Use centralized detection function for consistency
+    if (!specialInstructions || specialInstructions.trim() === "") {
+      leaveAtDoor = hasLeaveInstruction(notes, undefined);
+
+      if (!leaveAtDoor) {
+        // Only check for meet if not leave at door (mutually exclusive)
+        const hasExplicitMeet =
+          notesLower.includes("hand to me") ||
+          notesLower.includes("hand to customer") ||
+          notesLower.includes("meet at door") ||
+          notesLower.includes("meet me") ||
+          notesLower.includes("meet customer");
+        
+        if (hasExplicitMeet) {
+          meetAtDoor = true;
+        }
+      }
+    }
   }
 
-  // If no specialInstructions override, parse from notes
-  // Use centralized detection function for consistency
-  if (!specialInstructions || specialInstructions.trim() === "") {
-    leaveAtDoor = hasLeaveInstruction(notes, undefined);
-
-    if (!leaveAtDoor) {
-      // Only check for meet if not leave at door (mutually exclusive)
-      const hasExplicitMeet =
-        notesLower.includes("hand to me") ||
-        notesLower.includes("hand to customer") ||
-        notesLower.includes("meet at door") ||
-        notesLower.includes("meet me") ||
-        notesLower.includes("meet customer");
-      
-      if (hasExplicitMeet) {
-        meetAtDoor = true;
+  // Check for call/text in notes (only if not already set)
+  // IMPORTANT: Only set callOnArrival for imperative phrases, not conditional ones
+  if (!callOnArrival) {
+    // Check if there are any call/text phrases
+    const hasCallTextPhrase = 
+      notesLower.includes("call") ||
+      notesLower.includes("text") ||
+      notesLower.includes("phone");
+    
+    if (hasCallTextPhrase) {
+      // Check if it's conditional - if so, don't override delivery action
+      if (!isConditionalContactPhrase(notesSource)) {
+        // Imperative phrases like "call on arrival", "text me", "call me"
+        callOnArrival = true;
+        
+        if (notesLower.includes("text")) {
+          isText = true;
+        }
       }
-    }
-
-    // Check for call/text in notes (only if not already set)
-    // IMPORTANT: Only set callOnArrival for imperative phrases, not conditional ones
-    if (!callOnArrival) {
-      // Check if there are any call/text phrases
-      const hasCallTextPhrase = 
-        notesLower.includes("call") ||
-        notesLower.includes("text") ||
-        notesLower.includes("phone");
-      
-      if (hasCallTextPhrase) {
-        // Check if it's conditional - if so, don't override delivery action
-        if (!isConditionalContactPhrase(notesSource)) {
-          // Imperative phrases like "call on arrival", "text me", "call me"
-          callOnArrival = true;
-      
-      if (notesLower.includes("text")) {
-        isText = true;
-      }
-    }
-        // If conditional, we still extract phone number but don't set callOnArrival
-        // This allows the call button to appear without overriding the delivery action
-      }
+      // If conditional, we still extract phone number but don't set callOnArrival
+      // This allows the call button to appear without overriding the delivery action
     }
   }
 
