@@ -56,7 +56,7 @@ export default function App() {
         const apiKey =
           Platform.OS === "ios"
             ? "appl_lhYYPKuOeMbTImCzjRhXLPubtGe"
-            : "goog_live_todo_add_android_key";
+            : "goog_TcocMQsScaxJEuPJyamoChQXoBe";
 
         await Purchases.configure({
           apiKey,

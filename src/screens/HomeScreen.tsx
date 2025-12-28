@@ -2175,9 +2175,9 @@ export default function HomeScreen() {
                       <View style={{ position: 'absolute', top: 12.5, left: 12.5 }}>
                         <Pressable
                           onPressIn={() => {
-                            // Scale down on press (reduced by 30% for more subtle effect)
+                            // Scale down on press (reduced by additional 30% for more subtle effect)
                             Animated.spring(heroButtonScale, {
-                              toValue: 0.95275, // Scale down slightly (reduced from 0.9325 by 30%)
+                              toValue: 0.9834625, // Scale down slightly (reduced by additional 30% from 0.976375)
                               useNativeDriver: true,
                               tension: 300,
                               friction: 10,

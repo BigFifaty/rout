@@ -758,7 +758,7 @@ export default function DailySummaryScreen() {
                 </View>
                 {metrics.isActive && metrics.idleTime > 0 && (
                   <View className="items-end">
-                    <Text className="text-[#9CA3AF] text-xs font-medium mb-0.5">Idle Time</Text>
+                    <Text className="text-[#9CA3AF] text-xs font-medium mb-0.5">Active</Text>
                     <Text 
                       className="text-sm font-semibold"
                       style={{

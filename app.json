@@ -3,13 +3,13 @@
     "name": "Rout",
     "slug": "rout-smart-delivery-log",
     "scheme": "rout",
-    "version": "1.0.5",
+    "version": "1.6.1",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
       "bundleIdentifier": "com.fifty.rout",
-      "buildNumber": "127",
+      "buildNumber": "128",
       "supportsTablet": false,
       "requiresFullScreen": true,
       "icon": "./assets/routappicon.png",
@@ -35,7 +35,7 @@
     },
     "android": {
       "package": "com.fifty.rout",
-      "versionCode": 1,
+      "versionCode": 5,
       "edgeToEdgeEnabled": true,
       "adaptiveIcon": {
         "foregroundImage": "./assets/routappicon.png",
