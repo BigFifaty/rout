@@ -912,13 +912,21 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
     return result;
   }, [entriesHash]);
 
-  // Calculate last 7 days total
-  const last7DaysTotal = useMemo(() => {
+  // Calculate last 7 days total and previous 7 days for comparison
+  const last7DaysStats = useMemo(() => {
     const now = Date.now();
     const sevenDaysAgo = now - (7 * 24 * 60 * 60 * 1000);
+    const fourteenDaysAgo = now - (14 * 24 * 60 * 60 * 1000);
+    
+    // Last 7 days entries
     const last7DaysEntries = entries.filter((entry) => entry.timestamp >= sevenDaysAgo);
     
-    // Group by orderKey to get unique visits
+    // Previous 7 days entries (days 8-14 ago)
+    const prev7DaysEntries = entries.filter((entry) => 
+      entry.timestamp >= fourteenDaysAgo && entry.timestamp < sevenDaysAgo
+    );
+    
+    // Group by orderKey to get unique visits for last 7 days
     const groupedByOrderKey = new Map<string, typeof entries[0]>();
     for (const entry of last7DaysEntries) {
       const key = entry.orderKey || `legacy-${entry.timestamp}`;
@@ -928,17 +936,49 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
       }
     }
     const uniqueVisits = Array.from(groupedByOrderKey.values());
+    const last7DaysTotal = uniqueVisits.reduce((sum, entry) => sum + entry.tip, 0);
     
-    return uniqueVisits.reduce((sum, entry) => sum + entry.tip, 0);
+    // Group by orderKey for previous 7 days
+    const prevGroupedByOrderKey = new Map<string, typeof entries[0]>();
+    for (const entry of prev7DaysEntries) {
+      const key = entry.orderKey || `legacy-${entry.timestamp}`;
+      const existing = prevGroupedByOrderKey.get(key);
+      if (!existing || entry.timestamp > existing.timestamp) {
+        prevGroupedByOrderKey.set(key, entry);
+      }
+    }
+    const prevUniqueVisits = Array.from(prevGroupedByOrderKey.values());
+    const prev7DaysTotal = prevUniqueVisits.reduce((sum, entry) => sum + entry.tip, 0);
+    
+    // Calculate percentage difference
+    let percentDiff: number | null = null;
+    if (prev7DaysTotal > 0 && last7DaysTotal > 0) {
+      const diff = ((last7DaysTotal - prev7DaysTotal) / prev7DaysTotal) * 100;
+      percentDiff = isNaN(diff) || !isFinite(diff) ? null : Math.round(diff * 10) / 10;
+    }
+    
+    return {
+      total: last7DaysTotal,
+      prevTotal: prev7DaysTotal,
+      percentDiff,
+    };
   }, [entriesHash]);
 
-  // Calculate last 30 days total
-  const last30DaysTotal = useMemo(() => {
+  // Calculate last 30 days total and previous 30 days for comparison
+  const last30DaysStats = useMemo(() => {
     const now = Date.now();
     const thirtyDaysAgo = now - (30 * 24 * 60 * 60 * 1000);
+    const sixtyDaysAgo = now - (60 * 24 * 60 * 60 * 1000);
+    
+    // Last 30 days entries
     const last30DaysEntries = entries.filter((entry) => entry.timestamp >= thirtyDaysAgo);
     
-    // Group by orderKey to get unique visits
+    // Previous 30 days entries (days 31-60 ago)
+    const prev30DaysEntries = entries.filter((entry) => 
+      entry.timestamp >= sixtyDaysAgo && entry.timestamp < thirtyDaysAgo
+    );
+    
+    // Group by orderKey to get unique visits for last 30 days
     const groupedByOrderKey = new Map<string, typeof entries[0]>();
     for (const entry of last30DaysEntries) {
       const key = entry.orderKey || `legacy-${entry.timestamp}`;
@@ -948,8 +988,32 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
       }
     }
     const uniqueVisits = Array.from(groupedByOrderKey.values());
+    const last30DaysTotal = uniqueVisits.reduce((sum, entry) => sum + entry.tip, 0);
     
-    return uniqueVisits.reduce((sum, entry) => sum + entry.tip, 0);
+    // Group by orderKey for previous 30 days
+    const prevGroupedByOrderKey = new Map<string, typeof entries[0]>();
+    for (const entry of prev30DaysEntries) {
+      const key = entry.orderKey || `legacy-${entry.timestamp}`;
+      const existing = prevGroupedByOrderKey.get(key);
+      if (!existing || entry.timestamp > existing.timestamp) {
+        prevGroupedByOrderKey.set(key, entry);
+      }
+    }
+    const prevUniqueVisits = Array.from(prevGroupedByOrderKey.values());
+    const prev30DaysTotal = prevUniqueVisits.reduce((sum, entry) => sum + entry.tip, 0);
+    
+    // Calculate percentage difference
+    let percentDiff: number | null = null;
+    if (prev30DaysTotal > 0 && last30DaysTotal > 0) {
+      const diff = ((last30DaysTotal - prev30DaysTotal) / prev30DaysTotal) * 100;
+      percentDiff = isNaN(diff) || !isFinite(diff) ? null : Math.round(diff * 10) / 10;
+    }
+    
+    return {
+      total: last30DaysTotal,
+      prevTotal: prev30DaysTotal,
+      percentDiff,
+    };
   }, [entriesHash]);
 
   // Calculate today's deliveries and average tip
@@ -1171,7 +1235,24 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
         <View className="mb-6">
           {/* Today's Total Card */}
           <View className="bg-white/5 rounded-md p-4 mb-3">
-            <Text className="text-[#9CA3AF] text-xs font-bold mb-2">Today&apos;s Total</Text>
+            <View className="flex-row items-center justify-between mb-2">
+              <Text className="text-[#9CA3AF] text-xs font-bold">Today&apos;s Total</Text>
+              {todayDeliveryStats.total > 40 && thisWeekStats.todayDeltaPercent !== null && thisWeekStats.yesterdayTotal > 0 && (
+                <View className="flex-row items-center gap-0.5">
+                  <Ionicons 
+                    name={thisWeekStats.todayDeltaPercent >= 0 ? "arrow-up" : "arrow-down"} 
+                    size={12} 
+                    color={thisWeekStats.todayDeltaPercent >= 0 ? "#4ADE80" : "#9CA3AF"} 
+                  />
+                  <Text 
+                    className="font-medium"
+                    style={{ fontSize: 12, color: thisWeekStats.todayDeltaPercent >= 0 ? "#4ADE80" : "#9CA3AF" }}
+                  >
+                    {thisWeekStats.todayDeltaPercent >= 0 ? "+" : ""}{thisWeekStats.todayDeltaPercent.toFixed(1)}%
+                  </Text>
+                </View>
+              )}
+            </View>
             <Text className="text-white text-5xl font-bold">
               {formatMoney(todayDeliveryStats.total)}
             </Text>
@@ -1184,18 +1265,52 @@ export default function StatsScreen({ visible, onClose }: StatsScreenProps) {
           <View className="flex-row flex-wrap" style={{ gap: 12 }}>
             {/* Last 7 Days Card (swapped position) */}
             <View className="bg-white/5 rounded-md p-4" style={{ flex: 1, minWidth: "45%" }}>
-              <Text className="text-[#9CA3AF] text-xs font-bold mb-2">Last 7 Days</Text>
+              <View className="flex-row items-center justify-between mb-2">
+                <Text className="text-[#9CA3AF] text-xs font-bold">Last 7 Days</Text>
+                {last7DaysStats.total > 100 && last7DaysStats.percentDiff !== null && (
+                  <View className="flex-row items-center gap-0.5">
+                    <Ionicons 
+                      name={last7DaysStats.percentDiff >= 0 ? "arrow-up" : "arrow-down"} 
+                      size={12} 
+                      color={last7DaysStats.percentDiff >= 0 ? "#4ADE80" : "#9CA3AF"} 
+                    />
+                    <Text 
+                      className="font-medium"
+                      style={{ fontSize: 12, color: last7DaysStats.percentDiff >= 0 ? "#4ADE80" : "#9CA3AF" }}
+                    >
+                      {last7DaysStats.percentDiff >= 0 ? "+" : ""}{last7DaysStats.percentDiff.toFixed(1)}%
+                    </Text>
+                  </View>
+                )}
+              </View>
               <Text className="text-2xl font-bold" style={{ color: activeColor }}>
-                {formatMoney(last7DaysTotal)}
+                {formatMoney(last7DaysStats.total)}
               </Text>
               <Text className="text-[#9CA3AF] text-xs mt-1">total tips</Text>
             </View>
 
             {/* Last 30 Days Card (swapped position) */}
             <View className="bg-white/5 rounded-md p-4" style={{ flex: 1, minWidth: "45%" }}>
-              <Text className="text-[#9CA3AF] text-xs font-bold mb-2">Last 30 Days</Text>
+              <View className="flex-row items-center justify-between mb-2">
+                <Text className="text-[#9CA3AF] text-xs font-bold">Last 30 Days</Text>
+                {last30DaysStats.total > 200 && last30DaysStats.percentDiff !== null && (
+                  <View className="flex-row items-center gap-0.5">
+                    <Ionicons 
+                      name={last30DaysStats.percentDiff >= 0 ? "arrow-up" : "arrow-down"} 
+                      size={12} 
+                      color={last30DaysStats.percentDiff >= 0 ? "#4ADE80" : "#9CA3AF"} 
+                    />
+                    <Text 
+                      className="font-medium"
+                      style={{ fontSize: 12, color: last30DaysStats.percentDiff >= 0 ? "#4ADE80" : "#9CA3AF" }}
+                    >
+                      {last30DaysStats.percentDiff >= 0 ? "+" : ""}{last30DaysStats.percentDiff.toFixed(1)}%
+                    </Text>
+                  </View>
+                )}
+              </View>
               <Text className="text-white text-2xl font-bold">
-                {formatMoney(last30DaysTotal)}
+                {formatMoney(last30DaysStats.total)}
               </Text>
               <Text className="text-[#9CA3AF] text-xs mt-1">total tips</Text>
             </View>
