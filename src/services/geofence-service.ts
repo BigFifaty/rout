@@ -271,7 +271,7 @@ const sendProximityNotification = async (stop: GeofenceStop): Promise<void> => {
     const notificationContent: Notifications.NotificationContentInput = {
       title,
       body,
-      sound: true,
+      sound: "default",
       priority: Notifications.AndroidNotificationPriority.HIGH,
       data: {
         stopId: stop.id,

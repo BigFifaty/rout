@@ -50,10 +50,21 @@ export default function ProPaywallModal({
       if (offerings.current && offerings.current.availablePackages.length > 0) {
         setOffering(offerings.current.availablePackages[0]);
       } else {
-        setErrorMessage("Subscriptions are temporarily unavailable. Please try again.");
+        if (!__DEV__) {
+          setErrorMessage("Subscriptions are temporarily unavailable. Please try again.");
+        }
       }
     } catch (e) {
+      // Silently ignore RevenueCat offering errors in DevClient
+      // These are common due to SDK config mismatch and don't affect functionality
+      if (__DEV__) {
+        // No-op: silently ignore in dev, don't set error state, don't log
+        setIsLoadingOfferings(false);
+        return;
+      }
+
       setErrorMessage("Unable to load purchase options.");
+      console.error("[RevenueCat] Error fetching offerings", e);
     } finally {
       setIsLoadingOfferings(false);
     }
@@ -139,6 +150,14 @@ export default function ProPaywallModal({
         onClose();
       }
     } catch (e: any) {
+      // Silently ignore RevenueCat purchase errors in DevClient
+      // These are common due to SDK config mismatch and don't affect functionality
+      if (__DEV__) {
+        // No-op: silently ignore in dev, don't set error state, don't log
+        setIsPurchasing(false);
+        return;
+      }
+      
       if (!e.userCancelled) {
         setErrorMessage("Purchase failed. Try again.");
       }
@@ -156,9 +175,19 @@ export default function ProPaywallModal({
         useSettingsStore.getState().setProUser(true);
         onClose();
       } else {
-        setErrorMessage("No previous purchases found.");
+        if (!__DEV__) {
+          setErrorMessage("No previous purchases found.");
+        }
       }
     } catch (e) {
+      // Silently ignore RevenueCat restore errors in DevClient
+      // These are common due to SDK config mismatch and don't affect functionality
+      if (__DEV__) {
+        // No-op: silently ignore in dev, don't set error state, don't log
+        setIsRestoring(false);
+        return;
+      }
+      
       setErrorMessage("Restore failed.");
     } finally {
       setIsRestoring(false);

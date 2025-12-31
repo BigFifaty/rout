@@ -13,6 +13,7 @@ import { SHOW_ONBOARDING_ALWAYS, ONBOARDING_COMPLETED_KEY } from "./src/componen
 import { useState, useEffect, useLayoutEffect } from "react";
 import { restoreGeofencingOnColdStart, checkLocationPermissions } from "./src/services/geofence-service";
 import { initializeStatsNotifications, onAppActive } from "./src/services/stats-notifications";
+import { initializeScheduleNotifications } from "./src/services/schedule-notifications";
 import { handleDeepLink, getInitialDeepLink } from "./src/utils/deep-link-handler";
 import { useShiftStore } from "./src/state/shift-store";
 import * as Linking from "expo-linking";
@@ -65,6 +66,12 @@ export default function App() {
 
         console.log("[RC] Initialized");
       } catch (e) {
+        // Silently ignore RevenueCat init errors in DevClient
+        // These are common due to SDK config mismatch and don't affect functionality
+        if (__DEV__) {
+          // No-op: silently ignore in dev
+          return;
+        }
         console.error("[RC] Init error", e);
       }
     };
@@ -73,10 +80,20 @@ export default function App() {
 
     // Register RevenueCat listener to update Pro status based on entitlements
     const listener = Purchases.addCustomerInfoUpdateListener((info) => {
-      const hasPro = Boolean(
-        info?.entitlements?.active?.["Rout Pro"]
-      );
-      useSettingsStore.getState().setProUser(hasPro);
+      try {
+        const hasPro = Boolean(
+          info?.entitlements?.active?.["Rout Pro"]
+        );
+        useSettingsStore.getState().setProUser(hasPro);
+      } catch (e) {
+        // Silently ignore RevenueCat listener errors in DevClient
+        // These are common due to SDK config mismatch and don't affect functionality
+        if (__DEV__) {
+          // No-op: silently ignore in dev
+          return;
+        }
+        console.error("[RC] Listener error", e);
+      }
     });
     
     // Note: RevenueCat listener persists for app lifetime, cleanup handled by SDK

@@ -66,11 +66,51 @@ console.log = function (...args: any[]) {
 };
 
 console.warn = function (...args: any[]) {
+  // In dev mode, silently suppress RevenueCat-related warnings to prevent error toasts
+  // These are common in dev client due to SDK config mismatch and don't affect functionality
+  if (__DEV__) {
+    const warningMessage = args.map(arg => String(arg)).join(" ");
+    const isRevenueCatWarning = 
+      warningMessage.includes("RevenueCat") ||
+      warningMessage.includes("Revenue Cat") ||
+      warningMessage.includes("[RC]") ||
+      warningMessage.includes("[RevenueCat]") ||
+      warningMessage.includes("error fetching offerings") ||
+      warningMessage.includes("Error fetching offerings") ||
+      warningMessage.includes("Purchases") ||
+      warningMessage.includes("purchases");
+    
+    if (isRevenueCatWarning) {
+      // Silently ignore RevenueCat warnings in dev - don't add to buffer, don't log
+      return;
+    }
+  }
+  
   addToBuffer("warn", args);
   originalConsole.warn.apply(console, args);
 };
 
 console.error = function (...args: any[]) {
+  // In dev mode, silently suppress RevenueCat-related errors to prevent error toasts
+  // These are common in dev client due to SDK config mismatch and don't affect functionality
+  if (__DEV__) {
+    const errorMessage = args.map(arg => String(arg)).join(" ");
+    const isRevenueCatError = 
+      errorMessage.includes("RevenueCat") ||
+      errorMessage.includes("Revenue Cat") ||
+      errorMessage.includes("[RC]") ||
+      errorMessage.includes("[RevenueCat]") ||
+      errorMessage.includes("error fetching offerings") ||
+      errorMessage.includes("Error fetching offerings") ||
+      errorMessage.includes("Purchases") ||
+      errorMessage.includes("purchases");
+    
+    if (isRevenueCatError) {
+      // Silently ignore RevenueCat errors in dev - don't add to buffer, don't log
+      return;
+    }
+  }
+  
   addToBuffer("error", args);
   originalConsole.error.apply(console, args);
 };

@@ -183,7 +183,7 @@ export const scheduleShiftReminders = async (
         content: {
           title: "Shift Starting Soon",
           body: `Your shift starts in ${minutesBefore} minutes (${dayName} at ${timeString})`,
-          sound: true,
+          sound: "default",
           priority: Notifications.AndroidNotificationPriority.HIGH,
           data: {
             type: "shift-reminder",

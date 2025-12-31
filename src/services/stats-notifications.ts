@@ -321,7 +321,7 @@ const sendNotification = async (
       content: {
         title,
         body,
-        sound: true,
+        sound: "default",
         priority: Notifications.AndroidNotificationPriority.HIGH,
         data: {
           type: "stats-notification",
@@ -619,7 +619,7 @@ export const scheduleWeeklyWrap = async (): Promise<void> => {
       content: {
         title: "📊 Weekly Wrap",
         body: message,
-        sound: true,
+        sound: "default",
         priority: Notifications.AndroidNotificationPriority.HIGH,
         data: {
           type: "stats-notification",
@@ -752,7 +752,20 @@ export const initializeStatsNotifications = async (): Promise<void> => {
     const summary = getRolling7DaySummary();
     if (summary) {
       const message = `Last 7 days: $${summary.totalTips} tips in ${summary.hours} hours. Best night: ${summary.bestNight.day} ($${summary.bestNight.total}). Avg: $${summary.avgPerHour}/hr.`;
-      await sendNotification("📊 Weekly Wrap", message, "weekly-wrap");
+      // Directly use Notifications.scheduleNotificationAsync here to control the sound property
+      await Notifications.scheduleNotificationAsync({
+        content: {
+          title: "📊 Weekly Wrap",
+          body: message,
+          sound: "default",
+          priority: Notifications.AndroidNotificationPriority.HIGH,
+          data: {
+            type: "stats-notification",
+            identifier: "weekly-wrap",
+          },
+        },
+        trigger: null,
+      });
       await markWeeklyWrapSent();
     }
     return; // Exit early in dev mode to avoid scheduling
